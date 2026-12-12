@@ -1,0 +1,390 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  ArrowRight,
+  BookOpen,
+  History,
+  Loader2,
+  Palette,
+  Plus,
+  RefreshCw,
+  Trophy,
+  Users
+} from 'lucide-vue-next'
+
+import CodeInput from '../components/CodeInput.vue'
+import RoomCreateModal from '../components/RoomCreateModal.vue'
+import * as historyApi from '../api/history'
+import * as roomsApi from '../api/rooms'
+import { useAuthStore } from '../stores/auth'
+import { useGroupStore } from '../stores/group'
+import type { HistoryStats, RoomInfo } from '../types'
+
+/**
+ * 大厅（05 §4.3）。
+ *
+ * 统计条只放场次与胜场，**不涉及任何账户数值**；
+ * 牌桌列表来自 `GET /api/rooms?group_code=`，邀请码来自 `GET /api/rooms/code/{code}`。
+ * 任何「能不能进」都看服务端 `join` 结果，不在前端猜座位。
+ */
+const router = useRouter()
+const auth = useAuthStore()
+const group = useGroupStore()
+
+const rooms = ref<RoomInfo[]>([])
+const roomsLoading = ref(false)
+const roomsError = ref('')
+
+const stats = ref<HistoryStats | null>(null)
+
+const inviteCode = ref('')
+const inviteError = ref('')
+const inviteInvalid = ref(false)
+const inviteChecking = ref(false)
+
+const createOpen = ref(false)
+
+const groupCode = computed(() => group.currentGroupCode)
+const canSeeSkins = computed(() => auth.isAdmin || group.canManage)
+const defaultFamilyCode = computed(() => group.currentGroup?.default_rule_family_code || '')
+
+const STATUS_TEXT: Record<string, string> = {
+  OPEN: '等待中',
+  PLAYING: '对局中',
+  CLOSED: '已结束'
+}
+
+const STATUS_CLASS: Record<string, string> = {
+  OPEN: 'border-jade-400/50 bg-jade-500/12 text-jade-400',
+  PLAYING: 'border-gold-400/55 bg-gold-400/12 text-gold-300',
+  CLOSED: 'border-cream-100/15 bg-cream-100/5 text-ink-300/60'
+}
+
+const statItems = computed(() => [
+  { key: 'group_games', label: '本群场次', value: stats.value?.group_games },
+  { key: 'my_games', label: '我的场次', value: stats.value?.my_games },
+  { key: 'recent_win', label: '最近胜场', value: stats.value?.recent_win }
+])
+
+async function loadRooms(): Promise<void> {
+  if (!groupCode.value) return
+  roomsLoading.value = true
+  roomsError.value = ''
+  try {
+    const result = await roomsApi.listRooms(groupCode.value)
+    rooms.value = result.rooms
+  } catch (error) {
+    rooms.value = []
+    roomsError.value = (error as Error).message
+  } finally {
+    roomsLoading.value = false
+  }
+}
+
+async function loadStats(): Promise<void> {
+  stats.value = null
+  if (!groupCode.value) return
+  stats.value = await historyApi.stats(groupCode.value)
+}
+
+function enterRoom(room: RoomInfo): void {
+  void router.push({ name: 'room', params: { code: room.room_code } })
+}
+
+async function lookupInvite(code: string): Promise<void> {
+  if (inviteChecking.value) return
+  inviteError.value = ''
+  inviteInvalid.value = false
+  inviteChecking.value = true
+  try {
+    const result = await roomsApi.roomByCode(code)
+    if (!result.join.can_join && !result.join.can_spectate) {
+      inviteInvalid.value = true
+      inviteError.value =
+        result.join.message ||
+        (result.join.need_guest_allow ? '该牌桌不接待客队' : '暂时无法进入这张牌桌')
+      return
+    }
+    void router.push({ name: 'room', params: { code: result.room.room_code } })
+  } catch (error) {
+    inviteInvalid.value = true
+    inviteError.value = (error as Error).message
+  } finally {
+    inviteChecking.value = false
+  }
+}
+
+function onInviteUpdate(value: string): void {
+  inviteCode.value = value
+  if (inviteError.value) {
+    inviteError.value = ''
+    inviteInvalid.value = false
+  }
+}
+
+async function onCreated(room: RoomInfo): Promise<void> {
+  createOpen.value = false
+  await loadRooms()
+  void router.push({ name: 'room', params: { code: room.room_code } })
+}
+
+function goQuick(name: string): void {
+  void router.push({ name })
+}
+
+watch(groupCode, () => {
+  inviteCode.value = ''
+  inviteError.value = ''
+  void loadRooms()
+  void loadStats()
+})
+
+onMounted(() => {
+  if (!group.groups.length) {
+    void group.loadGroups().catch((error: Error) => {
+      roomsError.value = error.message
+    })
+  }
+  void loadRooms()
+  void loadStats()
+})
+</script>
+
+<template>
+  <div class="mx-auto w-full max-w-[1400px] px-4 pb-24 pt-5 sm:px-6 sm:pb-8 sm:pt-7">
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <div class="min-w-0">
+        <p class="text-[10px] tracking-[0.28em] text-gold-400/70">LOBBY</p>
+        <h1 class="mt-1 truncate text-xl font-semibold text-cream-100 sm:text-2xl">
+          {{ group.currentGroup?.group_name || '大厅' }}
+        </h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px]"
+          :disabled="roomsLoading"
+          @click="loadRooms"
+        >
+          <RefreshCw class="h-3.5 w-3.5" :class="roomsLoading ? 'animate-spin' : ''" />
+          刷新
+        </button>
+        <button
+          type="button"
+          class="btn-gold hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-medium sm:flex"
+          @click="createOpen = true"
+        >
+          <Plus class="h-4 w-4" />
+          创建牌桌
+        </button>
+      </div>
+    </header>
+
+    <!-- 统计条：只有场次与胜场 -->
+    <div class="mt-4 grid grid-cols-3 gap-2">
+      <div
+        v-for="item in statItems"
+        :key="item.key"
+        class="glass-soft rounded-xl px-[10px] py-[8px]"
+      >
+        <p class="text-[10px] tracking-[0.14em] text-ink-300/55">{{ item.label }}</p>
+        <p class="mt-0.5 whitespace-nowrap font-num text-[clamp(18px,4vw,24px)] leading-tight text-cream-100">
+          {{ item.value === undefined || item.value === null || item.value === '' ? '—' : item.value }}
+        </p>
+      </div>
+    </div>
+
+    <div class="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div class="min-w-0 space-y-4">
+        <!-- 邀请码入房 -->
+        <section class="glass rounded-2xl p-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-[15px] font-semibold text-cream-100">凭邀请码入房</h2>
+              <p class="mt-0.5 text-[11px] text-ink-300/60">6 位数字，填满自动查询</p>
+            </div>
+            <Loader2 v-if="inviteChecking" class="h-4 w-4 animate-spin text-gold-300" />
+          </div>
+          <div class="mt-3">
+            <CodeInput
+              :model-value="inviteCode"
+              :invalid="inviteInvalid"
+              :error="inviteError"
+              :disabled="inviteChecking"
+              label="邀请码"
+              @update:model-value="onInviteUpdate"
+              @complete="lookupInvite"
+            />
+          </div>
+        </section>
+
+        <!-- 我的牌桌 -->
+        <section>
+          <div class="mb-2 flex items-center justify-between">
+            <h2 class="text-[15px] font-semibold text-cream-100">我的牌桌</h2>
+            <span class="text-[11px] text-ink-300/55">{{ rooms.length }} 桌</span>
+          </div>
+
+          <p
+            v-if="roomsError"
+            class="mb-2 flex items-center justify-between gap-2 rounded-xl border border-vermilion-500/35 bg-vermilion-500/10 px-3 py-2 text-[12px] text-vermilion-400"
+            role="alert"
+          >
+            {{ roomsError }}
+            <button type="button" class="underline" @click="loadRooms">重试</button>
+          </p>
+
+          <div v-if="roomsLoading && !rooms.length" class="space-y-2">
+            <div v-for="n in 3" :key="n" class="h-20 animate-pulse rounded-xl bg-cream-100/[0.04]" />
+          </div>
+
+          <div v-else-if="rooms.length" class="space-y-2">
+            <button
+              v-for="room in rooms"
+              :key="room.rec_id"
+              type="button"
+              class="glass flex w-full flex-col gap-2 rounded-xl px-3 py-3 text-left transition hover:border-gold-400/40 sm:flex-row sm:items-center sm:gap-3"
+              @click="enterRoom(room)"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="truncate text-[14px] font-medium text-cream-100">
+                    {{ room.room_name }}
+                  </span>
+                  <span
+                    class="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px]"
+                    :class="STATUS_CLASS[room.room_status] || STATUS_CLASS.CLOSED"
+                  >
+                    {{ STATUS_TEXT[room.room_status] || room.room_status }}
+                  </span>
+                </div>
+                <p class="mt-0.5 truncate text-[11px] text-ink-300/60">
+                  {{ room.rule_family_name || room.rule_family_code }} ·
+                  {{ room.template_name || '模板已冻结' }}
+                </p>
+                <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-300/50">
+                  <span class="flex items-center gap-1">
+                    <Users class="h-3 w-3" />{{ room.seated_count }}/4
+                  </span>
+                  <span>观战 {{ room.spectator_count }}</span>
+                  <span class="truncate">房主 {{ room.host_name || room.host_login_id }}</span>
+                </p>
+              </div>
+              <div class="shrink-0 text-left sm:text-right">
+                <p class="font-num text-[clamp(16px,4.5vw,20px)] tracking-[0.14em] text-gold-300">
+                  {{ room.room_code }}
+                </p>
+                <span class="mt-1 inline-flex items-center gap-0.5 text-[11px] text-ink-300/60">
+                  进入 <ArrowRight class="h-3 w-3" />
+                </span>
+              </div>
+            </button>
+          </div>
+
+          <!-- 空状态 -->
+          <div
+            v-else
+            class="felt-panel flex flex-col items-center gap-2 rounded-2xl px-5 py-10 text-center"
+          >
+            <span class="flex h-12 w-12 items-center justify-center rounded-xl bg-gold-400/12">
+              <Plus class="h-6 w-6 text-gold-300" />
+            </span>
+            <p class="text-[15px] font-medium text-cream-100">还没有牌桌，开一桌吧</p>
+            <p class="text-[12px] text-ink-300/60">选玩法族和模板，服务端冻结规则后发 6 位邀请码</p>
+            <button
+              type="button"
+              class="btn-gold mt-1 flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium"
+              @click="createOpen = true"
+            >
+              <Plus class="h-4 w-4" />
+              创建牌桌
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- 快速入口 -->
+      <aside class="space-y-2">
+        <h2 class="text-[15px] font-semibold text-cream-100">快速入口</h2>
+        <button
+          type="button"
+          class="glass flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition hover:border-gold-400/40"
+          @click="goQuick('rules')"
+        >
+          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-gold-400/12">
+            <BookOpen class="h-4 w-4 text-gold-300" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-[13px] text-cream-100">规则模板</span>
+            <span class="block text-[11px] text-ink-300/55">族能力、预置模板、群模板</span>
+          </span>
+          <ArrowRight class="h-4 w-4 shrink-0 text-ink-300/50" />
+        </button>
+
+        <button
+          type="button"
+          class="glass flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition hover:border-gold-400/40"
+          @click="goQuick('history')"
+        >
+          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-gold-400/12">
+            <History class="h-4 w-4 text-gold-300" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-[13px] text-cream-100">战绩</span>
+            <span class="block text-[11px] text-ink-300/55">我的场次与群排行</span>
+          </span>
+          <ArrowRight class="h-4 w-4 shrink-0 text-ink-300/50" />
+        </button>
+
+        <button
+          v-if="canSeeSkins"
+          type="button"
+          class="glass flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition hover:border-gold-400/40"
+          @click="goQuick('skins')"
+        >
+          <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-gold-400/12">
+            <Palette class="h-4 w-4 text-gold-300" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-[13px] text-cream-100">皮肤</span>
+            <span class="block text-[11px] text-ink-300/55">内置牌组与缺图回退</span>
+          </span>
+          <ArrowRight class="h-4 w-4 shrink-0 text-ink-300/50" />
+        </button>
+
+        <div class="glass-soft rounded-xl px-3 py-3">
+          <p class="flex items-center gap-1.5 text-[12px] text-cream-100/90">
+            <Trophy class="h-3.5 w-3.5 text-gold-300" />
+            本群牌桌数：{{ rooms.length }}
+          </p>
+          <p class="mt-1 text-[11px] leading-snug text-ink-300/55">
+            场次统计在战绩接口接入后自动显示，当前显示「—」。
+          </p>
+        </div>
+      </aside>
+    </div>
+
+    <!-- <640px 固定动作条（含安全区） -->
+    <div
+      class="action-bar fixed inset-x-0 bottom-0 z-30 border-t border-gold-400/15 bg-felt-950/92 pt-2 backdrop-blur sm:hidden"
+    >
+      <button
+        type="button"
+        class="btn-gold flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold"
+        @click="createOpen = true"
+      >
+        <Plus class="h-4 w-4" />
+        创建牌桌
+      </button>
+    </div>
+
+    <RoomCreateModal
+      :open="createOpen"
+      :group-code="groupCode"
+      :default-family-code="defaultFamilyCode"
+      @close="createOpen = false"
+      @created="onCreated"
+    />
+  </div>
+</template>
