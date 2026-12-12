@@ -4362,3 +4362,221 @@ def query_pk_rule_template_next_sort(groupID, ruleFamilyCode):
 
 
 #===== 手写查询区（S5）end =====
+
+
+#===== 手写查询区（S6）：房间、场次中断与聊天 =====
+#纪律（01 §6.3 / §7.3）：
+#  1) 群大厅查询必带 groupID；唯二例外是「按码取房」（邀请码即凭证）与进程启动时的
+#     残留房清理（系统级维护，01 §9.2），后者由 persist.close_stale_rooms 独占调用；
+#  2) 列表一律 LIMIT，聊天按 recID 倒序取最近 N 条，不做 OFFSET 深翻页；
+#  3) 软删由本区统一过滤 delFlag，调用方不再判断。
+
+_ROOM_COLUMNS = (
+    "recID, roomCode, groupID, roomName, hostLoginID, templateID, ruleFamilyCode, "
+    "ruleSnapshot, guestAllowFlag, spectateAllowFlag, roomStatus, createdYMDHMS, closedYMDHMS, delFlag"
+)
+
+_ROOM_MESSAGE_COLUMNS = "recID, roomID, groupID, loginID, messageKind, content, createdYMDHMS"
+
+_GAME_COLUMNS = (
+    "recID, groupID, roomID, ruleFamilyCode, ruleSnapshot, seed, teamStateJson, "
+    "gameStatus, startedYMDHMS, endedYMDHMS"
+)
+
+# 大厅可见的房间状态（02 §3.7：OPEN=等待/局间，PLAYING=局内，CLOSED 不再列出）
+ROOM_VISIBLE_STATUS_LIST = ("OPEN", "PLAYING")
+
+
+def _statusInClause(statusList):
+    """把状态白名单拼成 `IN (%s,%s,...)`；空清单回退到大厅可见状态。"""
+    values = [str(item or "").strip().upper() for item in (statusList or ()) if str(item or "").strip()]
+    if not values:
+        values = list(ROOM_VISIBLE_STATUS_LIST)
+    placeholders = ",".join(["%s"] * len(values))
+    return f"roomStatus IN ({placeholders})", values
+
+
+def query_pk_room_by_code(roomCode, includeDeleted = False):
+    """按 6 位邀请码取房（幂等键 + 入房唯一例外）；不存在返回 {}。"""
+    code = str(roomCode or "").strip()
+    if not code:
+        return {}
+    rows = queryTableGeneral(
+        PK_ROOM_TABLE,
+        condList = [["roomCode", "=", code]],
+        columns = _ROOM_COLUMNS,
+        order = "create",
+        limitNum = 1,
+        delFlag = "" if includeDeleted else "0",
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_room_by_id(roomID, includeDeleted = False):
+    """按 recID 取房；不存在返回 {}。"""
+    roomID = toIntSafe(roomID)
+    if roomID <= 0:
+        return {}
+    rows = queryTableGeneral(
+        PK_ROOM_TABLE,
+        condList = [["recID", "=", roomID]],
+        columns = _ROOM_COLUMNS,
+        order = "create",
+        limitNum = 1,
+        delFlag = "" if includeDeleted else "0",
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_room_list(groupID, statusList = ROOM_VISIBLE_STATUS_LIST,
+                       limitNum = _DEF_QUERY_LIMIT_NUM, beforeID = 0):
+    """群大厅房间列表：必带 groupID，recID 倒序（04 §6 #26）。
+
+    `statusList` 默认 `OPEN` / `PLAYING`（02 §3.7）；`beforeID > 0` 时按 recID 深翻页。
+    """
+    groupID = toIntSafe(groupID)
+    if groupID <= 0:
+        return []
+    statusSql, statusValues = _statusInClause(statusList)
+    sqlStr = "SELECT %s FROM %s WHERE groupID = %%s AND %s AND delFlag = '0'" % (
+        _ROOM_COLUMNS,
+        PK_ROOM_TABLE,
+        statusSql,
+    )
+    values: list = [groupID]
+    values.extend(statusValues)
+    if toIntSafe(beforeID) > 0:
+        sqlStr += " AND recID < %s"
+        values.append(toIntSafe(beforeID))
+    sqlStr += " ORDER BY recID DESC LIMIT %s"
+    values.append(clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX))
+    return _queryRows(sqlStr, tuple(values))
+
+
+def query_pk_room_active_by_host(groupID, hostLoginID):
+    """同群同房主是否已有未收桌的房（04 §6：重复开桌 → ROOM_PLAYING）；返回 {} 表示可以开。"""
+    groupID = toIntSafe(groupID)
+    loginID = str(hostLoginID or "").strip()
+    if groupID <= 0 or not loginID:
+        return {}
+    statusSql, statusValues = _statusInClause(ROOM_VISIBLE_STATUS_LIST)
+    sqlStr = "SELECT %s FROM %s WHERE groupID = %%s AND hostLoginID = %%s AND %s AND delFlag = '0'" % (
+        _ROOM_COLUMNS,
+        PK_ROOM_TABLE,
+        statusSql,
+    )
+    values: list = [groupID, loginID]
+    values.extend(statusValues)
+    sqlStr += " ORDER BY recID DESC LIMIT 1"
+    rows = _queryRows(sqlStr, tuple(values))
+    return rows[0] if rows else {}
+
+
+def query_pk_room_active_all(limitNum = 5000):
+    """全部未收桌的房（跨群）。仅供 `persist.close_stale_rooms` 做进程启动清理（01 §9.2）。"""
+    statusSql, statusValues = _statusInClause(ROOM_VISIBLE_STATUS_LIST)
+    sqlStr = "SELECT %s FROM %s WHERE %s AND delFlag = '0' ORDER BY recID ASC LIMIT %%s" % (
+        _ROOM_COLUMNS,
+        PK_ROOM_TABLE,
+        statusSql,
+    )
+    values: list = list(statusValues)
+    values.append(clampLimit(limitNum, default = _DEF_QUERY_LIMIT_MAX, maxNum = 5000))
+    return _queryRows(sqlStr, tuple(values))
+
+
+def update_pk_room_status(roomID, roomStatus, closedYMDHMS = "", operatorLoginID = ""):
+    """改房间状态（OPEN/PLAYING/CLOSED）。
+
+    返回影响行数：>=0 表示 SQL 成功（0 行 = 值未变/已关闭，调用方按幂等处理），
+    -1 表示 SQL 失败（由调用方映射 DB_WRITE_FAILED）。
+    """
+    roomID = toIntSafe(roomID)
+    status = str(roomStatus or "").strip().upper()
+    if roomID <= 0 or not status:
+        return -1
+    now = misc.getTime()
+    sets = ["roomStatus = %s", "modifyID = %s", "modifyYMDHMS = %s"]
+    values: list = [status, str(operatorLoginID or ""), now]
+    closedAt = str(closedYMDHMS or "").strip()
+    if closedAt:
+        sets.insert(1, "closedYMDHMS = %s")
+        values.insert(1, closedAt)
+    sqlStr = "UPDATE %s SET %s WHERE recID = %%s AND delFlag = '0'" % (PK_ROOM_TABLE, ", ".join(sets))
+    values.append(roomID)
+    try:
+        return mysqlDB.executeWrite(sqlStr, tuple(values))
+    except DBUnavailableError:
+        raise
+    except Exception as e:
+        _LOG.error("update_pk_room_status failed: %s; room=%s", e, roomID)
+        return -1
+
+
+def query_pk_room_message_list(roomID, limitNum = _DEF_CHAT_QUERY_LIMIT_NUM, beforeID = 0):
+    """房间最近聊天：`recID` 倒序 LIMIT（02 §8）；调用方再反转成正序。"""
+    roomID = toIntSafe(roomID)
+    if roomID <= 0:
+        return []
+    sqlStr = "SELECT %s FROM %s WHERE roomID = %%s AND delFlag = '0'" % (
+        _ROOM_MESSAGE_COLUMNS,
+        PK_ROOM_MESSAGE_TABLE,
+    )
+    values: list = [roomID]
+    if toIntSafe(beforeID) > 0:
+        sqlStr += " AND recID < %s"
+        values.append(toIntSafe(beforeID))
+    sqlStr += " ORDER BY recID DESC LIMIT %s"
+    values.append(clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX))
+    return _queryRows(sqlStr, tuple(values))
+
+
+def query_pk_game_playing_by_room(roomID, limitNum = _DEF_QUERY_LIMIT_MAX):
+    """房间内未收口的场次（gameStatus='PLAYING'）：进程重启/收桌时置 ABORTED（01 §9.2）。"""
+    roomID = toIntSafe(roomID)
+    if roomID <= 0:
+        return []
+    sqlStr = (
+        "SELECT %s FROM %s WHERE roomID = %%s AND gameStatus = 'PLAYING' AND delFlag = '0' "
+        "ORDER BY recID ASC LIMIT %%s"
+    ) % (_GAME_COLUMNS, PK_GAME_TABLE)
+    return _queryRows(sqlStr, (roomID, clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX)))
+
+
+def query_pk_game_current(roomID):
+    """房间当前场次（最新一条，未收口优先）；无场次返回 {}（04 §6 #29 的 current_game）。"""
+    roomID = toIntSafe(roomID)
+    if roomID <= 0:
+        return {}
+    sqlStr = "SELECT %s FROM %s WHERE roomID = %%s AND delFlag = '0'" % (_GAME_COLUMNS, PK_GAME_TABLE)
+    values: list = [roomID]
+    sqlStr += " ORDER BY (gameStatus = 'PLAYING') DESC, recID DESC LIMIT 1"
+    rows = _queryRows(sqlStr, tuple(values))
+    return rows[0] if rows else {}
+
+
+def update_pk_game_status(gameID, gameStatus, endedYMDHMS = ""):
+    """改场次状态（FINISHED/ABORTED）；返回影响行数，-1 表示 SQL 失败。"""
+    gameID = toIntSafe(gameID)
+    status = str(gameStatus or "").strip().upper()
+    if gameID <= 0 or not status:
+        return -1
+    now = misc.getTime()
+    sets = ["gameStatus = %s", "modifyYMDHMS = %s"]
+    values: list = [status, now]
+    endedAt = str(endedYMDHMS or "").strip()
+    if endedAt:
+        sets.insert(1, "endedYMDHMS = %s")
+        values.insert(1, endedAt)
+    sqlStr = "UPDATE %s SET %s WHERE recID = %%s AND delFlag = '0'" % (PK_GAME_TABLE, ", ".join(sets))
+    values.append(gameID)
+    try:
+        return mysqlDB.executeWrite(sqlStr, tuple(values))
+    except DBUnavailableError:
+        raise
+    except Exception as e:
+        _LOG.error("update_pk_game_status failed: %s; game=%s", e, gameID)
+        return -1
+
+
+#===== 手写查询区（S6）end =====

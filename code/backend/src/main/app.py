@@ -26,7 +26,9 @@ from common.mysqlHandle import DBUnavailableError
 from config.basicSettings import API_PREFIX, VERSION
 from config.localSettings import settings
 from main.api.router import api_router
+from main import ws
 from processor import accountService
+from realtime.manager import room_manager
 from schemas.common import apiErrorContent
 
 logger = get_logger("poker.main")
@@ -44,6 +46,12 @@ async def lifespan(_: FastAPI):
         settings.public_url,
         settings.log_dir,
     )
+    # 残留房清理（S6）：内存房态随进程消失，库里还 OPEN/PLAYING 的房一律收掉，
+    # 避免出现「能进不能玩」的幽灵房（01 §9.2、S6 验收）
+    try:
+        await room_manager.recover_on_startup()
+    except Exception as error:  # noqa: BLE001 启动清理失败不能拖住进程
+        logger.warning("启动清理未完成：%s", error)
     # 账号服务只做可达性提示（短超时、绝不抛异常）：下游挂了不能拖住启动
     try:
         reachable, note = accountService.checkService()
@@ -58,6 +66,7 @@ async def lifespan(_: FastAPI):
             note,
         )
     yield
+    room_manager.reset()
     logger.info("好友扑克后端已停止，版本 %s", VERSION)
 
 
@@ -144,6 +153,7 @@ async def unhandledErrorHandler(_: Request, exc: Exception) -> JSONResponse:
 
 
 app.include_router(api_router)
+app.include_router(ws.router)
 
 # 前端产物 code/frontend/dist：本地开发才挂载，生产由 Nginx 托管；
 # 目录不存在时跳过挂载，API 不受影响（01 §4.1）。

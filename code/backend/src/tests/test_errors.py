@@ -17,7 +17,9 @@ def test_unknown_api_path_returns_json_404(client):
 
 
 def test_unknown_api_path_with_nested_segments(client):
-    response = client.get("/api/rooms/code/999999")
+    # S6 起 `/api/rooms/code/{room_code}` 已是真实端点（不存在的码回 ROOM_NOT_FOUND），
+    # 这里改用一个仍然不存在的多段路径，保持「未知路径 -> JSON 404 NOT_FOUND」的口径。
+    response = client.get("/api/nope/deeper/segments")
     assert response.status_code == 404
     assert response.json()["code"] == "NOT_FOUND"
 

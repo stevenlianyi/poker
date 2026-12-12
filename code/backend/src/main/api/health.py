@@ -10,6 +10,7 @@ from fastapi import APIRouter
 
 from config.basicSettings import VERSION
 from common.miscCommon import nowDb
+from realtime.manager import room_manager
 
 router = APIRouter(tags=["health"])
 
@@ -22,5 +23,7 @@ def health() -> dict:
         "ok": True,
         "version": VERSION,
         "time": nowDb().isoformat(timespec="seconds"),
+        # 房间数取内存注册表（04 §8A）：不查库、不影响探活耗时
+        "rooms": {"active": room_manager.active_count(), "playing": room_manager.playing_count()},
         "uptime_seconds": int(time.time() - _STARTED_AT),
     }

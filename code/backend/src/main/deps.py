@@ -30,6 +30,7 @@ __all__ = [
     "current_group",
     "current_user",
     "current_user_from_token",
+    "current_user_optional",
     "require_admin",
     "require_group_admin",
     "require_system_admin",
@@ -113,6 +114,18 @@ def current_user(authorization: str | None = Header(default=None)) -> CurrentUse
     if user.active_flag == "0":
         raise accountService.AccountServiceError("FORBIDDEN", "该账号已被停用")
     return user
+
+
+def current_user_optional(authorization: str | None = Header(default=None)) -> CurrentUser | None:
+    """可选鉴权（S6）：`GET /api/rooms/code/{room_code}` 是公开端点（邀请码即凭证）。
+
+    区别只在「缺头」：没带 token 视为匿名访客（is_member=false），
+    带了一个坏 token 仍然 401——客户端 bug 不能被静默降级成匿名。
+    """
+    token = _extract_token(authorization)
+    if not token:
+        return None
+    return current_user(authorization)
 
 
 def require_admin(user: CurrentUser = Depends(current_user)) -> CurrentUser:
