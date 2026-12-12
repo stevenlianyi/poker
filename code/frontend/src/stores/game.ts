@@ -1,0 +1,826 @@
+import { computed, ref } from 'vue'
+import { defineStore } from 'pinia'
+
+import {
+  closeSocket,
+  openSocket,
+  sendMessage,
+  setMessageHandler,
+  setOpenHandler,
+  setStatusHandler,
+  setTerminalHandler
+} from '../api/ws'
+import type {
+  ChatMessage,
+  GameFinished,
+  LegalAction,
+  MatchView,
+  RevealCount,
+  RoundResult,
+  SeatView,
+  Snapshot,
+  TrickView
+} from '../types'
+
+/**
+ * 牌桌状态（05 §4.5、04 §9）。
+ *
+ * 口径：
+ *  - `state.snapshot` **整体覆盖**本地状态（04 §9.7），不与旧状态求并集；
+ *  - `event.*` 只做「增量落到本地视图」，合法性/大小/得分一律不在这里算；
+ *  - 断线重连只补状态，不补播历史动效（`silent=true` 走同一条增量通道）；
+ *  - 服务端只在出牌收墩/结算/开局时推快照，`legal` 会随后续事件变旧，
+ *    因此回合类事件后发一次 `state.resync`（不带 `last_seq`）拿最新快照，
+ *    绝不在前端推断「哪些牌能出」。
+ */
+
+export interface Banner {
+  id: number
+  text: string
+  kind: 'info' | 'action' | 'warn' | 'win'
+}
+
+const DEAL_STEP_MS = 45
+const DEAL_MAX_MS = 900
+const REFRESH_DEBOUNCE_MS = 120
+const BANNER_MS = 2600
+
+/** 动作类错误码：文案常驻在动作条上方（05 §4.5.3「原因提示常驻」） */
+const ACTION_ERROR_CODES = new Set([
+  'NO_SEAT',
+  'NOT_YOUR_TURN',
+  'BAD_ACTION',
+  'PASS_NOT_ALLOWED',
+  'NOT_IN_HAND',
+  'WRONG_CARD_COUNT',
+  'ILLEGAL_PLAY',
+  'BAD_REVEAL',
+  'REVEAL_CLOSED',
+  'BAD_BURY',
+  'BAD_TRUMP',
+  'TRIBUTE_NOT_ACTIVE',
+  'BAD_TRIBUTE',
+  'NOT_STARTED',
+  'NOT_SETTLED',
+  'PLAYING',
+  'NOT_HOST',
+  'NOT_ENOUGH',
+  'NOT_READY',
+  'ROOM_SPECTATE_FULL',
+  'SPECTATE_TARGET_INVALID',
+  'SPECTATE_TARGET_FULL',
+  'SPECTATE_NOT_ALLOWED'
+])
+
+function emptySeat(seat: number): SeatView {
+  return {
+    seat,
+    occupied: false,
+    login_id: null,
+    display_name: '',
+    is_host: false,
+    is_guest: false,
+    team_no: null,
+    ready: false,
+    connected: false,
+    hand_count: 0,
+    reveal: { bright: 0, dim: 0 },
+    bright_cards: [],
+    round_score: 0,
+    total_score: 0,
+    spectator_count: 0
+  }
+}
+
+function normalizeSeats(raw: unknown): SeatView[] {
+  const list = Array.isArray(raw) ? raw : []
+  return [0, 1, 2, 3].map((seat) => {
+    const item = (list[seat] || {}) as Partial<SeatView>
+    const reveal: Partial<RevealCount> = item.reveal || {}
+    return {
+      ...emptySeat(seat),
+      ...item,
+      seat,
+      reveal: {
+        bright: Number(reveal.bright || 0),
+        dim: Number(reveal.dim || 0)
+      },
+      bright_cards: Array.isArray(item.bright_cards) ? [...item.bright_cards] : []
+    }
+  })
+}
+
+/** 快照只增不删：缺字段必须能降级（04 §9.6） */
+function normalizeSnapshot(raw: Record<string, unknown>): Snapshot {
+  const data = raw as unknown as Snapshot
+  const room = (data.room || {}) as Snapshot['room']
+  return {
+    ...data,
+    room: {
+      ...room,
+      rule_brief: room.rule_brief || {},
+      rule_name: room.rule_name || '',
+      rule_family_name: room.rule_family_name || ''
+    },
+    viewer: data.viewer || { is_host: false, is_guest: false, member_role: '', can_end_game: false },
+    seats: normalizeSeats(data.seats),
+    hand: Array.isArray(data.hand) ? [...data.hand] : [],
+    legal: { actions: Array.isArray(data.legal?.actions) ? [...data.legal.actions] : [] },
+    reveal: data.reveal || null,
+    paused: data.paused || { paused: false, by_seat: null, note: null },
+    result: data.result || null,
+    spectate: data.spectate || null
+  }
+}
+
+function sameCardSet(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) return false
+  const a = [...left].sort()
+  const b = [...right].sort()
+  return a.every((value, index) => value === b[index])
+}
+
+export const useGameStore = defineStore('game', () => {
+  const snapshot = ref<Snapshot | null>(null)
+  const chat = ref<ChatMessage[]>([])
+  const connected = ref(false)
+  const connectionDetail = ref('')
+  const roomCode = ref('')
+  const banner = ref<Banner | null>(null)
+  const finished = ref<GameFinished | null>(null)
+  const roomClosed = ref(false)
+  const roomGone = ref(false)
+  const terminalError = ref('')
+  /** 最近一次动作/连接错误（ActionBar 常驻原因位） */
+  const actionError = ref('')
+  const lastSeq = ref(0)
+  const dealing = ref(false)
+  const dealToken = ref(0)
+  const firstLeadSeat = ref<number | null>(null)
+  /** 本人暗亮的牌实例 ID（暗亮不下发牌面，只有自己知道亮过哪张） */
+  const dimCards = ref<string[]>([])
+  /** 上一墩（本地由 `event.trick_settled` 拼，重连后不补播） */
+  const lastTrick = ref<TrickView | null>(null)
+  /** 提前收桌（未打满） */
+  const aborted = ref(false)
+
+  const nowMs = ref(Date.now())
+
+  let bannerSeq = 0
+  let bannerTimer: number | undefined
+  let dealTimer: number | undefined
+  let refreshTimer: number | undefined
+  let tickTimer: number | undefined
+  let pendingDeal = false
+  let pendingDim = ''
+  let everOpened = false
+
+  const selfSeat = computed(() => snapshot.value?.self_seat ?? null)
+  const isSpectator = computed(() => selfSeat.value === null)
+  const seats = computed<SeatView[]>(() => snapshot.value?.seats || normalizeSeats([]))
+  const mySeat = computed<SeatView | null>(() =>
+    selfSeat.value === null ? null : seats.value[selfSeat.value] || null
+  )
+  const spectate = computed(() => snapshot.value?.spectate ?? null)
+  const spectateSeat = computed(() => spectate.value?.target_seat ?? null)
+  /** 当前视角座位：在座本人 / 观战目标 / 无 */
+  const lookSeat = computed(() => selfSeat.value ?? spectateSeat.value)
+  const lookSeatView = computed<SeatView | null>(() =>
+    lookSeat.value === null ? null : seats.value[lookSeat.value] || null
+  )
+  const hand = computed(() => snapshot.value?.hand || [])
+  const phase = computed(() => snapshot.value?.phase || (snapshot.value?.status === 'waiting' ? 'waiting' : ''))
+  const subPhase = computed(() => snapshot.value?.sub_phase || null)
+  const turn = computed(() => snapshot.value?.turn ?? null)
+  const status = computed(() => snapshot.value?.status || 'waiting')
+  const legal = computed<LegalAction[]>(() => snapshot.value?.legal?.actions || [])
+  const legalPlays = computed(() => legal.value.filter((item) => item.action === 'play'))
+  const legalReveals = computed(() => legal.value.filter((item) => item.action === 'reveal'))
+  const trick = computed<TrickView | null>(() => snapshot.value?.trick || null)
+  const reveal = computed(() => snapshot.value?.reveal || null)
+  const result = computed<RoundResult | null>(() => snapshot.value?.result || null)
+  const match = computed<MatchView | null>(() => snapshot.value?.game?.match || null)
+  const room = computed(() => snapshot.value?.room || null)
+  const deckCount = computed(() => Number(room.value?.rule_brief?.decks || 2))
+  const turnTimeout = computed(() => room.value?.rule_brief?.turn_timeout || { enabled: false, seconds: 0 })
+  const roundNo = computed(() => Number(snapshot.value?.round_no || match.value?.round_no || 0))
+  const viewer = computed(
+    () => snapshot.value?.viewer || { is_host: false, is_guest: false, member_role: '', can_end_game: false }
+  )
+  const isHost = computed(() => Boolean(viewer.value.is_host))
+  const canEndGame = computed(() => Boolean(viewer.value.can_end_game))
+  const isMyTurn = computed(
+    () => selfSeat.value !== null && turn.value === selfSeat.value && phase.value !== 'settled'
+  )
+  const everyoneReady = computed(
+    () => seats.value.length === 4 && seats.value.every((seat) => seat.login_id && seat.ready)
+  )
+  const seatedCount = computed(() => seats.value.filter((seat) => seat.login_id).length)
+  const brightCards = computed(() => lookSeatView.value?.bright_cards || [])
+  /** 服务端 `legal` 里出现过的牌（只做集合比对，不推断合法性） */
+  const playableCards = computed(() => {
+    const set = new Set<string>()
+    for (const item of legalPlays.value) {
+      for (const card of item.cards || []) set.add(card)
+    }
+    return set
+  })
+  const deadlineSeconds = computed(() => {
+    const value = snapshot.value?.deadline
+    if (typeof value !== 'number' || !Number.isFinite(value)) return null
+    return Math.max(0, Math.ceil(value - nowMs.value / 1000))
+  })
+  /** 整场结束的最终名次：重连后没有 `event.game_finished` 时用快照的 match 兜底 */
+  const gameOverScores = computed(() => {
+    if (finished.value) return finished.value.scores
+    if (status.value !== 'finished' || !match.value) return []
+    return match.value.ranking.map((item) => ({
+      seat: item.seat,
+      name: seats.value[item.seat]?.display_name || `座位${item.seat + 1}`,
+      team_no: 0,
+      total: item.total,
+      rank: item.rank
+    }))
+  })
+  const gameOverVisible = computed(() => {
+    if (finished.value || status.value === 'finished') return true
+    // 等待阶段关房不算「整场结束」；只有打过局（有局数/累计）才出 GAME OVER
+    return roomClosed.value && (roundNo.value > 0 || Number(match.value?.round_no || 0) > 0)
+  })
+
+  function seatName(seat: number | null | undefined): string {
+    if (seat === null || seat === undefined) return '牌桌'
+    return seats.value[seat]?.display_name || `座位${seat + 1}`
+  }
+
+  function flash(text: string, kind: Banner['kind'] = 'info'): void {
+    if (!text) return
+    banner.value = { id: ++bannerSeq, text, kind }
+    if (bannerTimer !== undefined) window.clearTimeout(bannerTimer)
+    bannerTimer = window.setTimeout(() => {
+      banner.value = null
+    }, BANNER_MS)
+  }
+
+  function startDeal(handCount: number): void {
+    dealToken.value += 1
+    dealing.value = true
+    if (dealTimer !== undefined) window.clearTimeout(dealTimer)
+    dealTimer = window.setTimeout(() => {
+      dealing.value = false
+    }, Math.min(handCount * DEAL_STEP_MS + 220, DEAL_MAX_MS))
+  }
+
+  function startTicker(): void {
+    if (tickTimer !== undefined) return
+    tickTimer = window.setInterval(() => {
+      nowMs.value = Date.now()
+    }, 500)
+  }
+
+  function stopTicker(): void {
+    if (tickTimer !== undefined) {
+      window.clearInterval(tickTimer)
+      tickTimer = undefined
+    }
+  }
+
+  /** 回合类事件后取最新快照：`state.resync` 不带 `last_seq` → 服务端回整包（04 §9.7） */
+  function requestRefresh(): void {
+    if (!connected.value) return
+    if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+    refreshTimer = window.setTimeout(() => {
+      refreshTimer = undefined
+      sendMessage('state.resync', {})
+    }, REFRESH_DEBOUNCE_MS)
+  }
+
+  function applySnapshot(raw: Record<string, unknown>): void {
+    const next = normalizeSnapshot(raw)
+    snapshot.value = next
+    const seq = Number(next.last_seq ?? next.lastSeq ?? 0)
+    if (seq > lastSeq.value) lastSeq.value = seq
+    // 新快照代表服务端已经收口了上一条错误，常驻原因位随之清空
+    actionError.value = ''
+    if (pendingDeal) {
+      pendingDeal = false
+      startDeal(next.hand.length)
+    }
+  }
+
+  function applyEvent(type: string, data: Record<string, unknown>, silent: boolean): void {
+    const view = snapshot.value
+    if (!view) return
+    const seatNo = data.seat === null || data.seat === undefined ? null : Number(data.seat)
+
+    switch (type) {
+      case 'event.seat_changed': {
+        if (seatNo === null) {
+          const index = view.seats.findIndex((item) => item.login_id === data.login_id)
+          if (index >= 0) view.seats[index] = emptySeat(index)
+        } else {
+          const current = view.seats[seatNo] || emptySeat(seatNo)
+          view.seats[seatNo] = {
+            ...current,
+            occupied: true,
+            login_id: String(data.login_id || ''),
+            display_name: String(data.display_name || current.display_name || ''),
+            is_guest: Boolean(data.is_guest),
+            connected: Boolean(data.connected),
+            is_host: String(data.login_id || '') === view.room.host_login_id,
+            ready: current.login_id === data.login_id ? current.ready : false
+          }
+        }
+        requestRefresh()
+        break
+      }
+      case 'event.ready_changed': {
+        if (seatNo !== null && view.seats[seatNo]) view.seats[seatNo].ready = Boolean(data.ready)
+        break
+      }
+      case 'event.game_started': {
+        view.status = 'playing'
+        view.round_no = Number(data.round_no || 1)
+        finished.value = null
+        roomClosed.value = false
+        aborted.value = false
+        view.result = null
+        lastTrick.value = null
+        dimCards.value = []
+        actionError.value = ''
+        if (!silent) flash('开局，发牌中', 'info')
+        requestRefresh()
+        break
+      }
+      case 'event.dealt': {
+        view.trick = null
+        view.result = null
+        lastTrick.value = null
+        dimCards.value = []
+        firstLeadSeat.value = data.first_lead_seat === undefined ? null : Number(data.first_lead_seat)
+        pendingDeal = true
+        requestRefresh()
+        break
+      }
+      case 'event.phase_changed': {
+        view.phase = String(data.phase || view.phase || '')
+        if (data.turn_seat !== undefined) view.turn = Number(data.turn_seat)
+        view.deadline = typeof data.deadline === 'number' ? data.deadline : null
+        requestRefresh()
+        break
+      }
+      case 'event.turn_changed': {
+        view.turn = data.seat === undefined || data.seat === null ? null : Number(data.seat)
+        view.phase = String(data.phase || view.phase || '')
+        view.sub_phase = data.sub_phase === undefined ? view.sub_phase : (data.sub_phase as string | null)
+        view.deadline = typeof data.deadline === 'number' ? data.deadline : null
+        if (!silent && view.turn === selfSeat.value && view.turn !== null) {
+          flash(view.phase === 'reveal' ? '轮到你亮牌' : '轮到你出牌', 'action')
+        }
+        requestRefresh()
+        break
+      }
+      case 'event.revealed': {
+        if (seatNo !== null && view.seats[seatNo]) {
+          const target = view.seats[seatNo]
+          const count = Number(data.count || 0)
+          const mode = String(data.mode || '')
+          if (mode === 'bright') {
+            target.reveal.bright += count
+            const cards = Array.isArray(data.cards) ? (data.cards as string[]) : []
+            target.bright_cards = [...(target.bright_cards || []), ...cards]
+          } else {
+            target.reveal.dim += count
+            if (seatNo === selfSeat.value && pendingDim) {
+              dimCards.value = [...dimCards.value, pendingDim]
+            }
+          }
+          if (!silent) {
+            flash(`${seatName(seatNo)} ${mode === 'bright' ? '明亮' : '暗亮'} ${count} 张`, 'action')
+          }
+        }
+        pendingDim = ''
+        requestRefresh()
+        break
+      }
+      case 'event.reveal_forced': {
+        if (seatNo !== null && view.seats[seatNo]) {
+          view.seats[seatNo].reveal.bright += 1
+          if (typeof data.card === 'string') {
+            view.seats[seatNo].bright_cards = [...(view.seats[seatNo].bright_cards || []), data.card]
+          }
+        }
+        if (!silent) flash('第 4 张可亮牌强制明亮', 'action')
+        requestRefresh()
+        break
+      }
+      case 'event.reveal_closed': {
+        if (view.reveal) view.reveal.open = false
+        requestRefresh()
+        break
+      }
+      case 'event.played': {
+        if (seatNo !== null) {
+          const cards = Array.isArray(data.cards) ? (data.cards as string[]) : []
+          const current: TrickView = view.trick || {
+            trick_no: Number(data.trick_no || 1),
+            lead_seat: seatNo,
+            plays: []
+          }
+          current.plays = [...current.plays.filter((item) => item.seat !== seatNo), { seat: seatNo, cards }]
+          if (current.lead_seat === null || current.lead_seat === undefined) current.lead_seat = seatNo
+          view.trick = current
+          if (seatNo === lookSeat.value) {
+            const removed = new Set(cards)
+            view.hand = view.hand.filter((card) => !removed.has(card))
+          }
+          const target = view.seats[seatNo]
+          if (target && data.hand_count !== undefined) target.hand_count = Number(data.hand_count || 0)
+        }
+        requestRefresh()
+        break
+      }
+      case 'event.passed': {
+        if (!silent && seatNo !== null) flash(`${seatName(seatNo)} 过`, 'info')
+        break
+      }
+      case 'event.trick_settled': {
+        const plays = Array.isArray(data.cards) ? (data.cards as TrickView['plays']) : []
+        lastTrick.value = {
+          trick_no: Number(data.trick_no || 0),
+          lead_seat: data.lead_seat === undefined ? null : Number(data.lead_seat),
+          plays: plays.map((item) => ({ seat: Number(item.seat), cards: [...(item.cards || [])] }))
+        }
+        view.trick = {
+          trick_no: Number(data.trick_no || 0) + 1,
+          lead_seat: data.winner_seat === undefined ? null : Number(data.winner_seat),
+          plays: []
+        }
+        requestRefresh()
+        break
+      }
+      case 'event.round_settled': {
+        view.status = 'settled'
+        view.result = data as unknown as RoundResult
+        const deltas = Array.isArray(data.score_delta) ? (data.score_delta as number[]) : []
+        const detail = (data.detail || {}) as Record<string, unknown>
+        const totals = Array.isArray(detail.totals) ? (detail.totals as number[]) : null
+        view.seats.forEach((item, index) => {
+          if (deltas[index] !== undefined) item.round_score = Number(deltas[index])
+          if (totals && totals[index] !== undefined) item.total_score = Number(totals[index])
+        })
+        if (!silent) flash(`第 ${Number(data.round_no || 0)} 局结算`, 'win')
+        requestRefresh()
+        break
+      }
+      case 'event.game_finished': {
+        finished.value = data as unknown as GameFinished
+        view.status = 'finished'
+        aborted.value = Boolean((data as { aborted?: boolean }).aborted)
+        if (!silent) flash('本场结束', 'win')
+        break
+      }
+      case 'event.room_closed': {
+        roomClosed.value = true
+        // 局中/结算后被收桌才算「本场提前结束」；等待阶段关房只是关房
+        if (!finished.value) aborted.value = view.status === 'playing' || view.status === 'settled'
+        view.status = 'closed'
+        closeSocket()
+        connected.value = false
+        break
+      }
+      case 'event.spectate_changed': {
+        const counts = Array.isArray(data.seat_viewer_counts) ? (data.seat_viewer_counts as number[]) : null
+        if (counts) {
+          view.seats.forEach((item, index) => {
+            item.spectator_count = Number(counts[index] || 0)
+          })
+        }
+        const mine = view.spectate
+        if (mine && data.target_login_id && mine.target_login_id === data.target_login_id) {
+          mine.viewer_count = Number(data.viewer_count || 0)
+        }
+        if (data.target_seat === null && data.target_login_id) {
+          if (mine && mine.target_login_id === data.target_login_id) {
+            view.spectate = null
+            if (!silent) flash('观战目标已离座，请重新选择', 'warn')
+          }
+        }
+        break
+      }
+      case 'event.auto_action': {
+        if (!silent) flash('超时，已按规则自动出牌', 'warn')
+        requestRefresh()
+        break
+      }
+      /* ---- 待三族接入的扩展位（S10/S11）：只播报 + 取快照，不推断规则 ---- */
+      case 'event.bid_opened':
+      case 'event.trump_declared':
+      case 'event.bottom_buried':
+      case 'event.bottom_revealed':
+      case 'event.dealer_changed':
+      case 'event.tribute_opened':
+      case 'event.tributed':
+      case 'event.returned':
+      case 'event.tribute_resisted':
+      case 'event.ace_result': {
+        requestRefresh()
+        break
+      }
+      default: {
+        if (type.startsWith('event.')) requestRefresh()
+        break
+      }
+    }
+  }
+
+  function applyDelta(raw: Record<string, unknown>, silent: boolean): void {
+    const events = Array.isArray(raw.events) ? (raw.events as Array<Record<string, unknown>>) : []
+    for (const item of events) {
+      const seq = Number(item.seq || 0)
+      if (seq && seq <= lastSeq.value) continue
+      const eventType = String(item.type || '')
+      const eventData = (item.data || {}) as Record<string, unknown>
+      if (eventType) applyEvent(eventType, eventData, true)
+      if (seq > lastSeq.value) lastSeq.value = seq
+    }
+    const toSeq = Number(raw.to_seq || 0)
+    if (toSeq > lastSeq.value) lastSeq.value = toSeq
+    // 增量只补状态；`legal` 仍以随后整包快照为准
+    requestRefresh()
+  }
+
+  function handleMessage(type: string, data: Record<string, unknown>, seq: number | null): void {
+    if (seq !== null && seq > lastSeq.value) lastSeq.value = seq
+    if (type === 'room.welcome') {
+      const room = (data.room || {}) as Record<string, unknown>
+      roomCode.value = String(room.room_code || roomCode.value)
+      const history = Array.isArray(data.chat) ? (data.chat as ChatMessage[]) : []
+      chat.value = history.slice(-300)
+      return
+    }
+    if (type === 'state.snapshot') {
+      applySnapshot(data)
+      return
+    }
+    if (type === 'state.delta') {
+      applyDelta(data, true)
+      return
+    }
+    if (type === 'chat.message') {
+      const message = data as unknown as ChatMessage
+      if (message && !chat.value.some((item) => item.id === message.id)) {
+        chat.value.push(message)
+        if (chat.value.length > 300) chat.value.splice(0, chat.value.length - 300)
+      }
+      return
+    }
+    if (type === 'pong') return
+    if (type === 'error') {
+      const code = String(data.code || '')
+      const message = String(data.message || '操作失败')
+      pendingDim = ''
+      if (code === 'ROOM_CLOSED' || code === 'ROOM_NOT_FOUND') {
+        roomGone.value = true
+        closeSocket()
+        connected.value = false
+        return
+      }
+      // 动作类错误常驻在 ActionBar 原因位；其余（聊天频控等）只做一次性提示
+      if (ACTION_ERROR_CODES.has(code)) actionError.value = message
+      flash(message, 'warn')
+      return
+    }
+    if (type.startsWith('event.')) applyEvent(type, data, false)
+  }
+
+  function enterRoom(code: string): void {
+    roomCode.value = code
+    snapshot.value = null
+    chat.value = []
+    finished.value = null
+    roomClosed.value = false
+    roomGone.value = false
+    terminalError.value = ''
+    actionError.value = ''
+    connected.value = false
+    connectionDetail.value = ''
+    lastSeq.value = 0
+    dealing.value = false
+    dimCards.value = []
+    lastTrick.value = null
+    firstLeadSeat.value = null
+    aborted.value = false
+    everOpened = false
+    pendingDeal = false
+    pendingDim = ''
+    nowMs.value = Date.now()
+    startTicker()
+
+    setMessageHandler(handleMessage)
+    setStatusHandler((isUp, detail) => {
+      connected.value = isUp
+      if (isUp) {
+        connectionDetail.value = ''
+        if (everOpened) {
+          flash('已重新连接', 'info')
+          actionError.value = ''
+        }
+      } else {
+        connectionDetail.value = detail || '连接已断开'
+      }
+    })
+    setOpenHandler((reconnected) => {
+      if (reconnected && lastSeq.value > 0) {
+        // 重连：带 last_seq 请服务端补增量；服务端同时会推整包快照，最终以快照为准
+        sendMessage('state.resync', { last_seq: lastSeq.value })
+      }
+      everOpened = true
+    })
+    setTerminalHandler((code, message) => {
+      terminalError.value = message
+      if (code === 'ROOM_NOT_FOUND' || code === 'ROOM_CLOSED') roomGone.value = true
+      connected.value = false
+      closeSocket()
+    })
+
+    openSocket(code)
+  }
+
+  function leaveRoom(): void {
+    closeSocket()
+    setMessageHandler(null)
+    setStatusHandler(null)
+    setOpenHandler(null)
+    setTerminalHandler(null)
+    if (bannerTimer !== undefined) window.clearTimeout(bannerTimer)
+    if (dealTimer !== undefined) window.clearTimeout(dealTimer)
+    if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+    stopTicker()
+    snapshot.value = null
+    chat.value = []
+    roomCode.value = ''
+    connected.value = false
+    connectionDetail.value = ''
+    banner.value = null
+    finished.value = null
+    roomClosed.value = false
+    roomGone.value = false
+    terminalError.value = ''
+    actionError.value = ''
+    lastSeq.value = 0
+    dealing.value = false
+    dimCards.value = []
+    lastTrick.value = null
+    firstLeadSeat.value = null
+    aborted.value = false
+    everOpened = false
+    pendingDeal = false
+    pendingDim = ''
+  }
+
+  /** 发 WS 消息；断线时把原因写进 ActionBar 常驻位（05 §4.5.3） */
+  function send(type: string, data: Record<string, unknown> = {}): boolean {
+    const ok = sendMessage(type, data)
+    if (!ok) {
+      actionError.value = '连接已断开，正在重连…'
+      flash('连接已断开，正在重连…', 'warn')
+    }
+    return ok
+  }
+
+  function toggleReady(): void {
+    send('seat.ready', {})
+  }
+
+  function startGame(turnTimeoutValue?: { enabled: boolean; seconds: number } | null): void {
+    send('game.start', turnTimeoutValue ? { turn_timeout: turnTimeoutValue } : {})
+  }
+
+  function nextRound(): void {
+    finished.value = null
+    send('game.next', {})
+  }
+
+  function findPlayAction(cards: string[]): LegalAction | null {
+    return (
+      legalPlays.value.find((item) => sameCardSet(item.cards || [], cards)) ||
+      null
+    )
+  }
+
+  /** 提交出牌：只提交服务端 `legal` 中存在的组合（不做本地合法性推断） */
+  function play(cards: string[]): boolean {
+    if (!cards.length) return false
+    const action = findPlayAction(cards)
+    if (!action) {
+      actionError.value = '这组牌不在服务端给出的可出范围，换一张试试'
+      return false
+    }
+    actionError.value = ''
+    return send('game.action', { action: 'play', cards: [...cards] })
+  }
+
+  function revealCard(cardID: string, mode: 'bright' | 'dim'): boolean {
+    const action = legalReveals.value.find(
+      (item) => item.mode === mode && (item.cards || []).length === 1 && item.cards?.[0] === cardID
+    )
+    if (!action) return false
+    if (mode === 'dim') pendingDim = cardID
+    actionError.value = ''
+    return send('game.action', { action: 'reveal', mode, cards: [cardID] })
+  }
+
+  function pass(): boolean {
+    return send('game.action', { action: 'pass' })
+  }
+
+  function sendChat(content: string): boolean {
+    const text = content.trim()
+    if (!text) return false
+    return send('chat.send', { content: text })
+  }
+
+  function followSeat(seat: number | null): void {
+    send('spectate.target', { seat })
+  }
+
+  function endGame(): void {
+    send('game.finish', {})
+  }
+
+  function leaveSeat(): void {
+    send('seat.leave', {})
+  }
+
+  return {
+    snapshot,
+    chat,
+    connected,
+    connectionDetail,
+    roomCode,
+    banner,
+    finished,
+    roomClosed,
+    roomGone,
+    terminalError,
+    actionError,
+    lastSeq,
+    dealing,
+    dealToken,
+    firstLeadSeat,
+    dimCards,
+    lastTrick,
+    aborted,
+    selfSeat,
+    isSpectator,
+    seats,
+    mySeat,
+    spectate,
+    spectateSeat,
+    lookSeat,
+    lookSeatView,
+    hand,
+    phase,
+    subPhase,
+    turn,
+    status,
+    legal,
+    legalPlays,
+    legalReveals,
+    trick,
+    reveal,
+    result,
+    match,
+    room,
+    deckCount,
+    turnTimeout,
+    roundNo,
+    viewer,
+    isHost,
+    canEndGame,
+    isMyTurn,
+    everyoneReady,
+    seatedCount,
+    brightCards,
+    playableCards,
+    deadlineSeconds,
+    gameOverScores,
+    gameOverVisible,
+    seatName,
+    flash,
+    enterRoom,
+    leaveRoom,
+    send,
+    toggleReady,
+    startGame,
+    nextRound,
+    play,
+    revealCard,
+    pass,
+    sendChat,
+    followSeat,
+    endGame,
+    leaveSeat
+  }
+})

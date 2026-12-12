@@ -1,0 +1,155 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { Crown, Eye, Timer, UserRound, WifiOff } from 'lucide-vue-next'
+
+import CardFace from '../CardFace.vue'
+import type { SeatView } from '../../types'
+
+/**
+ * 单个座位（05 §4.5.1）。
+ *
+ * 昵称、身份徽标（房主/群主/客队/庄家/观战人数）、手牌张数、连接状态；
+ * 轮到该座 `breathe` 光环；倒计时只在服务端给了 `deadline` 时渲染（≤5s 变红）。
+ */
+const props = withDefaults(
+  defineProps<{
+    seat: SeatView
+    /** 相对本人的方位：上/左/右/自己 */
+    position?: 'top' | 'left' | 'right' | 'self'
+    isTurn?: boolean
+    /** 庄家（升级）/ 首引（拱猪） */
+    isDealer?: boolean
+    /** 徽标文案：升级「庄」、拱猪「引」 */
+    dealerLabel?: string
+    /** 仅本人可判定：群主徽标（协议未下发他人群角色） */
+    isGroupOwner?: boolean
+    secondsLeft?: number | null
+    compact?: boolean
+    /** 观战选择层里可点 */
+    clickable?: boolean
+  }>(),
+  {
+    position: 'self',
+    isTurn: false,
+    isDealer: false,
+    dealerLabel: '庄',
+    isGroupOwner: false,
+    secondsLeft: null,
+    compact: false,
+    clickable: false
+  }
+)
+
+const emit = defineEmits<{ (event: 'pick'): void }>()
+
+const occupied = computed(() => Boolean(props.seat.login_id))
+const initial = computed(() => (props.seat.display_name || '?').slice(0, 1))
+const backs = computed(() => Math.min(Math.max(props.seat.hand_count, 0), 5))
+const total = computed(() => props.seat.total_score || 0)
+const roundScore = computed(() => props.seat.round_score || 0)
+const bright = computed(() => props.seat.reveal?.bright || 0)
+const dim = computed(() => props.seat.reveal?.dim || 0)
+const viewerCount = computed(() => props.seat.spectator_count || 0)
+
+const urgent = computed(() => props.secondsLeft !== null && props.secondsLeft <= 5)
+
+const ariaLabel = computed(() => {
+  if (!occupied.value) return `座位 ${props.seat.seat + 1}：空座`
+  const parts = [props.seat.display_name || '牌友', `手牌 ${props.seat.hand_count} 张`]
+  if (props.isTurn) parts.push('轮到他出牌')
+  if (!props.seat.connected) parts.push('已断线')
+  if (props.isDealer) parts.push('庄家')
+  return parts.join('，')
+})
+
+function pick(): void {
+  if (props.clickable) emit('pick')
+}
+</script>
+
+<template>
+  <component
+    :is="clickable ? 'button' : 'div'"
+    :type="clickable ? 'button' : undefined"
+    class="seat-box"
+    :class="[
+      `seat-${position}`,
+      compact ? 'seat-compact' : '',
+      occupied ? '' : 'seat-empty',
+      isTurn ? 'seat-turn animate-breathe' : '',
+      clickable ? 'seat-pickable' : ''
+    ]"
+    :aria-label="ariaLabel"
+    :disabled="clickable ? !occupied : undefined"
+    @click="pick"
+  >
+    <span class="seat-avatar" :class="occupied ? 'seat-avatar-on' : 'seat-avatar-off'">
+      <UserRound v-if="!occupied" class="h-3.5 w-3.5" />
+      <template v-else>{{ initial }}</template>
+    </span>
+
+    <div class="min-w-0 flex-1">
+      <p class="flex min-w-0 flex-wrap items-center gap-1">
+        <span class="truncate text-[12px] font-medium text-cream-100 sm:text-[13px]">
+          {{ occupied ? seat.display_name || '牌友' : '空座' }}
+        </span>
+        <span v-if="seat.is_host" class="seat-badge seat-badge-host" title="房主">
+          <Crown class="h-2.5 w-2.5" />房主
+        </span>
+        <span v-if="isGroupOwner" class="seat-badge badge-group">群主</span>
+        <span v-if="seat.is_guest" class="seat-badge badge-guest">客队</span>
+        <span v-if="isDealer" class="seat-badge seat-badge-dealer" title="庄家/首引">{{ dealerLabel }}</span>
+        <span v-if="!seat.connected && occupied" class="seat-badge seat-badge-offline">
+          <WifiOff class="h-2.5 w-2.5" />断线
+        </span>
+      </p>
+
+      <p v-if="occupied" class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-ink-300/70">
+        <span>{{ seat.hand_count }} 张</span>
+        <span v-if="bright > 0" class="text-gold-300">明 {{ bright }}</span>
+        <span v-if="dim > 0" class="text-amber-400">暗 {{ dim }}</span>
+        <span v-if="seat.ready" class="text-jade-400">已准备</span>
+        <span
+          v-if="viewerCount > 0"
+          class="flex items-center gap-0.5 text-gold-400/80"
+          :title="`${viewerCount} 人围观`"
+        >
+          <Eye class="h-2.5 w-2.5" />{{ viewerCount }}
+        </span>
+      </p>
+
+      <p v-else class="mt-0.5 text-[10px] text-ink-300/45">等待入座</p>
+
+      <p v-if="occupied" class="seat-score mt-0.5 flex items-center gap-1.5 font-num text-[11px] leading-none">
+        <span :class="total >= 0 ? 'text-jade-400' : 'text-vermilion-400'">
+          {{ total > 0 ? '+' : '' }}{{ total }}
+        </span>
+        <span v-if="roundScore !== 0" class="text-ink-300/60">
+          本局 {{ roundScore > 0 ? '+' : '' }}{{ roundScore }}
+        </span>
+      </p>
+    </div>
+
+    <!-- 他人手牌只给张数与牌背，永不给牌面（04 §9.6） -->
+    <div v-if="occupied && !compact" class="seat-backs" aria-hidden="true">
+      <CardFace
+        v-for="index in backs"
+        :key="index"
+        card-key="BACK_BLUE"
+        width-class="w-[14px]"
+      />
+      <span v-if="seat.hand_count > backs" class="text-[10px] text-ink-300/60">
+        +{{ seat.hand_count - backs }}
+      </span>
+    </div>
+
+    <span
+      v-if="isTurn && secondsLeft !== null"
+      class="seat-timer"
+      :class="urgent ? 'seat-timer-urgent' : ''"
+      :aria-label="`剩余 ${secondsLeft} 秒`"
+    >
+      <Timer class="h-3 w-3" />{{ secondsLeft }}s
+    </span>
+  </component>
+</template>

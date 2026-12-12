@@ -164,3 +164,216 @@ export interface HistoryStats {
   recent_win?: string | number
   [key: string]: unknown
 }
+
+/* ------------------------------------------------------------------ *
+ * 牌桌与 WS（04 §9）——只描述服务端可能下发的字段，不复制规则语义
+ * ------------------------------------------------------------------ */
+
+export interface WsEnvelope {
+  v: number
+  type: string
+  seq?: number
+  ts?: number
+  data: Record<string, unknown>
+}
+
+export interface TurnTimeoutView {
+  enabled: boolean
+  seconds: number
+}
+
+/** 快照 `room` 段（04 §9.6）：比 REST 的 RoomInfo 少了 rec_id 等库字段 */
+export interface RoomBrief {
+  room_code: string
+  room_name: string
+  host_login_id: string
+  group_code: string
+  group_name: string
+  rule_family_code: string
+  rule_family_name: string
+  rule_name: string
+  rule_brief: {
+    decks?: number
+    turn_timeout?: TurnTimeoutView
+    [key: string]: unknown
+  }
+  guest_allow?: boolean
+  spectate_allow?: boolean
+  seated_count?: number
+  spectator_count?: number
+  seat_viewer_counts?: number[]
+}
+
+export interface RevealCount {
+  bright: number
+  dim: number
+}
+
+export interface SeatView {
+  seat: number
+  occupied?: boolean
+  login_id: string | null
+  display_name: string
+  is_host: boolean
+  is_guest: boolean
+  team_no: number | null
+  ready: boolean
+  connected: boolean
+  hand_count: number
+  /** 拱猪：明亮/暗亮张数（暗亮永不泄露牌面，07 §2.5.1） */
+  reveal: RevealCount
+  /** 明亮牌面属于公开信息；暗亮只有计数 */
+  bright_cards?: string[]
+  round_score: number
+  total_score: number
+  spectator_count: number
+  pig_count?: number
+}
+
+export interface LegalAction {
+  action: string
+  /** 本次动作涉及的牌实例 ID（服务端判定，前端只做集合比对） */
+  cards?: string[]
+  /** 拱猪亮牌：bright / dim */
+  mode?: string
+  kind?: string
+  /** 可直接展示的按钮文案（04 §9.6） */
+  label: string
+  [key: string]: unknown
+}
+
+export interface TrickPlay {
+  seat: number
+  cards: string[]
+}
+
+export interface TrickView {
+  trick_no: number
+  lead_seat: number | null
+  lead_cards?: string[]
+  is_pair?: boolean
+  plays: TrickPlay[]
+}
+
+export interface RevealView {
+  open: boolean
+  revealed_total: number
+  bright_total: number
+  dim_total: number
+  pending_seats: number[]
+  allow_dim: boolean
+}
+
+export interface MatchRank {
+  seat: number
+  total: number
+  rank: number
+}
+
+export interface MatchView {
+  round_no: number
+  totals: number[]
+  target_score: number
+  round_limit: number
+  ranking: MatchRank[]
+  over: boolean
+  end_reason: string | null
+}
+
+export interface RoundResult {
+  round_no: number
+  score_unit: string
+  score_delta: number[]
+  winner_team_no?: number
+  winner_seat?: number | null
+  summary?: string
+  match_over?: boolean
+  match_end_reason?: string | null
+  /** 拱猪：`detail.seats[]` 与 `detail.reveal{seat:{bright:[],dim:n}}` */
+  detail?: Record<string, unknown>
+}
+
+export interface SpectateView {
+  target_login_id: string
+  target_seat: number | null
+  viewer_count: number
+  limit_per_seat: number
+}
+
+export interface ViewerCapability {
+  is_host: boolean
+  is_guest: boolean
+  member_role: string
+  can_end_game: boolean
+}
+
+export interface GameView {
+  game_id: number
+  round_no: number
+  match: MatchView | null
+  finished: boolean
+}
+
+export interface PausedView {
+  paused: boolean
+  by_seat: number | null
+  note: string | null
+}
+
+/** `state.snapshot`（04 §9.6）；只增字段不删字段，缺字段必须能降级 */
+export interface Snapshot {
+  room: RoomBrief
+  self_seat: number | null
+  viewer: ViewerCapability
+  spectate: SpectateView | null
+  seats: SeatView[]
+  status: 'waiting' | 'playing' | 'settled' | 'finished' | 'closed' | string
+  round_no: number
+  phase: string | null
+  sub_phase: string | null
+  turn: number | null
+  level_no?: number
+  trump_mode?: string | null
+  trump_suit?: string | null
+  teams?: Array<{ team_no: number; level_no: number }>
+  hand: string[]
+  legal: { actions: LegalAction[] }
+  trick: TrickView | null
+  bottom?: { count: number; buried: boolean } | null
+  tribute?: Record<string, unknown> | null
+  reveal: RevealView | null
+  /** epoch 秒；限时关闭时恒 null（04 §9.6） */
+  deadline: number | null
+  last_seq?: number
+  /** 任务书沿用的 camelCase 同值字段（04 §9.6 注） */
+  lastSeq?: number
+  paused: PausedView
+  result: RoundResult | null
+  game?: GameView | null
+  schemaVersion?: number
+}
+
+export interface ChatMessage {
+  id: number
+  room_id?: number
+  login_id: string | null
+  user_name?: string
+  kind: string
+  content: string
+  created_at: string
+}
+
+export interface FinishedScore {
+  seat: number
+  name: string
+  team_no: number
+  total: number
+  rank: number
+}
+
+export interface GameFinished {
+  final: boolean
+  aborted: boolean
+  scores: FinishedScore[]
+  reason: string | null
+}

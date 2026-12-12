@@ -1,56 +1,485 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
-import { ArrowLeft, Construction } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { CheckCircle2, ClipboardList, Home, MessageSquare, Play, RefreshCw, Users } from 'lucide-vue-next'
+
+import ActionBar from '../components/table/ActionBar.vue'
+import ChatDrawer from '../components/table/ChatDrawer.vue'
+import GameOverOverlay from '../components/table/GameOverOverlay.vue'
+import HandCards from '../components/table/HandCards.vue'
+import ResultModal from '../components/table/ResultModal.vue'
+import ScoreBoard from '../components/table/ScoreBoard.vue'
+import SeatBox from '../components/table/SeatBox.vue'
+import SpectatePanel from '../components/table/SpectatePanel.vue'
+import TrickArea from '../components/table/TrickArea.vue'
+import { useAuthStore } from '../stores/auth'
+import { useGameStore } from '../stores/game'
+import type { LegalAction } from '../types'
 
 /**
- * 牌桌占位（S9 接入）。
+ * 牌桌（05 §4.5）。
  *
- * 本阶段只保证 `/room/:code` 路由可达与权限链正确：
- * 真正的四席、牌河、手牌、动作条与 WS 重连在 S9 落地，客户端不预生成任何牌型。
+ * 所有可操作项都来自服务端快照/事件：`legal`、`turn`、`phase`、`deadline`、`spectate`；
+ * 前端只负责摆放与展示，不计算合法性、大小与得分。断线重连后整包快照覆盖本地状态，
+ * 不补播历史动效。
  */
-defineProps<{ code: string }>()
+const props = defineProps<{ code: string }>()
 
+const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
+const game = useGameStore()
+
+const SORT_KEY = 'pk_card_sort'
+
+const roomCode = computed(() => String(route.params.code || props.code || ''))
+const sortMode = ref<'rank' | 'suit'>(
+  localStorage.getItem(SORT_KEY) === 'suit' ? 'suit' : 'rank'
+)
+const selected = ref<string[]>([])
+const chatOpen = ref(false)
+const resultOpen = ref(false)
+const timeoutChoice = ref(0)
+
+const isGongzhu = computed(() => game.room?.rule_family_code === 'gongzhu')
+const anchorSeat = computed(() => game.lookSeat ?? 0)
+const topSeat = computed(() => game.seats[(anchorSeat.value + 2) % 4])
+const rightSeat = computed(() => game.seats[(anchorSeat.value + 1) % 4])
+const leftSeat = computed(() => game.seats[(anchorSeat.value + 3) % 4])
+const selfSeatView = computed(() => game.seats[anchorSeat.value])
+const isWaiting = computed(() => game.status === 'waiting')
+const isSpectator = computed(() => game.isSpectator)
+const spectating = computed(() => isSpectator.value && Boolean(game.spectate))
+const spectateName = computed(() => {
+  const seat = game.spectateSeat
+  return seat === null ? '' : game.seatName(seat)
+})
+const spectateLimit = computed(() => game.spectate?.limit_per_seat || 10)
+const spectateCount = computed(() => game.spectate?.viewer_count || 0)
+const myReady = computed(() => Boolean(game.mySeat?.ready))
+const canStart = computed(() => game.isHost && game.seatedCount === 4 && game.everyoneReady)
+const startHint = computed(() => {
+  if (!game.isHost) return '等待房主开始'
+  if (game.seatedCount < 4) return `还差 ${4 - game.seatedCount} 人入座`
+  if (!game.everyoneReady) return '还有人没有准备'
+  return '4 人已就位，可以开始'
+})
+const canInteract = computed(() => game.connected && game.isMyTurn && !game.dealing)
+const playable = computed(() => [...game.playableCards])
+const isGroupOwner = computed(() => game.viewer.member_role === 'OWNER')
+const showConnectionBanner = computed(
+  () => !game.connected && !game.roomClosed && !game.roomGone && Boolean(game.connectionDetail)
+)
+const showResult = computed(
+  () => resultOpen.value && Boolean(game.result) && !game.gameOverVisible
+)
+const showGameOver = computed(() => game.gameOverVisible && !game.roomGone)
+const toastKindClass = computed(() => {
+  switch (game.banner?.kind) {
+    case 'win':
+      return 'room-toast-win'
+    case 'warn':
+      return 'room-toast-warn'
+    case 'action':
+      return 'room-toast-action'
+    default:
+      return ''
+  }
+})
+
+const TIMEOUT_OPTIONS = [
+  { value: 0, label: '不限时' },
+  { value: 10, label: '10 秒' },
+  { value: 30, label: '30 秒' },
+  { value: 60, label: '60 秒' },
+  { value: 120, label: '120 秒' }
+]
+
+function seatIsTurn(seat: number | null | undefined): boolean {
+  return seat !== null && seat !== undefined && game.turn === seat && !isWaiting.value
+}
+
+function countdownOf(seat: number | null | undefined): number | null {
+  if (!seatIsTurn(seat)) return null
+  return game.deadlineSeconds
+}
+
+function toggleReady(): void {
+  game.toggleReady()
+}
+
+function startGame(): void {
+  if (!canStart.value) return
+  if (timeoutChoice.value > 0) {
+    game.startGame({ enabled: true, seconds: timeoutChoice.value })
+  } else {
+    game.startGame({ enabled: false, seconds: 0 })
+  }
+}
+
+function submitPlay(): void {
+  if (!selected.value.length) return
+  if (game.play(selected.value)) selected.value = []
+}
+
+function act(action: LegalAction): void {
+  if (action.action === 'reveal') {
+    const cardID = action.cards?.[0] || ''
+    game.revealCard(cardID, action.mode === 'dim' ? 'dim' : 'bright')
+    return
+  }
+  if (action.action === 'play') {
+    game.play(action.cards || [])
+    return
+  }
+  game.send('game.action', {
+    action: action.action,
+    cards: action.cards || [],
+    mode: action.mode ?? null
+  })
+}
+
+function clearSelection(): void {
+  selected.value = []
+}
+
+function nextRound(): void {
+  resultOpen.value = false
+  game.nextRound()
+}
+
+function endGame(): void {
+  game.endGame()
+}
+
+function leaveRoom(): void {
+  game.leaveRoom()
+  void router.push({ name: 'lobby' })
+}
+
+function backToLobby(): void {
+  game.leaveRoom()
+  void router.push({ name: 'lobby' })
+}
+
+function followSeat(seat: number): void {
+  game.followSeat(seat)
+}
+
+function cancelFollow(): void {
+  game.followSeat(null)
+}
+
+watch(sortMode, (value) => {
+  localStorage.setItem(SORT_KEY, value)
+})
+
+watch(
+  () => game.hand.join(','),
+  () => {
+    selected.value = selected.value.filter((card) => game.hand.includes(card))
+  }
+)
+
+watch(
+  () => [game.turn, game.phase, game.status] as const,
+  () => {
+    selected.value = []
+  }
+)
+
+watch(
+  () => [game.status, game.result?.round_no] as const,
+  ([status]) => {
+    if (status === 'settled' && game.result) resultOpen.value = true
+    if (status === 'playing') resultOpen.value = false
+  }
+)
+
+watch(roomCode, (code) => {
+  if (code) game.enterRoom(code)
+})
+
+onMounted(() => {
+  if (roomCode.value) game.enterRoom(roomCode.value)
+})
+
+onBeforeUnmount(() => {
+  game.leaveRoom()
+})
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
+  <div class="room-page">
+    <ScoreBoard
+      :room="game.room"
+      :status="game.status"
+      :connected="game.connected"
+      :connection-detail="game.connectionDetail"
+      :seats="game.seats"
+      :first-lead-seat="game.firstLeadSeat"
+      :deck-count="game.deckCount"
+      :round-no="game.roundNo"
+      :match="game.match"
+      :viewer="game.viewer"
+      :chat-open="chatOpen"
+      @leave="leaveRoom"
+      @end="endGame"
+      @toggle-chat="chatOpen = !chatOpen"
+    />
+
+    <p v-if="showConnectionBanner" class="room-banner room-banner-warn" role="status">
+      <RefreshCw class="h-3.5 w-3.5 animate-spin" />
+      {{ game.connectionDetail }}
+    </p>
+
+    <div v-if="spectating" class="room-banner room-banner-spectate" role="status">
+      <Users class="h-3.5 w-3.5" />
+      <span class="min-w-0 truncate">
+        正在观战：{{ spectateName }} · {{ spectateCount }}/{{ spectateLimit }}
+      </span>
+      <button type="button" class="underline decoration-dotted" @click="cancelFollow">取消跟随</button>
+    </div>
+
+    <div class="room-body">
+      <section class="room-stage" aria-label="牌桌">
+        <div class="stage-seat stage-seat-top">
+          <SeatBox
+            :seat="topSeat"
+            position="top"
+            compact
+            :is-turn="seatIsTurn(topSeat.seat)"
+            :seconds-left="countdownOf(topSeat.seat)"
+            :is-dealer="game.firstLeadSeat === topSeat.seat"
+            :dealer-label="isGongzhu ? '引' : '庄'"
+            :is-group-owner="false"
+            :clickable="isSpectator && !spectating"
+            @pick="followSeat(topSeat.seat)"
+          />
+        </div>
+
+        <div class="stage-seat stage-seat-left">
+          <SeatBox
+            :seat="leftSeat"
+            position="left"
+            compact
+            :is-turn="seatIsTurn(leftSeat.seat)"
+            :seconds-left="countdownOf(leftSeat.seat)"
+            :is-dealer="game.firstLeadSeat === leftSeat.seat"
+            :dealer-label="isGongzhu ? '引' : '庄'"
+            :clickable="isSpectator && !spectating"
+            @pick="followSeat(leftSeat.seat)"
+          />
+        </div>
+
+        <div class="stage-river">
+          <TrickArea
+            :trick="game.trick"
+            :last-trick="game.lastTrick"
+            :seats="game.seats"
+            :look-seat="game.lookSeat"
+            :turn="game.turn"
+            :phase="game.phase"
+            :status="game.status"
+            :reveal="game.reveal"
+          />
+        </div>
+
+        <div class="stage-seat stage-seat-right">
+          <SeatBox
+            :seat="rightSeat"
+            position="right"
+            compact
+            :is-turn="seatIsTurn(rightSeat.seat)"
+            :seconds-left="countdownOf(rightSeat.seat)"
+            :is-dealer="game.firstLeadSeat === rightSeat.seat"
+            :dealer-label="isGongzhu ? '引' : '庄'"
+            :clickable="isSpectator && !spectating"
+            @pick="followSeat(rightSeat.seat)"
+          />
+        </div>
+
+        <div class="stage-seat stage-seat-self">
+          <SeatBox
+            :seat="selfSeatView"
+            position="self"
+            :is-turn="seatIsTurn(selfSeatView.seat)"
+            :seconds-left="countdownOf(selfSeatView.seat)"
+            :is-dealer="game.firstLeadSeat === selfSeatView.seat"
+            :dealer-label="isGongzhu ? '引' : '庄'"
+            :is-group-owner="game.selfSeat === selfSeatView.seat && isGroupOwner"
+            :compact="!isWaiting"
+          />
+        </div>
+      </section>
+
+      <ChatDrawer
+        :messages="game.chat"
+        :connected="game.connected"
+        :self-login-id="auth.loginId"
+        :open="chatOpen"
+        @close="chatOpen = false"
+        @send="game.sendChat"
+      />
+    </div>
+
+    <div class="room-dock">
+      <!-- 等待：准备/开始 -->
+      <div v-if="isWaiting" class="waiting-bar">
+        <div class="min-w-0 flex-1">
+          <p class="text-[12px] font-medium text-cream-100">
+            等待开始 · 已准备 {{ game.seats.filter((item) => item.ready).length }}/4
+          </p>
+          <p class="mt-0.5 text-[11px] text-ink-300/60">{{ startHint }}</p>
+        </div>
+
+        <label v-if="game.isHost" class="flex items-center gap-1.5 text-[11px] text-ink-300/70">
+          限时
+          <select v-model.number="timeoutChoice" class="waiting-select" aria-label="本场出牌限时">
+            <option v-for="option in TIMEOUT_OPTIONS" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+
+        <button
+          v-if="game.selfSeat !== null"
+          type="button"
+          class="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px]"
+          @click="toggleReady"
+        >
+          <CheckCircle2 class="h-4 w-4" :class="myReady ? 'text-jade-400' : ''" />
+          {{ myReady ? '取消准备' : '准备' }}
+        </button>
+
+        <button
+          v-if="game.isHost"
+          type="button"
+          class="btn-gold flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold"
+          :disabled="!canStart"
+          :title="startHint"
+          @click="startGame"
+        >
+          <Play class="h-4 w-4" />
+          开始对局
+        </button>
+      </div>
+
+      <!-- 观战未选目标：选择层 -->
+      <SpectatePanel
+        v-else-if="isSpectator && !spectating"
+        :seats="game.seats"
+        :target-login-id="game.spectate?.target_login_id || null"
+        :limit="spectateLimit"
+        :connected="game.connected"
+        @select="followSeat"
+        @cancel="cancelFollow"
+      />
+
+      <!-- 对局 / 观战目标手牌 -->
+      <template v-else>
+        <div class="hand-wrap">
+          <p v-if="spectating" class="px-1 text-[10px] tracking-[0.14em] text-gold-400/70">
+            观战 · {{ spectateName }} 的手牌（只读）
+          </p>
+          <HandCards
+            :cards="game.hand"
+            :sort-mode="sortMode"
+            :selected="selected"
+            :bright-cards="game.brightCards"
+            :dim-cards="game.dimCards"
+            :playable="playable"
+            :interactive="!isSpectator"
+            :dealing="game.dealing"
+            :deal-token="game.dealToken"
+            @update:sort-mode="sortMode = $event"
+            @update:selected="selected = $event"
+            @submit="submitPlay"
+          />
+        </div>
+
+        <ActionBar
+          v-if="!isSpectator"
+          :legal="game.legal"
+          :selected="selected"
+          :connected="game.connected"
+          :interactive="canInteract"
+          :phase="game.phase"
+          :dealing="game.dealing"
+          :is-spectator="isSpectator"
+          :reason="game.actionError"
+          :connection-detail="game.connectionDetail"
+          @act="act"
+          @submit="submitPlay"
+          @clear="clearSelection"
+        />
+        <p v-else class="action-bar text-center text-[13px] text-ink-300/70">
+          观战中，不能操作牌局
+        </p>
+      </template>
+    </div>
+
+    <!-- 本局结算浮层 -->
+    <ResultModal
+      :open="showResult"
+      :result="game.result"
+      :match="game.match"
+      :seats="game.seats"
+      :family-name="game.room?.rule_family_name || ''"
+      :is-host="game.isHost"
+      :aborted="game.aborted"
+      @close="resultOpen = false"
+      @next="nextRound"
+      @lobby="backToLobby"
+    />
+
     <button
+      v-if="game.status === 'settled' && game.result && !showResult && !game.gameOverVisible"
       type="button"
-      class="btn-ghost mb-4 flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px]"
-      @click="router.push({ name: 'lobby' })"
+      class="room-reopen-result"
+      @click="resultOpen = true"
     >
-      <ArrowLeft class="h-3.5 w-3.5" />
-      回到大厅
+      <ClipboardList class="h-3.5 w-3.5" />
+      本局已结算 · 查看结算
     </button>
 
-    <div class="felt-panel flex flex-col items-center gap-3 rounded-[28px] px-6 py-14 text-center shadow-table">
-      <span class="flex h-12 w-12 items-center justify-center rounded-xl bg-gold-400/12">
-        <Construction class="h-6 w-6 text-gold-300" />
-      </span>
-      <p class="text-[13px] tracking-[0.2em] text-ink-300/60">邀请码</p>
-      <p class="font-num text-4xl tracking-[0.18em] text-gold-300 select-all">{{ code }}</p>
-      <h1 class="mt-1 text-lg font-semibold text-cream-100">牌桌界面在 S9 接入</h1>
-      <p class="max-w-md text-[13px] leading-relaxed text-ink-300/70">
-        四席、牌河、手牌与动作条将按服务端 `state.snapshot` / `legal` 渲染；
-        这里先保留入口与路由权限，不做任何本地牌型推断。
-      </p>
-      <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
+    <!-- 整场结束 / 房间已关闭 -->
+    <GameOverOverlay
+      :open="showGameOver"
+      :scores="game.gameOverScores"
+      :aborted="game.aborted"
+      :reason="game.finished?.reason || game.match?.end_reason || null"
+      :family-name="game.room?.rule_family_name || ''"
+      :room-closed="game.roomClosed"
+      @lobby="backToLobby"
+    />
+
+    <div v-if="(game.roomGone || game.roomClosed) && !showGameOver" class="room-gone">
+      <div class="glass w-full max-w-sm rounded-2xl px-4 py-5 text-center">
+        <p class="text-[10px] tracking-[0.3em] text-gold-400/70">ROOM CLOSED</p>
+        <h2 class="mt-1 text-lg font-semibold text-cream-100">
+          {{ game.roomGone ? '房间不存在或已关闭' : '房间已关闭' }}
+        </h2>
+        <p class="mt-1 text-[12px] leading-relaxed text-ink-300/65">
+          {{ game.terminalError || '这桌已经结束了，回大厅再开一桌吧。' }}
+        </p>
         <button
           type="button"
-          class="btn-ghost rounded-xl px-4 py-2 text-sm"
-          @click="router.push({ name: 'rules' })"
+          class="btn-gold mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold"
+          @click="backToLobby"
         >
-          查看规则模板
-        </button>
-        <button
-          type="button"
-          class="btn-gold rounded-xl px-4 py-2 text-sm font-medium"
-          @click="router.push({ name: 'lobby' })"
-        >
-          回大厅
+          <Home class="h-4 w-4" />
+          回到大厅
         </button>
       </div>
     </div>
+
+    <!-- 播报 -->
+    <transition name="room-toast">
+      <div v-if="game.banner" class="room-toast" :class="toastKindClass" role="status">
+        <MessageSquare class="h-3.5 w-3.5 shrink-0" />
+        <span class="min-w-0">{{ game.banner.text }}</span>
+      </div>
+    </transition>
   </div>
 </template>

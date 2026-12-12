@@ -17,6 +17,8 @@ const props = withDefaults(
     skinCode?: string
     /** 固定宽度（px）；不传则按手牌断点 48/56/64 走 */
     width?: number
+    /** 断点宽度类（05 §5.2 的牌河 52px 等）；给了就覆盖默认手牌宽度 */
+    widthClass?: string
     /** 非本家/不可用牌（05 §5.3「变暗」） */
     dim?: boolean
     /** 选中：上移 + shadow-gold，图片不缩放 */
@@ -29,6 +31,7 @@ const props = withDefaults(
   {
     skinCode: 'cc0-classic',
     width: 0,
+    widthClass: '',
     dim: false,
     selected: false,
     highlight: false,
@@ -53,8 +56,9 @@ const sizeStyle = computed(() =>
 )
 
 const shellClass = computed(() => [
-  'relative shrink-0 select-none',
-  props.width > 0 ? '' : 'w-12 sm:w-14 lg:w-16',
+  'card-face relative shrink-0 select-none',
+  props.width > 0 || props.widthClass ? '' : 'w-12 sm:w-14 md:w-16 lg:w-[72px]',
+  props.widthClass,
   props.selected ? '-translate-y-2.5 shadow-gold' : 'shadow-card',
   props.highlight ? 'ring-1 ring-gold-300' : '',
   props.dim ? 'opacity-45' : ''

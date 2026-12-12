@@ -1,0 +1,222 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { ArrowRight, Home, ListOrdered } from 'lucide-vue-next'
+
+import ModalShell from '../common/ModalShell.vue'
+import type { MatchView, RoundResult, SeatView } from '../../types'
+
+/**
+ * 本局结算（05 §4.5.3）。
+ *
+ * 展示服务端 `event.round_settled` 的 `score_delta` / `detail`：
+ * 本局得分、累计分、名次、拱猪明暗亮贡献（明亮给牌面、暗亮只给张数）；
+ * 不做任何得分推算。`match_over` 时隐藏「下一局」。
+ */
+interface SeatDetail {
+  pig?: number
+  sheep?: number
+  heart?: number
+  mt?: number
+  score?: number
+  slam?: boolean
+  all_red?: boolean
+  blank_squeeze?: boolean
+  pig_count?: number
+  sheep_count?: number
+  heart_count?: number
+  transformer_count?: number
+}
+
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    result: RoundResult | null
+    match?: MatchView | null
+    seats: SeatView[]
+    familyName?: string
+    isHost?: boolean
+    aborted?: boolean
+  }>(),
+  {
+    match: null,
+    familyName: '',
+    isHost: false,
+    aborted: false
+  }
+)
+
+const emit = defineEmits<{
+  (event: 'close'): void
+  (event: 'next'): void
+  (event: 'lobby'): void
+}>()
+
+const showTotals = ref(false)
+
+const seatDetails = computed<SeatDetail[]>(() => {
+  const detail = (props.result?.detail || {}) as Record<string, unknown>
+  return Array.isArray(detail.seats) ? (detail.seats as SeatDetail[]) : []
+})
+
+const revealDetail = computed<Record<string, { bright?: string[]; dim?: number }>>(() => {
+  const detail = (props.result?.detail || {}) as Record<string, unknown>
+  const value = detail.reveal
+  return value && typeof value === 'object' ? (value as Record<string, { bright?: string[]; dim?: number }>) : {}
+})
+
+const rows = computed(() =>
+  props.seats.map((seat, index) => {
+    const delta = props.result?.score_delta?.[index] ?? 0
+    const total = props.match?.totals?.[index] ?? seat.total_score ?? 0
+    const rank = props.match?.ranking?.find((item) => item.seat === index)?.rank ?? null
+    const reveal = revealDetail.value[String(index)] || {}
+    const detail = seatDetails.value[index] || {}
+    return {
+      seat: index,
+      name: seat.display_name || `座位${index + 1}`,
+      delta,
+      total,
+      rank,
+      bright: reveal.bright?.length || 0,
+      dim: reveal.dim || 0,
+      detail,
+      isWinner: props.result?.winner_seat === index
+    }
+  })
+)
+
+const matchOver = computed(() => Boolean(props.result?.match_over))
+const ranked = computed(() =>
+  [...rows.value].sort((left, right) => {
+    const leftRank = left.rank ?? 99
+    const rightRank = right.rank ?? 99
+    return leftRank - rightRank
+  })
+)
+
+function signed(value: number): string {
+  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)}`
+}
+
+function tone(value: number): string {
+  if (value > 0) return 'text-jade-400'
+  if (value < 0) return 'text-vermilion-400'
+  return 'text-ink-300/80'
+}
+
+function breakdown(detail: SeatDetail): string {
+  const parts: string[] = []
+  if (detail.pig) parts.push(`猪 ${signed(detail.pig)}`)
+  if (detail.sheep) parts.push(`羊 ${signed(detail.sheep)}`)
+  if (detail.heart) parts.push(`红桃 ${signed(detail.heart)}`)
+  if (detail.mt && detail.mt !== 1) parts.push(`变压器 ×${detail.mt}`)
+  if (detail.slam) parts.push('满贯')
+  if (detail.all_red) parts.push('满红')
+  if (detail.blank_squeeze) parts.push('空压')
+  return parts.join(' · ')
+}
+
+function brightList(seat: number): string {
+  const list = revealDetail.value[String(seat)]?.bright
+  return Array.isArray(list) ? list.join(' ') : ''
+}
+</script>
+
+<template>
+  <ModalShell
+    :open="open"
+    :title="`${familyName || '本局'} · 第 ${result?.round_no ?? 0} 局结算`"
+    :subtitle="aborted ? '本场提前结束：未结算的一局作废' : result?.summary || '服务端判定的本局结果'"
+    max-width="max-w-xl"
+    :close-on-backdrop="false"
+    @close="emit('close')"
+  >
+    <div v-if="aborted" class="mb-3 rounded-xl border border-vermilion-500/40 bg-vermilion-500/10 px-3 py-2 text-[13px] text-vermilion-400">
+      本场提前结束，已完成的局保留，未结算的这一局作废。
+    </div>
+
+    <div v-if="!showTotals" class="space-y-2">
+      <div
+        v-for="row in rows"
+        :key="row.seat"
+        class="rounded-xl border px-3 py-2"
+        :class="row.isWinner ? 'border-gold-400/50 bg-gold-400/[0.07]' : 'border-cream-100/10 bg-cream-100/[0.03]'"
+      >
+        <div class="flex items-center gap-2">
+          <span class="min-w-0 flex-1 truncate text-[13px] text-cream-100">
+            {{ row.name }}
+            <span v-if="row.isWinner" class="ml-1 text-[11px] text-gold-300">本局赢家</span>
+          </span>
+          <span class="font-num text-[15px]" :class="tone(row.delta)">{{ signed(row.delta) }}</span>
+        </div>
+        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-300/70">
+          <span>累计 <span :class="tone(row.total)">{{ signed(row.total) }}</span></span>
+          <span v-if="row.rank">名次 {{ row.rank }}</span>
+          <span>明 {{ row.bright }} / 暗 {{ row.dim }}</span>
+          <span v-if="breakdown(row.detail)" class="text-ink-300/55">{{ breakdown(row.detail) }}</span>
+        </div>
+        <p v-if="brightList(row.seat)" class="mt-1 truncate text-[10px] text-gold-400/70">
+          明亮牌面：{{ brightList(row.seat) }}
+        </p>
+      </div>
+    </div>
+
+    <!-- 总账：只读服务端 match.ranking / totals -->
+    <div v-else class="space-y-2">
+      <div class="flex items-center justify-between text-[11px] text-ink-300/60">
+        <span>累计总账（分低者优）</span>
+        <span v-if="match">
+          打满 {{ match.round_limit > 0 ? `${match.round_no}/${match.round_limit}` : `${match.round_no} 局` }}
+          <template v-if="match.target_score > 0"> · 目标 {{ match.target_score }}</template>
+        </span>
+      </div>
+      <div
+        v-for="row in ranked"
+        :key="`total-${row.seat}`"
+        class="flex items-center gap-3 rounded-xl border border-cream-100/10 bg-cream-100/[0.03] px-3 py-2"
+      >
+        <span class="flex h-6 w-6 items-center justify-center rounded-full bg-gold-400/15 font-num text-[11px] text-gold-300">
+          {{ row.rank ?? '—' }}
+        </span>
+        <span class="min-w-0 flex-1 truncate text-[13px] text-cream-100">{{ row.name }}</span>
+        <span class="font-num text-[15px]" :class="tone(row.total)">{{ signed(row.total) }}</span>
+      </div>
+      <p v-if="match?.end_reason" class="text-[11px] text-ink-300/55">
+        结束原因：{{ match.end_reason === 'target_score' ? '累计分达标' : match.end_reason === 'round_limit' ? '打满局数' : match.end_reason }}
+      </p>
+    </div>
+
+    <template #footer>
+      <div class="flex flex-wrap items-center justify-end gap-2 pb-3">
+        <button type="button" class="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px]" @click="showTotals = !showTotals">
+          <ListOrdered class="h-3.5 w-3.5" />
+          {{ showTotals ? '看本局' : '查看总账' }}
+        </button>
+        <button
+          v-if="!matchOver"
+          type="button"
+          class="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px]"
+          @click="emit('close')"
+        >
+          看牌桌
+        </button>
+        <button type="button" class="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px]" @click="emit('lobby')">
+          <Home class="h-3.5 w-3.5" />
+          回大厅
+        </button>
+        <button
+          v-if="!matchOver"
+          type="button"
+          class="btn-gold flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold"
+          :disabled="!isHost"
+          :title="isHost ? '开下一局' : '只有房主可以开下一局'"
+          @click="emit('next')"
+        >
+          下一局
+          <ArrowRight class="h-4 w-4" />
+        </button>
+        <span v-else class="text-[12px] text-gold-300">本场结束，等待收桌</span>
+      </div>
+    </template>
+  </ModalShell>
+</template>
