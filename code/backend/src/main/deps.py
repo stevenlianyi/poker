@@ -1,4 +1,4 @@
-"""路由依赖：JWT -> 当前用户；系统管理员判定。
+"""路由依赖：JWT -> 当前用户；群上下文；系统管理员 / 群管理员判定。
 
 S3 口径（01 §5、04 §2）：
   - JWT 由本系统签发：`sub` = loginID（字符串），`role` = admin/member；
@@ -6,22 +6,33 @@ S3 口径（01 §5、04 §2）：
     **好友群信息不进 JWT**；
   - 任何一环不成立（缺头、篡改、过期、档案不存在）一律 401 `UNAUTHORIZED`，
     文案统一，不区分原因；账号停用 → 403 `FORBIDDEN`。
+
+S4 口径（01 §6）：
+  - `current_group` 解析「路径参数 group_code → query 参数 group_code → pk_user_pref.lastGroupID」，
+    再校验成员资格与群状态，结果固化为 `GroupContext` 注入路由；
+  - 群不存在 / 非成员 / 跨群一律 403 `NOT_GROUP_MEMBER`（统一文案，不泄露群是否存在）；
+  - 群 `groupStatus != ENABLED` → 403 `GROUP_DISABLED`；
+  - `require_group_admin` 管「群主/群管理员」，`require_system_admin` 管「系统管理员」，两者互不替代。
 """
 
 from dataclasses import dataclass
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 
 from common.securityCommon import decode_access_token, role_from_payload
-from processor import accountService
+from processor import accountService, groupService
 
 _UNAUTHORIZED_MESSAGE = "登录已失效，请重新登录"
 
 __all__ = [
     "CurrentUser",
+    "GroupContext",
+    "current_group",
     "current_user",
     "current_user_from_token",
     "require_admin",
+    "require_group_admin",
+    "require_system_admin",
 ]
 
 
@@ -109,3 +120,77 @@ def require_admin(user: CurrentUser = Depends(current_user)) -> CurrentUser:
     if not user.is_admin:
         raise accountService.AccountServiceError("FORBIDDEN")
     return user
+
+
+def require_system_admin(user: CurrentUser = Depends(current_user)) -> CurrentUser:
+    """系统管理员依赖的显式别名：与 `require_group_admin`（群主/群管理员）区分。"""
+    return require_admin(user)
+
+
+@dataclass(frozen=True)
+class GroupContext:
+    """群上下文（01 §6.2）：已校验成员资格与群状态的不可变快照。"""
+
+    group_id: int
+    group_code: str
+    group_name: str
+    owner_login_id: str
+    member_role: str
+    group_status: str = groupService.GROUP_ENABLED
+    default_rule_family_code: str = ""
+    default_skin_code: str = ""
+
+    @property
+    def is_owner(self) -> bool:
+        return self.member_role == groupService.ROLE_OWNER
+
+    @property
+    def can_manage(self) -> bool:
+        return self.member_role in groupService.MANAGE_ROLES
+
+    def asDict(self) -> dict:
+        return {
+            "group_id": self.group_id,
+            "group_code": self.group_code,
+            "group_name": self.group_name,
+            "owner_login_id": self.owner_login_id,
+            "member_role": self.member_role,
+            "group_status": self.group_status,
+            "default_rule_family_code": self.default_rule_family_code,
+            "default_skin_code": self.default_skin_code,
+        }
+
+    def public(self) -> dict:
+        """01 §6.2 的 viewer 形状。"""
+        return {
+            "group_id": self.group_id,
+            "group_code": self.group_code,
+            "member_role": self.member_role,
+            "can_manage": self.can_manage,
+        }
+
+
+def current_group(
+    request: Request, user: CurrentUser = Depends(current_user)
+) -> GroupContext:
+    """解析群上下文：路径参数优先，其次 query 参数，最后 pk_user_pref.lastGroupID。
+
+    群域接口缺 `group_code` 且无 lastGroupID → 400（01 §7.3：不返回全库数据）。
+    """
+    rawCode = request.path_params.get("group_code") or request.query_params.get("group_code") or ""
+    groupCode = str(rawCode or "").strip()
+
+    if not groupCode:
+        groupCode = groupService.defaultGroupCode(user.login_id)
+        if not groupCode:
+            raise groupService.GroupServiceError("BAD_REQUEST", "请先选择一个好友群")
+
+    groupContext = groupService.resolveGroupContext(user.login_id, groupCode)
+    return GroupContext(**groupContext)
+
+
+def require_group_admin(groupContext: GroupContext = Depends(current_group)) -> GroupContext:
+    """群主或群管理员（OWNER / ADMIN）；普通成员 403 NOT_GROUP_ADMIN。"""
+    if not groupContext.can_manage:
+        raise groupService.GroupServiceError("NOT_GROUP_ADMIN")
+    return groupContext

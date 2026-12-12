@@ -22,6 +22,7 @@ from common.loggingCommon import (
     setRequestID,
     setup_logging,
 )
+from common.mysqlHandle import DBUnavailableError
 from config.basicSettings import API_PREFIX, VERSION
 from config.localSettings import settings
 from main.api.router import api_router
@@ -115,6 +116,13 @@ async def validationErrorHandler(_: Request, exc: RequestValidationError) -> JSO
     """Pydantic 校验失败 -> 400 BAD_REQUEST（不把内部字段结构原样抛给前端）。"""
     logger.warning("参数校验失败：%s", exc.errors()[:3])
     return JSONResponse(status_code=400, content=apiErrorContent("BAD_REQUEST"))
+
+
+@app.exception_handler(DBUnavailableError)
+async def dbUnavailableHandler(_: Request, exc: DBUnavailableError) -> JSONResponse:
+    """数据库不可用 -> 503 DB_UNAVAILABLE（01 §8.1、04 §10.1），不把连接细节抛给前端。"""
+    logger.error("数据库不可用：%s", exc)
+    return JSONResponse(status_code=503, content=apiErrorContent("DB_UNAVAILABLE"))
 
 
 @app.exception_handler(StarletteHTTPException)

@@ -60,6 +60,7 @@ ERROR_CODE_TABLE: dict[str, tuple[int, str]] = {
     "PASSWORD_RESET_DISABLED": (403, "自助找回密码已关闭"),
     "ACCOUNT_LOGIN_ID_INVALID": (400, "请输入正确的手机号"),
     "ACCOUNT_LOGIN_ID_EXISTS": (409, "这个账号已经注册过了"),
+    "ACCOUNT_USER_NOT_FOUND": (404, "该账号不存在"),
     "PASSWORD_TOO_SHORT": (400, "密码长度不能少于 6 位"),
     "PASSWORD_REUSED": (400, "新密码不能和原密码一样"),
     "VERIFY_CODE_REQUIRED": (400, "请先获取验证码"),

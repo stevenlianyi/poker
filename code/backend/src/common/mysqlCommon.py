@@ -26,6 +26,7 @@ _VERSION = "20261212"
 import os
 import re
 import sys
+import traceback
 
 from contextlib import contextmanager
 
@@ -4125,3 +4126,149 @@ def update_pk_schema_version(tableName,recID,dataSet):
 #pk_schema_version end
 
 #===== auto-generated sections end =====
+
+
+#===== 手写查询区（S4）：群域与用户偏好 =====
+#纪律（01 §6.3 / §7.3）：
+#  1) 群域查询一律带 groupID（或经 groupID 关联），禁止「全库扫描后内存过滤」；
+#  2) 列表查询必须有 LIMIT（默认 100，调用方按需收敛）；
+#  3) 软删由本区统一过滤 delFlag，调用方不再判断；需要「含已删」时显式传 includeDeleted。
+
+def _queryRows(sqlStr, values = ()):
+    """手写查询统一出口：参数化执行 + dataFormatConvert，SQL 出错返回 []。
+
+    连接层故障（DBUnavailableError）继续上抛，由业务层映射 DB_UNAVAILABLE；
+    其余 SQL 错误只记日志，不让单个查询把接口打成 500。
+    """
+    result = []
+    try:
+        rtn = mysqlDB.executeRead(sqlStr, tuple(values))
+        if rtn > 0:
+            result = list(dataFormatConvert(mysqlDB.fetchAll()))
+    except DBUnavailableError:
+        raise
+    except Exception as e:
+        _LOG.error("queryRows failed: %s; sql=%.120s", e, sqlStr)
+    return result
+
+
+def query_pk_group_by_code(groupCode, includeDeleted = False):
+    """按 groupCode 取群（幂等键）；不存在返回 {}。includeDeleted=True 时含软删行（建群判重）。"""
+    rows = queryTableGeneral(
+        PK_GROUP_TABLE,
+        condList = [["groupCode", "=", groupCode]],
+        order = "create",
+        limitNum = 1,
+        delFlag = "" if includeDeleted else "0",
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_group_by_id(groupID, includeDeleted = False):
+    """按 recID 取群；不存在返回 {}。"""
+    groupID = toIntSafe(groupID)
+    if groupID <= 0:
+        # queryTableGeneral 会跳过 0/空条件值，必须在入口挡住，避免退化成「取第一行」
+        return {}
+    rows = queryTableGeneral(
+        PK_GROUP_TABLE,
+        condList = [["recID", "=", groupID]],
+        order = "create",
+        limitNum = 1,
+        delFlag = "" if includeDeleted else "0",
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_group_list_by_login(loginID, limitNum = _DEF_QUERY_LIMIT_MAX):
+    """我的好友群：join 成员表取 ACTIVE 成员资格，附 memberRole 与 ACTIVE 成员数。
+
+    SQL 以 loginID 定位成员、再以 groupID 关联群，不依赖内存过滤；
+    返回列见 groupService 的 _publicGroupRow（memberCount 由子查询给出）。
+    """
+    sqlStr = (
+        "SELECT g.recID AS recID, g.groupCode AS groupCode, g.groupName AS groupName, "
+        "g.ownerLoginID AS ownerLoginID, g.defaultRuleFamilyCode AS defaultRuleFamilyCode, "
+        "g.defaultSkinCode AS defaultSkinCode, g.groupStatus AS groupStatus, g.sortOrder AS sortOrder, "
+        "m.memberRole AS memberRole, m.memberStatus AS memberStatus, "
+        "(SELECT COUNT(*) FROM %s mc WHERE mc.groupID = g.recID "
+        "AND mc.memberStatus = 'ACTIVE' AND mc.delFlag = '0') AS memberCount "
+        "FROM %s g INNER JOIN %s m ON m.groupID = g.recID "
+        "WHERE m.loginID = %%s AND m.memberStatus = 'ACTIVE' AND m.delFlag = '0' "
+        "AND g.delFlag = '0' ORDER BY g.sortOrder ASC, g.recID ASC LIMIT %%s"
+    ) % (PK_GROUP_MEMBER_TABLE, PK_GROUP_TABLE, PK_GROUP_MEMBER_TABLE)
+    return _queryRows(sqlStr, (loginID, clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX)))
+
+
+def query_pk_group_member(groupID, loginID, includeDeleted = False):
+    """取群内 ACTIVE 成员行；不存在返回 {}（非成员判定用）。"""
+    groupID = toIntSafe(groupID)
+    if groupID <= 0 or not loginID:
+        return {}
+    rows = queryTableGeneral(
+        PK_GROUP_MEMBER_TABLE,
+        condList = [
+            ["groupID", "=", groupID],
+            ["loginID", "=", loginID],
+            ["memberStatus", "=", "ACTIVE"],
+        ],
+        order = "create",
+        limitNum = 1,
+        delFlag = "" if includeDeleted else "0",
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_group_member_any(groupID, loginID):
+    """取群内该账号的成员行（含已退出/软删）：重新邀请时复用同一行，避免 groupMemberKey 撞唯一键。"""
+    groupID = toIntSafe(groupID)
+    if groupID <= 0 or not loginID:
+        return {}
+    rows = queryTableGeneral(
+        PK_GROUP_MEMBER_TABLE,
+        condList = [["groupID", "=", groupID], ["loginID", "=", loginID]],
+        order = "create",
+        limitNum = 1,
+        delFlag = "",
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_group_member_list(groupID, limitNum = _DEF_QUERY_LIMIT_MAX):
+    """群成员列表：LEFT JOIN USER_BASIC 取昵称与头像，SQL 必带 groupID。"""
+    sqlStr = (
+        "SELECT m.recID AS recID, m.groupID AS groupID, m.loginID AS loginID, "
+        "m.memberRole AS memberRole, m.memberStatus AS memberStatus, "
+        "m.joinedYMDHMS AS joinedYMDHMS, u.nickName AS nickName, u.avatarID AS avatarID "
+        "FROM %s m LEFT JOIN %s u ON u.loginID = m.loginID "
+        "WHERE m.groupID = %%s AND m.delFlag = '0' ORDER BY m.recID ASC LIMIT %%s"
+    ) % (PK_GROUP_MEMBER_TABLE, USER_BASIC_TABLE)
+    return _queryRows(sqlStr, (toIntSafe(groupID), clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX)))
+
+
+def count_pk_group_members(groupID):
+    """群内 ACTIVE 成员数（群列表/详情展示用）。"""
+    sqlStr = (
+        "SELECT COUNT(*) AS num FROM %s "
+        "WHERE groupID = %%s AND memberStatus = 'ACTIVE' AND delFlag = '0'"
+    ) % (PK_GROUP_MEMBER_TABLE,)
+    rows = _queryRows(sqlStr, (toIntSafe(groupID),))
+    return toIntSafe(rows[0].get("num")) if rows else 0
+
+
+def query_pk_user_pref(loginID):
+    """取用户偏好单行（loginID 唯一）；不存在返回 {}。
+
+    pref 是「每人一行」的配置行，不参与软删语义，故不加 delFlag 过滤。
+    """
+    rows = queryTableGeneral(
+        PK_USER_PREF_TABLE,
+        condList = [["loginID", "=", loginID]],
+        order = "create",
+        limitNum = 1,
+        delFlag = "",
+    )
+    return rows[0] if rows else {}
+
+
+#===== 手写查询区（S4）end =====
