@@ -76,6 +76,8 @@ def test_settlement_shape_matches_round_settlement() -> None:
     assert settlement["winner_team_no"] == 0
     assert settlement["detail"]["dealer_seat"] in range(4)
     assert settlement["detail"]["ranking"][0]["rank"] == 1
+    # 罚分制：本局赢家与排名第一必须是同一座位（07 §2.11）
+    assert settlement["winner_seat"] == settlement["detail"]["ranking"][0]["seat"]
 
 
 def test_same_seed_replay_is_identical() -> None:

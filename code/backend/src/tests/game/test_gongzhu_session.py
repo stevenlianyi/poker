@@ -69,11 +69,12 @@ def test_ranking_tie_breaks_by_seat() -> None:
     assert [item["seat"] for item in session.ranking()] == [0, 1, 2, 3]
 
 
-def test_win_counts_count_best_round_score() -> None:
+def test_win_counts_count_round_winner_lowest_score() -> None:
+    """`winCount` = 本局赢家次数；罚分制下赢家是单局分**最低**者（07 §2.11）。"""
     session = MatchSession(targetScore=0, roundLimit=0)
     session.addRound([-100, -50, -200, 0])
     session.addRound([-300, -50, 0, -50])
-    assert session.winCounts() == [0, 0, 1, 1]
+    assert session.winCounts() == [1, 0, 1, 0]
 
 
 def test_engine_params_drive_match_end() -> None:

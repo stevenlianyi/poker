@@ -84,10 +84,10 @@ class MatchSession:
         return self.ranking()[-1]["seat"]
 
     def winCounts(self) -> list[int]:
-        """本场各座位「本局赢家」次数（单局分最高者，`pk_game_player.winCount`）。"""
+        """本场各座位「本局赢家」次数（罚分制取单局分**最低**者，`pk_game_player.winCount`）。"""
         counts = [0] * self.seat_count
         for deltas in self.round_scores:
-            best = max(deltas)
+            best = min(deltas)
             for seat, value in enumerate(deltas):
                 if value == best:
                     counts[seat] += 1

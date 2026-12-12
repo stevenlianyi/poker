@@ -703,10 +703,8 @@ class GongzhuEngine(RuleEngine):
         self._match_end_reason = reason
         self.phase = PHASE_MATCH_END if over else PHASE_SETTLE
 
-        winnerSeat = 0
-        for seat in range(1, SEAT_COUNT):
-            if deltas[seat] > deltas[winnerSeat]:
-                winnerSeat = seat
+        # 罚分制：本局赢家 = 本局分最低者，同分按座位序（07 §2.11，与 `ranking()[0]` 一致）
+        winnerSeat = min(range(SEAT_COUNT), key=lambda seat: (deltas[seat], seat))
 
         detail = dict(result["detail"])
         detail.update(
