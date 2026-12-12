@@ -47,12 +47,18 @@ DEFAULT_CORS_ORIGINS = ""
 DEFAULT_ACCOUNT_BASE_URL = "http://127.0.0.1:8160/acis"
 DEFAULT_ACCOUNT_ALLOW_REGISTER = False
 DEFAULT_ACCOUNT_ALLOW_PASSWORD_RESET = True
-DEFAULT_ACCOUNT_TIMEOUT_SECONDS = 5
+DEFAULT_ACCOUNT_TIMEOUT_SECONDS = 30
 DEFAULT_ACCOUNT_DEFAULT_ROLE = "member"
 # 账号服务管理员角色白名单（与 contentHub 的 USER_ADMIN_ROLE_LIST 一致）
 USER_ADMIN_ROLE_LIST = ("administrator", "manager")
 # 本系统角色 -> 账号服务 roleName
 ROLE_ACCOUNT_ROLE = {"admin": "administrator", "member": "customer"}
+
+# 验证码本地限流（01 §5.4、04 §2）：只记发送时间与失败次数，不存验证码
+DEFAULT_AUTH_VERIFY_CODE_COOLDOWN_SECONDS = 60
+DEFAULT_AUTH_VERIFY_CODE_MAX_ATTEMPTS = 5
+# 账号服务侧验证码有效期（仅用于对外 expire_seconds 文案）
+AUTH_VERIFY_CODE_EXPIRE_SECONDS = 600
 
 # 出牌限时默认关闭：不下发 deadline、不显示倒计时、不自动出牌（07 §0.5）
 DEFAULT_TURN_TIMEOUT_ENABLED = False
@@ -118,6 +124,10 @@ class BasicSettings(BaseSettings):
     account_timeout_seconds: int = DEFAULT_ACCOUNT_TIMEOUT_SECONDS
     account_default_role: str = DEFAULT_ACCOUNT_DEFAULT_ROLE
 
+    # 验证码限流：冷却秒数与连续失败锁定次数（进程内计数）
+    auth_verify_code_cooldown_seconds: int = DEFAULT_AUTH_VERIFY_CODE_COOLDOWN_SECONDS
+    auth_verify_code_max_attempts: int = DEFAULT_AUTH_VERIFY_CODE_MAX_ATTEMPTS
+
     # 实时层上限
     max_active_rooms: int = DEFAULT_MAX_ACTIVE_ROOMS
     seat_reserve_seconds: int = DEFAULT_SEAT_RESERVE_SECONDS
@@ -138,6 +148,8 @@ class BasicSettings(BaseSettings):
         "chat_rate_window",
         "chat_rate_limit",
         "account_timeout_seconds",
+        "auth_verify_code_cooldown_seconds",
+        "auth_verify_code_max_attempts",
         mode="before",
     )
     @classmethod
@@ -150,7 +162,13 @@ class BasicSettings(BaseSettings):
             "spectate_reserve_seconds": (0, 3600, DEFAULT_SPECTATE_RESERVE_SECONDS),
             "chat_rate_window": (1, 60, DEFAULT_CHAT_RATE_WINDOW),
             "chat_rate_limit": (1, 30, DEFAULT_CHAT_RATE_LIMIT),
-            "account_timeout_seconds": (1, 30, DEFAULT_ACCOUNT_TIMEOUT_SECONDS),
+            "account_timeout_seconds": (1, 60, DEFAULT_ACCOUNT_TIMEOUT_SECONDS),
+            "auth_verify_code_cooldown_seconds": (
+                0,
+                3600,
+                DEFAULT_AUTH_VERIFY_CODE_COOLDOWN_SECONDS,
+            ),
+            "auth_verify_code_max_attempts": (1, 20, DEFAULT_AUTH_VERIFY_CODE_MAX_ATTEMPTS),
         }
         low, high, defaultValue = ranges.get(info.field_name, (0, 0, 0))
         if value is None or value == "":

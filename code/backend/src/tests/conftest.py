@@ -16,6 +16,8 @@ if str(SRC_DIR) not in sys.path:
 
 os.environ.setdefault("POKER_APP_ENV", "local")
 os.environ.setdefault("MYSQL_SKIP_CONNECT", "1")
+# 单测绝不触达真实账号服务：空地址让探活立即返回「未配置」，用例里用 monkeypatch 假实现
+os.environ.setdefault("POKER_ACCOUNT_BASE_URL", "")
 
 
 @pytest.fixture(scope="session")

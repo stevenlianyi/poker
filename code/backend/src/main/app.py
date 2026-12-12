@@ -25,6 +25,7 @@ from common.loggingCommon import (
 from config.basicSettings import API_PREFIX, VERSION
 from config.localSettings import settings
 from main.api.router import api_router
+from processor import accountService
 from schemas.common import apiErrorContent
 
 logger = get_logger("poker.main")
@@ -42,6 +43,19 @@ async def lifespan(_: FastAPI):
         settings.public_url,
         settings.log_dir,
     )
+    # 账号服务只做可达性提示（短超时、绝不抛异常）：下游挂了不能拖住启动
+    try:
+        reachable, note = accountService.checkService()
+    except Exception as error:  # noqa: BLE001 探活失败不影响启动
+        reachable, note = False, f"探活异常：{type(error).__name__}"
+    if reachable:
+        logger.info("账号服务可达：%s（%s）", settings.account_base_url, note)
+    else:
+        logger.warning(
+            "账号服务不可达：%s（%s）；登录/注册/找回将返回 503，已有 JWT 不受影响",
+            settings.account_base_url,
+            note,
+        )
     yield
     logger.info("好友扑克后端已停止，版本 %s", VERSION)
 
