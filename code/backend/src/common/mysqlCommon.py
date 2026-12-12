@@ -4272,3 +4272,93 @@ def query_pk_user_pref(loginID):
 
 
 #===== 手写查询区（S4）end =====
+
+
+#===== 手写查询区（S5）：规则族与规则模板 =====
+#纪律（03 §2 / 04 §5）：
+#  1) 预置模板 groupID=0，与群模板同表；「可见」= groupID IN (0, 当前群)；
+#  2) 模板列表只列 activeFlag='1'，停用与软删由 SQL 过滤，调用方不再判断；
+#  3) capabilityJson / configJson 由 dataFormatConvert 统一转对象，读坏 JSON 返回 {}。
+
+_RULE_FAMILY_COLUMNS = (
+    "recID, ruleFamilyCode, ruleFamilyName, engineCode, deckSetCode, capabilityJson, "
+    "ruleFamilyStatus, sortOrder, memo"
+)
+
+_RULE_TEMPLATE_COLUMNS = (
+    "recID, templateCode, groupID, ruleFamilyCode, templateName, description, configJson, "
+    "presetFlag, ownerLoginID, activeFlag, sortOrder, regYMDHMS, modifyYMDHMS"
+)
+
+
+def query_pk_rule_family_list(limitNum = _DEF_QUERY_LIMIT_MAX):
+    """规则族清单：按 sortOrder 升序（03 §2.1 的 10 → 20 → 30）。
+
+    不过滤 DISABLED：族是否可开桌由业务层按 `ruleFamilyStatus` + registry 自检判定，
+    库里被停用的族仍要能被列出（04 §5 的 `status` 字段）。
+    """
+    sqlStr = "SELECT %s FROM %s WHERE delFlag = '0' ORDER BY sortOrder ASC, recID ASC LIMIT %%s" % (
+        _RULE_FAMILY_COLUMNS,
+        PK_RULE_FAMILY_TABLE,
+    )
+    return _queryRows(sqlStr, (clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX),))
+
+
+def query_pk_rule_family_by_code(ruleFamilyCode):
+    """按 ruleFamilyCode 取族（幂等键）；不存在返回 {}。"""
+    code = str(ruleFamilyCode or "").strip()
+    if not code:
+        return {}
+    rows = queryTableGeneral(
+        PK_RULE_FAMILY_TABLE,
+        condList = [["ruleFamilyCode", "=", code]],
+        order = "create",
+        limitNum = 1,
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_rule_template_by_id(templateID, includeDeleted = False):
+    """按 recID 取模板；不存在返回 {}。includeDeleted=True 时含软删行（复制溯源用）。"""
+    templateID = toIntSafe(templateID)
+    if templateID <= 0:
+        return {}
+    rows = queryTableGeneral(
+        PK_RULE_TEMPLATE_TABLE,
+        condList = [["recID", "=", templateID]],
+        order = "create",
+        limitNum = 1,
+        delFlag = "" if includeDeleted else "0",
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_rule_template_list(groupID, ruleFamilyCode = "", limitNum = _DEF_QUERY_LIMIT_MAX):
+    """模板列表：本群自有 + 全局预置（`groupID IN (0, ?)`）、只列启用项（04 §5 #20）。
+
+    排序：预置在前（groupID=0），同组内按 sortOrder，最后按 recID 稳定。
+    """
+    sqlStr = (
+        "SELECT %s FROM %s WHERE groupID IN (0, %%s) AND activeFlag = '1' AND delFlag = '0'"
+    ) % (_RULE_TEMPLATE_COLUMNS, PK_RULE_TEMPLATE_TABLE)
+    values: list = [toIntSafe(groupID)]
+    code = str(ruleFamilyCode or "").strip()
+    if code:
+        sqlStr += " AND ruleFamilyCode = %s"
+        values.append(code)
+    sqlStr += " ORDER BY groupID ASC, sortOrder ASC, recID ASC LIMIT %s"
+    values.append(clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX))
+    return _queryRows(sqlStr, tuple(values))
+
+
+def query_pk_rule_template_next_sort(groupID, ruleFamilyCode):
+    """同群同族的模板排序号：取当前最大值 +10（新模板排在最后）。"""
+    sqlStr = (
+        "SELECT MAX(sortOrder) AS maxSort FROM %s "
+        "WHERE groupID = %%s AND ruleFamilyCode = %%s AND delFlag = '0'"
+    ) % (PK_RULE_TEMPLATE_TABLE,)
+    rows = _queryRows(sqlStr, (toIntSafe(groupID), str(ruleFamilyCode or "").strip()))
+    return toIntSafe(rows[0].get("maxSort")) + 10 if rows else 10
+
+
+#===== 手写查询区（S5）end =====
