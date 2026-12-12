@@ -1,0 +1,80 @@
+# 好友扑克
+
+好友群里打三种牌的服务端权威实现：**升级(双扣)（别名：双抠 / 拖拉机 / 80 分）**、**拱猪（一副 / 两副）**、**掼蛋**。
+
+自建的理由只有三条：规则按我们自己的口径跑、每局有记录可回放、跨群来一桌人发个邀请码就行。
+
+## 现在到哪了
+
+| 阶段 | 状态 |
+| --- | --- |
+| M0 规则定稿 | ✅ [plan/07-规则细则.md](plan/07-规则细则.md) v0.3.8（1040 行，60 条金用例） |
+| M0.5 规划文档 | ✅ [plan/00-总体规划.md](plan/00-总体规划.md) v0.2；01–04、06 草案 v0.1；[05. UI设计规范.md](plan/05.%20UI设计规范.md) 草案 v0.1 |
+| M1 骨架 | ⬜ |
+| M2 拱猪跑通 | ⬜ |
+| M3 三玩法 | ⬜ |
+| M4 战绩与回放 | ⬜ |
+
+## 目录
+
+```
+poker/
+├─ plan/     唯一规划来源：00 总体规划、01~06 设计文档、07 规则细则
+├─ docs/     运行视角说明：系统总览 / 开发指南 / 部署 / 运维与备份
+└─ code/
+   ├─ backend/src/    FastAPI 后端（main / processor / game / realtime / common / config / database / tools / tests）
+   ├─ frontend/       Vue 3 + Vite + Tailwind
+   ├─ deploy/         发版与回滚脚本
+   └─ ops/            备份、清理、监控
+```
+
+三条硬约束：
+
+1. 后端代码整体下沉一层，一律 `code/backend/src/*`。
+2. 运行期产物与代码分离：日志只进 `code/backend/log`，附属数据只进 `code/backend/data`。
+3. 表结构只通过 `database/*.txt` + 生成器变更，业务层禁止裸 SQL 与 ORM。
+
+## 关键口径（与线上平台不同，别照抄别人的）
+
+| 项 | 本项目口径 |
+| --- | --- |
+| 升级(双扣) | 升级型：有庄家、底牌、5/10/K 分牌、抠底。跑牌型（温州 / 千变 / 百变）**不在范围内** |
+| 抠底 | `底分 × 末手张数`，**仅闲家赢末轮**触发；底牌 `4N` 向下取整到整除且 ≥4 张 |
+| 升级(双扣)无主局 | **亮大王/小王即无主**：主花色为空，主牌只有 `2N` 张王，级牌降为普通点数 |
+| 拱猪亮牌 | 逐张权重求和：未亮 1 / 暗亮 2 / 明亮 4（两张都明亮 = 8，不叠乘） |
+| 拱猪对子 | **方片对子最大**，其余花色对子最小（跨牌型判定：♠KK 输给 ♠A2） |
+| 拱猪场次 | 累计分达 ±1000 结束（开桌可选）；暗亮是否允许开桌可选 |
+| 掼蛋抗贡 | 按常用口径：合计 2 张大王即抗贡 |
+
+完整规则见 [plan/07-规则细则.md](plan/07-规则细则.md)。
+
+## 文档入口
+
+| 想了解 | 看这里 |
+| --- | --- |
+| 产品定位、范围、决策、里程碑 | [plan/00-总体规划.md](plan/00-总体规划.md) |
+| 规划文档索引、术语表、维护规则 | [plan/README.md](plan/README.md) |
+| 三个玩法的逐条规则 | [plan/07-规则细则.md](plan/07-规则细则.md) |
+| 视觉、牌面资源与牌桌交互规范 | [plan/05. UI设计规范.md](plan/05.%20UI设计规范.md) |
+
+## 本地启动
+
+后端（所有命令都在 `code/backend/src` 下执行）：
+
+```bash
+python -m venv ../.venv                     # 仓库内已有 code/backend/.venv 可跳过
+../.venv/Scripts/python.exe -m pip install -r requirements.txt   # Linux/macOS 用 ../.venv/bin/python
+cp .env.example .env                        # 按需改；真实口令不进 git
+../.venv/Scripts/python.exe -m uvicorn main.app:app --port 8010
+```
+
+- 探活：`curl http://127.0.0.1:8010/api/health` → `{"ok":true,"version":"0.1.0",...}`
+- 未知接口：`curl http://127.0.0.1:8010/api/nope` → `{"code":"NOT_FOUND","detail":"接口不存在"}`（JSON，不是 HTML）
+- 测试：`../.venv/Scripts/python.exe -m pytest -q`
+- 日志只写 `code/backend/log/poker.log`，运行期产物不进 git。
+
+## 技术栈
+
+Python 3.11 + FastAPI（单进程，房态在内存）· MySQL 8 · WebSocket · Vue 3 + TypeScript + Vite + Tailwind Pinia · systemd + Nginx。
+
+账号沿用 contentHub（手机号登录 + 本地 JWT），组织单位是**好友群**，不是公司也不是家庭。

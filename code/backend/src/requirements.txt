@@ -1,0 +1,15 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+pydantic-settings==2.7.0
+PyJWT==2.10.1
+python-multipart==0.0.20
+
+# MySQL：pymysql 走 caching_sha2_password 时需要 cryptography
+pymysql==1.1.1
+DBUtils==3.1.0
+cryptography>=42.0.0
+
+# 开发与测试
+pytest==8.3.4
+httpx==0.27.2

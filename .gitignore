@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+code/backend/src/.venv/
+code/backend/src/.env
+code/backend/.env
+
+# 日志与运行期数据：只落 code/backend/log 与 code/backend/data
+code/backend/log/*.log
+code/backend/log/*.log.*
+code/backend/data/db/
+code/backend/data/backup/*
+!code/backend/data/backup/.gitkeep
+code/backend/data/webserver/poker/cards/*
+!code/backend/data/webserver/poker/cards/.gitkeep
+
+# 前端
+code/frontend/node_modules/
+code/frontend/dist/
+code/frontend/dist-mobile/
+code/frontend/dist-mobile.tar.gz
+
+# 发版与联调产物
+code/deploy/*.tar.gz
+code/deploy/*_result.txt
+code/deploy/remote-*.sh
+.playwright-cli/
+shots/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp

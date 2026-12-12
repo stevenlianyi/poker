@@ -1,0 +1,130 @@
+"""FastAPI 应用装配：生命周期、请求号、错误映射、CORS、静态托管占位。
+
+分层纪律（01 §2）：本文件只做装配，不写业务判断、不碰 SQL、不改房态。
+"""
+
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from common.bizCommon import BizError
+from common.loggingCommon import (
+    get_logger,
+    newRequestID,
+    requestIDOf,
+    resetRequestID,
+    setRequestID,
+    setup_logging,
+)
+from config.basicSettings import API_PREFIX, VERSION
+from config.localSettings import settings
+from main.api.router import api_router
+from schemas.common import apiErrorContent
+
+logger = get_logger("poker.main")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    settings.ensure_dirs()
+    setup_logging()
+    logger.info(
+        "好友扑克后端已启动，版本 %s：env=%s，api=%s，static=%s，日志目录=%s",
+        VERSION,
+        settings.app_env,
+        API_PREFIX,
+        settings.public_url,
+        settings.log_dir,
+    )
+    yield
+    logger.info("好友扑克后端已停止，版本 %s", VERSION)
+
+
+app = FastAPI(
+    title="好友扑克",
+    version=VERSION,
+    lifespan=lifespan,
+    description="服务端权威的三族牌局：升级(双扣) / 拱猪 / 掼蛋",
+)
+
+if settings.cors_origin_list:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
+@app.middleware("http")
+async def requestContext(request: Request, callNext):
+    """每个请求生成 request_id：写入日志上下文与响应头 `X-Request-Id`（01 §4.1）。"""
+    requestID = request.headers.get("X-Request-Id") or newRequestID()
+    token = setRequestID(requestID)
+    startedAt = time.perf_counter()
+    statusCode = 500
+    try:
+        response = await callNext(request)
+        statusCode = response.status_code
+        response.headers["X-Request-Id"] = requestID
+        return response
+    finally:
+        elapsedMs = (time.perf_counter() - startedAt) * 1000
+        logger.info(
+            "%s %s -> %s (%.1fms)",
+            request.method,
+            request.url.path,
+            statusCode,
+            elapsedMs,
+        )
+        resetRequestID(token)
+
+
+@app.exception_handler(BizError)
+async def bizErrorHandler(_: Request, exc: BizError) -> JSONResponse:
+    """业务异常统一输出 04 §1 的错误体。"""
+    return JSONResponse(
+        status_code=exc.httpStatus,
+        content=apiErrorContent(exc.code, exc.message),
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validationErrorHandler(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """Pydantic 校验失败 -> 400 BAD_REQUEST（不把内部字段结构原样抛给前端）。"""
+    logger.warning("参数校验失败：%s", exc.errors()[:3])
+    return JSONResponse(status_code=400, content=apiErrorContent("BAD_REQUEST"))
+
+
+@app.exception_handler(StarletteHTTPException)
+async def httpErrorHandler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """未知 `/api/*` 路径必须返回 JSON 404（`code=NOT_FOUND`），不能是 HTML。"""
+    isApi = request.url.path == API_PREFIX or request.url.path.startswith(f"{API_PREFIX}/")
+    code = "NOT_FOUND" if exc.status_code == 404 else "BAD_REQUEST"
+    detail = "接口不存在" if (isApi and exc.status_code == 404) else str(exc.detail or "")
+    if not isApi:
+        code = "NOT_FOUND" if exc.status_code == 404 else "BAD_REQUEST"
+    return JSONResponse(status_code=exc.status_code, content=apiErrorContent(code, detail))
+
+
+@app.exception_handler(Exception)
+async def unhandledErrorHandler(_: Request, exc: Exception) -> JSONResponse:
+    """兜底：未捕获异常只记日志，不回显堆栈。"""
+    logger.exception("未捕获异常 requestID=%s：%s", requestIDOf(), exc)
+    return JSONResponse(status_code=500, content=apiErrorContent("INTERNAL"))
+
+
+app.include_router(api_router)
+
+# 前端产物 code/frontend/dist：本地开发才挂载，生产由 Nginx 托管；
+# 目录不存在时跳过挂载，API 不受影响（01 §4.1）。
+_distDir = settings.frontend_dist
+if _distDir.is_dir():
+    app.mount(settings.public_url, StaticFiles(directory=_distDir, html=True), name="frontend")

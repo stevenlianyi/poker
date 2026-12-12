@@ -1,0 +1,9 @@
+"""聚合 HTTP 路由，统一挂在 `/api` 下（04 §1）。"""
+
+from fastapi import APIRouter
+
+from config.basicSettings import API_PREFIX
+from main.api import health
+
+api_router = APIRouter(prefix=API_PREFIX)
+api_router.include_router(health.router)
