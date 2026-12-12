@@ -7,6 +7,9 @@ code/backend/src/.venv/
 code/backend/src/.env
 code/backend/.env
 
+# 表生成产物的 CSV 附带清单（word_table_*.csv 是生成器顺手出的文档，不进 git）
+code/backend/src/database/auto_generated/word_table_*.csv
+
 # 日志与运行期数据：只落 code/backend/log 与 code/backend/data
 code/backend/log/*.log
 code/backend/log/*.log.*

@@ -1,0 +1,21 @@
+# 二级索引清单（02 §4）：<表名> <索引名> <列1,列2,...>；由 tools/initTables.py 幂等创建
+pk_group_member idx_pkgm_login loginID,memberStatus
+pk_group_member idx_pkgm_group groupID,delFlag
+pk_rule_template idx_pkrt_group_family groupID,ruleFamilyCode,activeFlag
+pk_room idx_pkroom_group_status groupID,roomStatus,recID
+pk_room idx_pkroom_host hostLoginID,roomStatus
+pk_room idx_pkroom_closed roomStatus,closedYMDHMS
+pk_game idx_pkgame_room roomID,recID
+pk_game idx_pkgame_group_status groupID,gameStatus,recID
+pk_game idx_pkgame_started gameStatus,startedYMDHMS
+pk_game_player idx_pkgp_login loginID,recID
+pk_game_player idx_pkgp_game gameID,seatNo
+pk_game_round idx_pkgr_game gameID,roundNo
+pk_game_round idx_pkgr_finished finishedYMDHMS
+pk_room_message idx_pkmsg_room roomID,recID
+pk_room_message idx_pkmsg_group groupID,createdYMDHMS
+pk_room_message idx_pkmsg_created createdYMDHMS
+pk_skin idx_pkskin_group_status groupID,skinStatus,sortOrder
+pk_skin_asset idx_pksa_skin skinID,cardKey
+pk_audit_log idx_pkaudit_group groupID,recID
+pk_audit_log idx_pkaudit_created createdYMDHMS

@@ -73,6 +73,25 @@ cp .env.example .env                        # 按需改；真实口令不进 git
 - 测试：`../.venv/Scripts/python.exe -m pytest -q`
 - 日志只写 `code/backend/log/poker.log`，运行期产物不进 git。
 
+## 表结构与种子
+
+表定义唯一来源是 `database/*.txt`，改表只走这条链路（01 §7.1）：
+
+```bash
+# 1) 逐表生成数据层代码（Windows；Linux 用 python 逐个跑 mysqlCodeGenerator.py）
+powershell -File tools/genTableCode.ps1
+# 2) 合并到 common/mysqlCommon.py 的生成区（手写区不动）
+../.venv/Scripts/python.exe tools/mergeMysqlCommon.py
+# 3) 建表 + 索引 + 结构版本 v0001（连不上库会直接中止）
+../.venv/Scripts/python.exe tools/initTables.py --env local
+# 4) 灌种子：3 个玩法族、3 套预置模板、内置皮肤 cc0-classic 与 56 条牌面资源
+../.venv/Scripts/python.exe tools/initTables.py --env local --seed
+```
+
+- 连接参数走 `POKER_DB_HOST` / `POKER_DB_PORT` / `POKER_DB_NAME` / `POKER_DB_USER` / `POKER_DB_PASSWORD`（见 `.env.example`），口令只进 `.env`。
+- 库不可用时 `MYSQL_SKIP_CONNECT=1` 可让整条链路安全导入（相关用例自动 skip）。
+- `initTables.py` 只 `CREATE TABLE IF NOT EXISTS` + `CREATE INDEX`，无 `DROP`，重复执行不报错、不丢数据。
+
 ## 技术栈
 
 Python 3.11 + FastAPI（单进程，房态在内存）· MySQL 8 · WebSocket · Vue 3 + TypeScript + Vite + Tailwind Pinia · systemd + Nginx。

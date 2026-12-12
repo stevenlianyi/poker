@@ -38,6 +38,7 @@ __all__ = [
     "addTime",
     "clampLimit",
     "diffTime",
+    "getHumanTimeStamp",
     "getTime",
     "isoToYmdhms",
     "jsonDumps",
@@ -61,6 +62,11 @@ def nowDb() -> datetime:
 def nowYMDHMS() -> str:
     """人类可读时间：`YYYY-MM-DD HH:MM:SS`（日志、页面展示）。"""
     return nowDb().strftime(_HUMAN_TIME_FORMAT)
+
+
+def getHumanTimeStamp() -> str:
+    """`nowYMDHMS()` 的别名：生成器（database/mysqlCodeGenerator.py）按此名取文件头日期。"""
+    return nowYMDHMS()
 
 
 def getTime() -> str:
