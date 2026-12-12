@@ -1,0 +1,161 @@
+# 好友扑克 · 规划文档索引
+
+本目录是「好友扑克」系统的**唯一规划来源**。`docs/` 只放运行视角的系统说明（总览、开发指南、部署、运维），不承载规划决策。
+
+> 命名：产品名 **好友扑克**（内部代号 `poker`，仓库 `gitData/poker`）。三个玩法：**升级(双扣)（别名：双抠 / 拖拉机 / 80 分）**、**拱猪（一副 / 两副）**、**掼蛋**。内部族标识仍为 `shuangkou`，仅展示名调整。
+
+## 阅读顺序
+
+| 顺序 | 文档 | 内容 | 状态 |
+|---|---|---|---|
+| 0 | [00-总体规划.md](00-总体规划.md) | 背景、目标与非目标、角色权限、功能清单、核心流程、目录规则、关键决策、里程碑、验收总则 | 草案 v0.2（2026-12-12） |
+| 1 | [01-系统架构设计.md](01-系统架构设计.md) | 分层与调用方向、目录映射、账号链路、群上下文、数据访问红线、连接池、内存边界、部署拓扑、日志与健康检查 | 草案 v0.1（2026-12-12） |
+| 2 | [02-数据库设计.md](02-数据库设计.md) | `USER_BASIC` + 14 张 `pk_*` 字段定义、索引、JSON 列、生成/合并流程、种子 | 草案 v0.1（2026-12-12） |
+| 3 | [03-规则族设计.md](03-规则族设计.md) | 三族注册（`shuangkou` / `gongzhu` / `guandan`）、capability、引擎契约、模板 schema、快照、预置模板 | 草案 v0.1（2026-12-12） |
+| 4 | [04-协议设计.md](04-协议设计.md) | REST 资源与落地表、认证、WS 信封与快照、三族事件、错误码、6 位邀请码、观战与客队权限 | 草案 v0.1（2026-12-12） |
+| 5 | [05. UI设计规范.md](05.%20UI设计规范.md) | 设计系统（默认配色）、页面规格、牌面规格、响应式、牌桌交互 | 草案 v0.1（2026-12-11） |
+| 6 | [06-实施计划.md](06-实施计划.md) | S1–S15 交付物与验收、测试矩阵、发版与回滚 | 草案 v0.1（2026-12-12） |
+| 7 | [07-规则细则.md](07-规则细则.md) | **三个玩法的逐条规则**（牌具、牌型、比较器、计分、结算、边界、金用例）——语义唯一权威 | v0.3.8（2026-12-11） |
+| 8 | [step-prompts.md](step-prompts.md) | 分步实施提示语（S0–S15）：每步单独开一个对话，含前置、必读、任务、验收与硬约束 | v0.1（2026-12-12） |
+
+## 权威来源（禁止跨文档复制字段表）
+
+- 表与字段：只认 `02-数据库设计.md`。
+- **规则语义：只认 `07-规则细则.md`**。其他文档只引用章节号，不复述规则。
+- 接口路径、字段、错误码：只认 `04-协议设计.md`。
+- 视觉、牌面资源与牌桌交互展示：只认 [05. UI设计规范.md](05.%20UI设计规范.md)。
+- 族注册、模板 schema、能力声明：只认 `03-规则族设计.md`。
+
+## 契约冻结清单（S0 冻结，后续步骤不得擅自改名）
+
+> 冻结日期 2026-12-12。下列名称是**跨文档、跨前后端、跨发版**的契约：改名即为破坏性变更，必须先改本节与对应权威文档，并同步全部引用。只允许「新增」，不允许「改名」。
+> `+tail7` 表示尾部七列，顺序固定：`label` / `memo` / `regID` / `regYMDHMS` / `modifyID` / `modifyYMDHMS` / `delFlag`。
+
+### A. 表名（15 个，不一致即失败）
+
+`USER_BASIC`、`pk_group`、`pk_group_member`、`pk_user_pref`、`pk_rule_family`、`pk_rule_template`、`pk_room`、`pk_game`、`pk_game_player`、`pk_game_round`、`pk_room_message`、`pk_audit_log`、`pk_skin`、`pk_skin_asset`、`pk_schema_version`。
+
+前缀固定 `pk_`；族标识固定 `shuangkou` / `gongzhu` / `guandan`；邀请码正则固定 `^[1-9][0-9]{5}$`。
+
+### B. 字段名（列名冻结，类型见 02 §3）
+
+| 表 | 冻结列名（`+tail7` 见上注） |
+| --- | --- |
+| `USER_BASIC` | 见 02 §3.1，共 44 列，与 contentHub 逐列一致；**任何新增列即破坏契约** |
+| `pk_group` | `recID`、`groupCode`、`groupName`、`ownerLoginID`、`defaultRuleFamilyCode`、`defaultSkinCode`、`groupStatus`、`sortOrder`、`+tail7` |
+| `pk_group_member` | `recID`、`groupMemberKey`、`groupID`、`loginID`、`memberRole`、`memberStatus`、`joinedYMDHMS`、`+tail7` |
+| `pk_user_pref` | `recID`、`loginID`、`lastGroupID`、`skinCode`、`soundEnabledFlag`、`soundVolume`、`chatSoundFlag`、`cardSortMode`、`+tail7` |
+| `pk_rule_family` | `recID`、`ruleFamilyCode`、`ruleFamilyName`、`engineCode`、`deckSetCode`、`capabilityJson`、`ruleFamilyStatus`、`sortOrder`、`+tail7` |
+| `pk_rule_template` | `recID`、`templateCode`、`groupID`、`ruleFamilyCode`、`templateName`、`description`、`configJson`、`presetFlag`、`ownerLoginID`、`activeFlag`、`sortOrder`、`+tail7` |
+| `pk_room` | `recID`、`roomCode`、`groupID`、`roomName`、`hostLoginID`、`templateID`、`ruleFamilyCode`、`ruleSnapshot`、`guestAllowFlag`、`spectateAllowFlag`、`roomStatus`、`createdYMDHMS`、`closedYMDHMS`、`+tail7` |
+| `pk_game` | `recID`、`groupID`、`roomID`、`ruleFamilyCode`、`ruleSnapshot`、`seed`、`teamStateJson`、`gameStatus`、`startedYMDHMS`、`endedYMDHMS`、`+tail7` |
+| `pk_game_player` | `recID`、`gameSeatKey`、`gameID`、`groupID`、`seatNo`、`loginID`、`displayName`、`teamNo`、`guestFlag`、`totalScore`、`winCount`、`finalRank`、`+tail7` |
+| `pk_game_round` | `recID`、`roundKey`、`gameID`、`groupID`、`roundNo`、`dealerSeat`、`levelNo`、`trumpSuit`、`winnerTeamNo`、`winnerSeat`、`scoreDeltaJson`、`detailJson`、`eventsJson`、`finishedYMDHMS`、`+tail7` |
+| `pk_room_message` | `recID`、`roomID`、`groupID`、`loginID`、`messageKind`、`content`、`createdYMDHMS`、`+tail7` |
+| `pk_audit_log` | `recID`、`groupID`、`operatorLoginID`、`actionCode`、`targetType`、`targetID`、`detailJson`、`clientIP`、`createdYMDHMS`、`+tail7` |
+| `pk_skin` | `recID`、`skinCode`、`skinName`、`groupID`、`previewFileID`、`cardAspect`、`defaultFlag`、`skinStatus`、`sortOrder`、`ownerLoginID`、`+tail7` |
+| `pk_skin_asset` | `recID`、`skinCardKey`、`skinID`、`groupID`、`cardKey`、`fileID`、`thumbFileID`、`width`、`height`、`fileSize`、`sortOrder`、`+tail7` |
+| `pk_schema_version` | `recID`、`versionCode`、`description`、`appliedYMDHMS`、`+tail7` |
+
+跨层引用的关键字段（改名即断）：`groupID`、`loginID`、`roomCode`、`ruleSnapshot`、`seed`、`eventsJson`、`detailJson`、`teamStateJson`、`capabilityJson`、`configJson`、`presetFlag`、`gameStatus`、`roomStatus`、`memberRole`、`memberStatus`、`guestFlag`、`seatNo`、`roundNo`、`levelNo`、`trumpSuit`、`cardKey`、`skinCode`、`templateCode`、`ruleFamilyCode`。
+
+### C. 端点（41 个，方法+路径冻结；`落地表` 见 04 各表）
+
+| 组 | 端点 |
+| --- | --- |
+| 认证 | `POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`、`POST /api/auth/password`、`POST /api/auth/verify-code`、`POST /api/auth/password/reset`、`GET /api/auth/options`、`GET /api/auth/server-time` |
+| 群 | `GET /api/groups`、`POST /api/groups`、`GET /api/groups/{group_code}`、`PATCH /api/groups/{group_code}`、`GET /api/groups/{group_code}/members`、`POST /api/groups/{group_code}/members`、`PATCH /api/groups/{group_code}/members/{login_id}`、`DELETE /api/groups/{group_code}/members/{login_id}` |
+| 偏好 | `GET /api/prefs`、`PATCH /api/prefs` |
+| 规则 | `GET /api/rules/families`、`GET /api/rules/templates`、`POST /api/rules/templates`、`GET /api/rules/templates/{template_id}`、`PATCH /api/rules/templates/{template_id}`、`DELETE /api/rules/templates/{template_id}`、`POST /api/rules/templates/{template_id}/copy` |
+| 房间 | `GET /api/rooms`、`POST /api/rooms`、`GET /api/rooms/code/{room_code}`、`GET /api/rooms/{room_id}`、`POST /api/rooms/{room_id}/close`、`GET /api/rooms/{room_id}/messages`、`POST /api/rooms/{room_id}/messages` |
+| 战绩 | `GET /api/history/games`、`GET /api/history/games/{game_id}`、`GET /api/history/games/{game_id}/rounds/{round_no}/events`、`GET /api/history/stats`、`GET /api/history/ranking` |
+| 皮肤 | `GET /api/skins`、`GET /api/skins/{skin_code}/manifest`、`GET /api/skins/{skin_code}/assets/{card_key}` |
+| 探活 | `GET /api/health` |
+
+WebSocket 入口固定 `/ws`（生产 `/pokerws`），握手参数固定 `token` + `code`。
+
+### D. WS 消息名（冻结）
+
+- 客户端 → 服务端（10）：`ping`、`state.resync`、`seat.ready`、`seat.leave`、`game.start`、`game.next`、`game.finish`、`game.action`、`spectate.target`、`chat.send`。
+- 服务端会话（6）：`room.welcome`、`state.snapshot`、`state.delta`、`chat.message`、`error`、`pong`。
+- 通用事件（14）：`event.seat_changed`、`event.ready_changed`、`event.game_started`、`event.dealt`、`event.phase_changed`、`event.turn_changed`、`event.played`、`event.passed`、`event.trick_settled`、`event.round_settled`、`event.game_finished`、`event.room_closed`、`event.spectate_changed`、`event.auto_action`。
+- 升级(双扣)（5）：`event.bid_opened`、`event.trump_declared`、`event.bottom_buried`、`event.bottom_revealed`、`event.dealer_changed`。
+- 拱猪（4）：`event.reveal_opened`、`event.revealed`、`event.reveal_forced`、`event.reveal_closed`。
+- 掼蛋（5）：`event.tribute_opened`、`event.tributed`、`event.returned`、`event.tribute_resisted`、`event.ace_result`。
+- 动作 id（8，`game.action.action`）：`reveal_trump`、`counter_trump`、`bury_bottom`、`reveal`、`tribute`、`return_tribute`、`play`、`pass`。
+- 信封字段（5）：`v`、`type`、`seq`、`ts`、`data`。
+
+### E. capability 字段（snake_case，冻结）
+
+- 顶层 7 键：`decks`、`players`、`patterns`、`actions`、`params`、`switches`、`scoring`。
+- `decks`/`players` 子键：`allowed`、`default`（`decks` 另有 `jokers`）。
+- `patterns[]` 元素键：`id`、`name`、`requires`（可选）。
+- `params[]` 元素键：`key`、`type`、`default`、`allowed`、`min`、`max`、`label`。
+- `scoring` 键：`model`、`score_unit`（升级(双扣)另有 `promotion_step`、`bottom_multiplier`、`bottom_trigger`、`score_cards`；拱猪另有 `zero_sum`、`reveal_weight`、`slam_flip`、`all_red_flip`、`transformer_blank_squeeze_base`；掼蛋另有 `straight_min_length`、`bomb_levels`）。
+- 参数键（模板 `configJson` 同集合）：升级(双扣) `decks/players/level_start/allow_counter/no_trump_enabled/level_as_trump_in_no_trump/sweep_strict/max_consecutive_dealer/ace_must_win/turn_timeout`；拱猪 `decks/players/allow_dim_reveal/target_score/round_limit/team_mode/reveal_rate_mode/pair_vs_non_pair_mode/color_restricted_discard/turn_timeout`；掼蛋 `decks/players/level_start/ace_must_play/pass_ace_requires/reset_after_three_ace_fail/streak_bonus/anti_tribute_mode/report_threshold/return_max/return_restriction/turn_timeout`。
+- 快照 5 键（camelCase，唯一例外）：`snapshotVersion`、`ruleFamilyCode`、`templateID`、`params`、`frozenAt`。
+
+### F. 错误码（冻结，HTTP 63 个 / WS 37 个）
+
+HTTP：`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`NOT_GROUP_MEMBER`、`GROUP_DISABLED`、`GROUP_NOT_FOUND`、`GROUP_CODE_EXISTS`、`GROUP_CODE_INVALID`、`NOT_GROUP_ADMIN`、`MEMBER_NOT_FOUND`、`MEMBER_ALREADY_EXISTS`、`MEMBER_IS_OWNER`、`ROOM_NOT_FOUND`、`ROOM_CLOSED`、`ROOM_PLAYING`、`ROOM_FULL`、`ROOM_SPECTATE_FULL`、`ROOM_LIMIT_REACHED`、`ROOM_GUEST_FORBIDDEN`、`INVITE_CODE_FORMAT`、`ROOM_CODE_EXHAUSTED`、`ROOM_NAME_REQUIRED`、`TEMPLATE_NOT_FOUND`、`TEMPLATE_PRESET_READONLY`、`TEMPLATE_FAMILY_MISMATCH`、`TEMPLATE_NAME_REQUIRED`、`RULE_FAMILY_NOT_FOUND`、`RULE_FAMILY_NOT_READY`、`RULE_CAPABILITY_INVALID`、`RULE_PARAM_UNKNOWN`、`RULE_PARAM_VALUE_INVALID`、`RULE_DECKS_INVALID`、`RULE_PLAYERS_INVALID`、`RULE_SWITCH_UNSUPPORTED`、`RULE_TURN_TIMEOUT_INVALID`、`RULE_CONFIG_INVALID`、`RULE_ENGINE_NOT_READY`、`SKIN_NOT_FOUND`、`SKIN_ASSET_INCOMPLETE`、`PREF_VOLUME_INVALID`、`PREF_SORT_MODE_INVALID`、`HISTORY_GAME_NOT_FOUND`、`HISTORY_FORBIDDEN`、`CHAT_EMPTY`、`CHAT_TOO_LONG`、`CHAT_TOO_FAST`、`ACCOUNT_SERVICE_UNAVAILABLE`、`ACCOUNT_AUTH_FAILED`、`ACCOUNT_REGISTER_DISABLED`、`PASSWORD_RESET_DISABLED`、`ACCOUNT_LOGIN_ID_INVALID`、`ACCOUNT_LOGIN_ID_EXISTS`、`PASSWORD_TOO_SHORT`、`PASSWORD_REUSED`、`VERIFY_CODE_REQUIRED`、`VERIFY_CODE_INVALID`、`VERIFY_CODE_ATTEMPTS_EXCEEDED`、`VERIFY_CODE_SEND_TOO_FAST`、`VERIFY_CODE_SEND_FAILED`、`DB_UNAVAILABLE`、`DB_WRITE_FAILED`、`BAD_REQUEST`、`INTERNAL`。
+
+WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROOM_CLOSED`、`ROOM_SPECTATE_FULL`、`INVITE_CODE_FORMAT`、`BAD_MESSAGE`、`UNKNOWN_TYPE`、`NO_SEAT`、`NOT_HOST`、`FORBIDDEN`、`PLAYING`、`NOT_ENOUGH`、`NOT_READY`、`NOT_STARTED`、`NOT_SETTLED`、`NOT_YOUR_TURN`、`BAD_ACTION`、`PASS_NOT_ALLOWED`、`NOT_IN_HAND`、`WRONG_CARD_COUNT`、`ILLEGAL_PLAY`、`BAD_REVEAL`、`REVEAL_CLOSED`、`BAD_BURY`、`BAD_TRUMP`、`TRIBUTE_NOT_ACTIVE`、`BAD_TRIBUTE`、`SPECTATE_TARGET_INVALID`、`SPECTATE_TARGET_FULL`、`SPECTATE_NOT_ALLOWED`、`EMPTY_CHAT`、`CHAT_TOO_LONG`、`CHAT_TOO_FAST`、`DB_WRITE_FAILED`、`INTERNAL`。
+
+### G. 其它冻结项
+
+- 端口与路径前缀：应用 `127.0.0.1:8010`（`POKER_API_PORT`），静态 `/pokerapp/`、接口 `/pokerapi/`、实时 `/pokerws/`。
+- 协议版本 `v=1`；分页参数 `limit` + `before_id`；单页上限 100。
+- 牌实例 ID 格式 `{card_key}#{deck_index}`；56 个 `card_key` 见 05 §5.1。
+- 金用例计数口径 **60 条**（07 §5.4）。
+
+## 未决问题（❓，均有安全默认值，不阻塞 S1）
+
+| # | 问题 | 当前默认 | 开关/落点 | 阻塞 |
+| --- | --- | --- | --- | --- |
+| Q1 | 掼蛋过 A 门槛：1+3 即可 / 必须双下（07 §3.7） | **头游 + 队友非末游即过**（`not_last`） | 模板参数 `pass_ace_requires`，改成 `double_down` 即生效，代码零改动 | 否（S11 前拍板即可） |
+| Q2 | 掼蛋还贡是否允许还级牌（07 §3.6） | **允许**（`any_under_10`，只限点数 ≤10） | 模板参数 `return_restriction`，切成 `no_level_card` 即生效 | 否 |
+| Q3 | 掼蛋报牌阈值 10 张 / 6 张（07 §3.8、§6） | **10 张** | 模板参数 `report_threshold`（`allowed=[6,10]`） | 否 |
+
+## 文档状态
+
+`草案` → `已评审` → `已实施`。状态写在各文档标题行与上表。
+
+## 术语表
+
+| 术语 | 含义 |
+| --- | --- |
+| 好友群 / group | 独立实体（`pk_group`），成员通过 `pk_group_member` 归属；牌桌、规则模板、皮肤按群隔离。对外的说法就是"好友群"，不叫家庭 |
+| 玩法族 / rule family | `shuangkou` / `gongzhu` / `guandan` 三族，**全局**注册，与群无关；决定引擎插件与可用开关 |
+| 规则模板 | 族内参数预设（`pk_rule_template`），开桌只选模板，不直接编辑快照 |
+| 规则快照 | 开桌时把「族 + 模板 + 生效配置」冻结进 `pk_room.ruleSnapshot` / `pk_game.ruleSnapshot`，此后不可变 |
+| 牌桌可见性 | 群内成员在牌桌列表直接看到并可进入；**非群成员必须凭 6 位邀请码**，与 majiang 同口径 |
+| 明亮 / 暗亮 | 拱猪亮牌两态：明亮＝亮出具体牌面（权重 4），暗亮＝只报张数（权重 2）；见 07 §2.5 |
+| 抠底 | 升级(双扣)末轮闲家赢，底分 × 末手张数计入闲家总分；见 07 §1.8 |
+| 逢人配 | 掼蛋的红桃级牌，可当任意牌（除大小王）；见 07 §3.5 |
+| 场 | 升级(双扣)/掼蛋是"升级制"（打 A 结束）；拱猪是"累积制"（累计分到 `targetScore`，默认 1000，结束） |
+
+## 维护规则
+
+1. 改规则：先改 `07-规则细则.md`，再改引擎插件与金用例。
+2. 改表结构：先改 `02-数据库设计.md` 字段表，再改 `database/*.txt`，最后跑生成器。
+3. 改接口：先改 `04-协议设计.md`，再改 `code/backend/src/` 与 `code/frontend/src/api/`。
+4. 改视觉：先改 [05. UI设计规范.md](05.%20UI设计规范.md)，再改前端组件。
+5. 任一步实施完成，回写对应文档的验收清单与状态。
+
+## 变更记录
+
+| 日期 | 变更 |
+| --- | --- |
+| 2026-12-11 | 项目立项。`07-规则细则.md` v0.3.1 定稿：升级(双扣)（抠底按张数、仅闲家触发、底牌 4N 向下取整 ≥4）、拱猪（逐张权重 1/2/4、方片对子最小、明暗亮标记模型、场次参数）、掼蛋（抗贡按常用口径）。P0 剩 1 项：掼蛋过 A 门槛。 |
+| 2026-12-11 | `07-规则细则.md` v0.3.3：补定升级(双扣)无人亮主坐庄（上局庄家，首局随机）、甩牌被管住强制改小、拱猪两副首引裁决、一副牌积分 ×1、一期不做 6 人 3 副升级(双扣)。P0 仍剩掼蛋过 A。 |
+| 2026-12-11 | `07-规则细则.md` v0.3.4：升级(双扣)抄底定稿不启用，默认逻辑与模板均不开放。P0 仍剩掼蛋过 A。 |
+| 2026-12-11 | `07-规则细则.md` v0.3.5 / `00-总体规划.md`：出牌限时照抄 majiang——默认不超时、不下发 deadline、不自动出牌、不判逃跑；房主开局可选 10–120 秒。P0 仍剩掼蛋过 A。 |
+| 2026-12-11 | 新增 `05. UI设计规范.md` v0.1：设计系统、页面/牌桌规格、56 个牌面资源键；下载 CC0 内置牌组 `code/frontend/public/cards/cc0-classic/`（SVG 52+2 王+2 背，含许可与来源）。P0 仍剩掼蛋过 A。 |
+| 2026-12-11 | 展示名统一：双扣更名为 **升级(双扣)**；内部族标识 `shuangkou`、别名与外部资料标题保持不变。P0 仍剩掼蛋过 A。 |
+| 2026-12-11 | `07-规则细则.md` v0.3.7：拖拉机按主牌序相邻组定义（主级对+副级对、小王对+主级对+副级对均成立）；跟牌按同总张数匹配，不要求分组结构一致；补 4 条金用例。P0 仍剩掼蛋过 A。 |
+| 2026-12-11 | `07-规则细则.md` v0.3.8：掼蛋顺子/同花顺改为至少 5 张；只同张数可比；长同花顺仍按原层级；补 4 条金用例与配置字段。P0 仍剩掼蛋过 A。 |
+| 2026-12-12 | 新增 `step-prompts.md` v0.1：S0–S15 分步实施提示语（S0 补 01–04/06 文档，S1–S7 骨架，S8–S9 拱猪，S10 升级(双扣)，S11 掼蛋，S12 战绩回放，S13 皮肤，S14 部署，S15 试玩发布）。 |
+| 2026-12-12 | **S0 文档补齐与口径冻结**：新增 [01-系统架构设计.md](01-系统架构设计.md)、[02-数据库设计.md](02-数据库设计.md)、[03-规则族设计.md](03-规则族设计.md)、[04-协议设计.md](04-协议设计.md)、[06-实施计划.md](06-实施计划.md)（均草案 v0.1）。冻结 15 张表名/列名、41 个端点、WS 消息名、capability 字段与 63+37 个错误码，见本文「契约冻结清单」。 |
+| 2026-12-12 | 口径统一：金用例实为 **60 条**（升级(双扣) 25 / 拱猪 26 / 掼蛋 9），回写 00 §11、根 `README.md`、07 §5.4 标题三处；00 §10 的「27 条」同步改为 25 条；00 §9 的 M0 版本号改为 `07-规则细则.md` v0.3.8（1040 行）。 |
+| 2026-12-12 | `00-总体规划.md` 升 v0.2：§12 文档索引去掉「待写」；`05. UI设计规范.md` 去掉对 04 的「待写」标注。 |
+| 2026-12-12 | 端口口径统一为 **8010**（同机已有服务占用 8000），`step-prompts.md` 中 5 处（6 个）8000 一并修正；`/pokerapp` `/pokerapi` `/pokerws` 三个前缀固定。 |
