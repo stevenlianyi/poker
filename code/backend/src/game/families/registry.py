@@ -28,6 +28,7 @@ __all__ = [
     "capabilityIssues",
     "capabilityOf",
     "codes",
+    "engineFactory",
     "get",
     "isReady",
     "listFamilies",
@@ -101,6 +102,16 @@ def codes() -> list[str]:
 def capabilityOf(family_code: str) -> dict:
     plugin = get(family_code)
     return dict(plugin.capability) if plugin else {}
+
+
+def engineFactory(family_code: str):
+    """族的引擎类（03 §2.2 `EngineFactory`）：未接入返回 None。
+
+    `realtime` 只调这里取引擎，**不得**按族名写分支（03 §7 红线）：
+    族差异全部落在插件声明里。
+    """
+    plugin = get(family_code)
+    return plugin.engine_factory if plugin else None
 
 
 def capabilityIssues(family_code: str, capability: dict | None = None) -> list[str]:

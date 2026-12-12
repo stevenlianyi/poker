@@ -24,10 +24,15 @@ __all__ = [
     "abort_room_games",
     "close_room",
     "close_stale_rooms",
+    "finish_game",
     "load_messages",
     "mark_room_playing",
     "save_message",
+    "save_player_totals",
+    "save_round",
     "save_system_message",
+    "start_game",
+    "update_game_state",
 ]
 
 
@@ -129,6 +134,163 @@ def abort_room_games(roomID: int) -> int:
             raise _writeFailed("场次中断")
         aborted += 1
     return aborted
+
+
+# ---------------------------------------------------------------- 场次（S8 引擎接入）
+
+
+def start_game(
+    roomID: int,
+    groupID: int,
+    ruleFamilyCode: str,
+    ruleSnapshot: dict,
+    seed: int,
+    teamStateJson: dict | None = None,
+    operatorLoginID: str = "",
+) -> int:
+    """开局落 `pk_game`：冻结快照 + 洗牌种子（03 §5.3、07 §0.3）。"""
+    now = misc.getTime()
+    recID = mysqlCommon.insert_pk_game(
+        mysqlCommon.PK_GAME_TABLE,
+        {
+            "groupID": mysqlCommon.toIntSafe(groupID),
+            "roomID": mysqlCommon.toIntSafe(roomID),
+            "ruleFamilyCode": str(ruleFamilyCode or ""),
+            "ruleSnapshot": ruleSnapshot or {},
+            "seed": mysqlCommon.toIntSafe(seed),
+            "teamStateJson": teamStateJson or {},
+            "gameStatus": roomService.GAME_PLAYING,
+            "startedYMDHMS": now,
+            "regID": operatorLoginID or "system",
+            "regYMDHMS": now,
+            "delFlag": "0",
+        },
+    )
+    if recID <= 0:
+        raise _writeFailed("开局")
+    logger.info("开局落库 room=%s game=%s seed=%s", roomID, recID, seed)
+    return recID
+
+
+def update_game_state(gameID: int, teamStateJson: dict) -> int:
+    """覆盖写跨局状态（拱猪的累计分），供历史页与断线恢复读取。"""
+    affected = mysqlCommon.update_pk_game_team_state(gameID, teamStateJson)
+    if affected < 0:
+        raise _writeFailed("场次状态")
+    return affected
+
+
+def save_round(
+    gameID: int,
+    groupID: int,
+    settlement: dict,
+    events: list[dict],
+    operatorLoginID: str = "",
+) -> int:
+    """一局结算落 `pk_game_round`（含不可变事件日志 `eventsJson`）。
+
+    `settlement` 是 03 §5.3 的 `RoundSettlement`：`score_delta → scoreDeltaJson`、
+    `detail → detailJson`、`winner_team_no/winner_seat` 原样落列。
+    """
+    roundNo = mysqlCommon.toIntSafe((settlement or {}).get("round_no"))
+    if mysqlCommon.toIntSafe(gameID) <= 0 or roundNo <= 0:
+        raise _writeFailed("局结算")
+    now = misc.getTime()
+    detail = dict((settlement or {}).get("detail") or {})
+    recID = mysqlCommon.insert_pk_game_round(
+        mysqlCommon.PK_GAME_ROUND_TABLE,
+        {
+            "roundKey": f"{mysqlCommon.toIntSafe(gameID)}_{roundNo}",
+            "gameID": mysqlCommon.toIntSafe(gameID),
+            "groupID": mysqlCommon.toIntSafe(groupID),
+            "roundNo": roundNo,
+            "dealerSeat": mysqlCommon.toIntSafe(detail.get("dealer_seat")),
+            "levelNo": 0,
+            "trumpSuit": None,
+            "winnerTeamNo": mysqlCommon.toIntSafe((settlement or {}).get("winner_team_no")),
+            "winnerSeat": mysqlCommon.toIntSafe((settlement or {}).get("winner_seat")),
+            "scoreDeltaJson": (settlement or {}).get("score_delta") or [],
+            "detailJson": detail,
+            "eventsJson": list(events or []),
+            "finishedYMDHMS": now,
+            "regID": operatorLoginID or "system",
+            "regYMDHMS": now,
+            "delFlag": "0",
+        },
+    )
+    if recID <= 0:
+        raise _writeFailed("局结算")
+    logger.info(
+        "局结算落库 game=%s round=%s events=%s", gameID, roundNo, len(events or [])
+    )
+    return recID
+
+
+def save_player_totals(
+    gameID: int,
+    groupID: int,
+    players: list[dict],
+    operatorLoginID: str = "",
+) -> int:
+    """按座位覆盖写 `pk_game_player`（座位幂等键 `gameSeatKey`）。
+
+    `players` 每项：`{seat, login_id, display_name, team_no, guest_flag, total_score,
+    win_count, final_rank}`；已存在则覆盖累计分，不存在则插入。
+    """
+    gameID = mysqlCommon.toIntSafe(gameID)
+    if gameID <= 0:
+        raise _writeFailed("座位累计")
+    now = misc.getTime()
+    existing = {
+        mysqlCommon.toIntSafe(row.get("seatNo")): row
+        for row in mysqlCommon.query_pk_game_player_by_game(gameID)
+    }
+    written = 0
+    for item in players or []:
+        seat = mysqlCommon.toIntSafe(item.get("seat"))
+        payload = {
+            "totalScore": mysqlCommon.toIntSafe(item.get("total_score")),
+            "winCount": mysqlCommon.toIntSafe(item.get("win_count")),
+            "finalRank": mysqlCommon.toIntSafe(item.get("final_rank")),
+            "modifyID": operatorLoginID or "system",
+            "modifyYMDHMS": now,
+        }
+        row = existing.get(seat)
+        if row:
+            recID = mysqlCommon.toIntSafe(row.get("recID"))
+            if mysqlCommon.update_pk_game_player_score(recID, payload) < 0:
+                raise _writeFailed("座位累计")
+        else:
+            payload.update(
+                {
+                    "gameSeatKey": f"{gameID}_{seat}",
+                    "gameID": gameID,
+                    "groupID": mysqlCommon.toIntSafe(groupID),
+                    "seatNo": seat,
+                    "loginID": str(item.get("login_id") or ""),
+                    "displayName": str(item.get("display_name") or "")[:40],
+                    "teamNo": mysqlCommon.toIntSafe(item.get("team_no")),
+                    "guestFlag": "1" if item.get("guest_flag") else "0",
+                    "regID": operatorLoginID or "system",
+                    "regYMDHMS": now,
+                    "delFlag": "0",
+                }
+            )
+            if mysqlCommon.insert_pk_game_player(mysqlCommon.PK_GAME_PLAYER_TABLE, payload) <= 0:
+                raise _writeFailed("座位累计")
+        written += 1
+    return written
+
+
+def finish_game(gameID: int, operatorLoginID: str = "") -> int:
+    """本场正常收口：`gameStatus='FINISHED'`（区别于收桌中断的 `ABORTED`）。"""
+    affected = mysqlCommon.update_pk_game_status(
+        mysqlCommon.toIntSafe(gameID), roomService.GAME_FINISHED, misc.getTime()
+    )
+    if affected < 0:
+        raise _writeFailed("场次收口")
+    logger.info("场次收口 game=%s by=%s", gameID, operatorLoginID or "system")
+    return affected
 
 
 # ---------------------------------------------------------------- 启动清理

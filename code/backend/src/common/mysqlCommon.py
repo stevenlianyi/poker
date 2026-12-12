@@ -4580,3 +4580,52 @@ def update_pk_game_status(gameID, gameStatus, endedYMDHMS = ""):
 
 
 #===== 手写查询区（S6）end =====
+
+
+#===== 手写查询区（S8）：场次座位累计 =====
+#纪律：拱猪一场多局，`pk_game_player.totalScore` 每局结算后覆盖写；按 `gameID`
+#一次取全 4 行（座位幂等键 `gameSeatKey`），不写裸 SQL 到 `realtime/persist.py`。
+
+_GAME_PLAYER_COLUMNS = (
+    "recID, gameID, groupID, seatNo, loginID, teamNo, totalScore, winCount, finalRank, delFlag"
+)
+
+
+def query_pk_game_player_by_game(gameID, limitNum = 8):
+    """一场的全部座位行（按座位升序）；无记录返回 []。"""
+    gameID = toIntSafe(gameID)
+    if gameID <= 0:
+        return []
+    rows = queryTableGeneral(
+        PK_GAME_PLAYER_TABLE,
+        condList = [["gameID", "=", gameID]],
+        columns = _GAME_PLAYER_COLUMNS,
+        order = "create",
+        limitNum = limitNum,
+        delFlag = "0",
+    )
+    return sorted(rows, key=lambda row: toIntSafe(row.get("seatNo")))
+
+
+def update_pk_game_player_score(recID, dataSet):
+    """覆盖写座位累计（`totalScore` 可能回到 0，不能走生成函数的真值过滤）。"""
+    recID = toIntSafe(recID)
+    if recID <= 0:
+        return -1
+    return updateTableGeneral(PK_GAME_PLAYER_TABLE, "recID = %s", [recID], dict(dataSet))
+
+
+def update_pk_game_team_state(gameID, teamStateJson):
+    """覆盖写 `pk_game.teamStateJson`（跨局累计快照）。"""
+    gameID = toIntSafe(gameID)
+    if gameID <= 0:
+        return -1
+    return updateTableGeneral(
+        PK_GAME_TABLE,
+        "recID = %s",
+        [gameID],
+        {"teamStateJson": teamStateJson, "modifyYMDHMS": misc.getTime()},
+    )
+
+
+#===== 手写查询区（S8）end =====

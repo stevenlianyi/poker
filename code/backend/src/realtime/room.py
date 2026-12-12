@@ -17,6 +17,7 @@ S6 口径：
 from __future__ import annotations
 
 import asyncio
+import random
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
@@ -27,6 +28,7 @@ from common.bizCommon import BizError
 from common.loggingCommon import get_logger
 from config.basicSettings import CHAT_MAX_LENGTH, DEFAULT_SPECTATE_LIMIT_PER_SEAT
 from config.localSettings import settings
+from game.base import EngineContext, EngineError
 from game.families import registry
 from processor import groupService, roomService, ruleService
 from realtime import persist
@@ -168,8 +170,12 @@ class RoomActor:
         self._turn_gen = 0
         self._turn_task: asyncio.Task | None = None
 
-        # 引擎接入点：S8/S10/S11 把各族引擎塞进这里；S6 恒为 None
+        # 引擎接入点：S8 起 `game.start` 建引擎并写 pk_game；`game_id/seed` 与引擎同源
         self.engine = None
+        self.game_id = 0
+        self.seed = 0
+        # 本局不可变事件日志（落 pk_game_round.eventsJson，{seq, seat, action, cards, ts}）
+        self.round_events: list[dict] = []
         self.last_result: dict | None = None
 
     # ---------------------------------------------------------------- 座位与身份
@@ -629,6 +635,8 @@ class RoomActor:
                 await self._startGame(login_id, data)
             elif msg_type == "game.action":
                 await self._action(login_id, data)
+            elif msg_type == "game.next":
+                await self._nextRound(login_id)
             elif msg_type in ("chat.send", "room.chat"):
                 await self._chat(login_id, data)
             elif msg_type in ("room.close", "game.finish"):
@@ -758,14 +766,95 @@ class RoomActor:
             # 房间保持 waiting，不写 pk_game（验收：开局不落场次）
             await self.sendError(login_id, "RULE_ENGINE_NOT_READY")
             return
-        if self.engine is None:
-            # 引擎接入点：S8/S10/S11 在这里把引擎塞进 self.engine 后再走真正的开局
+        factory = registry.engineFactory(self.rule_family_code)
+        if factory is None:
             await self.sendError(login_id, "RULE_ENGINE_NOT_READY")
             return
 
+        snapshot = dict(self.rule_snapshot or {})
+        seed = random.SystemRandom().randrange(1, 2**31 - 1)
+        try:
+            engine = factory.from_snapshot(
+                EngineContext(
+                    rule_snapshot=snapshot,
+                    game_id=0,
+                    round_no=1,
+                    seed=seed,
+                    seats=tuple(self._seatContext()),
+                    dealer_seat=0,
+                    turn_timeout=self.turnTimeoutView(),
+                )
+            )
+            events = engine.start()
+        except EngineError as error:
+            await self.sendError(login_id, error.code, error.message)
+            return
+
+        try:
+            gameID = await self._persist(
+                persist.start_game,
+                self.room_id,
+                self.group_id,
+                self.rule_family_code,
+                snapshot,
+                seed,
+                engine.session.asDict(),
+                login_id,
+                required=True,
+            )
+        except persist.PersistError:
+            await self.sendError(login_id, "DB_WRITE_FAILED", "开局写入失败，请重试")
+            return
+
+        self.engine = engine
+        self.game_id = int(gameID or 0)
+        self.seed = seed
+        self.status = STATUS_PLAYING
+        self.round_events = []
+        self.last_result = None
+        await self._persist(persist.mark_room_playing, self.room_id, snapshot, login_id)
+
+        await self.emit(
+            "event.game_started",
+            {
+                "game_id": self.game_id,
+                "round_no": 1,
+                "rule_family_code": self.rule_family_code,
+                "template_name": self.template_name,
+                "turn_timeout": self.turnTimeoutView(),
+                "seats": self._seatContext(),
+            },
+        )
+        await self._emitEngineEvents(events)
+        await self.pushAll()
+        logger.info(
+            "开局 room=%s game=%s family=%s seed=%s",
+            self.code,
+            self.game_id,
+            self.rule_family_code,
+            seed,
+        )
+
+    def _seatContext(self) -> list[dict]:
+        """引擎用的座位上下文（03 §5.3 `RoundContext.seats`）：只给引擎只读身份。"""
+        seats = []
+        for seat, slot in enumerate(self.slots):
+            if slot is None:
+                continue
+            seats.append(
+                {
+                    "seat": seat,
+                    "login_id": slot.login_id,
+                    "display_name": slot.display_name,
+                    "team_no": 0,
+                }
+            )
+        return seats
+
     async def _action(self, login_id: str, data: dict) -> None:
-        """`game.action`：统一动作入口；S6 无引擎 → `NO_ENGINE`（不做任何判定）。"""
-        if self.slot_of_login(login_id) is None:
+        """`game.action`：交给引擎判定并推进；引擎拒绝时原样回错误码（04 §10.2）。"""
+        slot = self.slot_of_login(login_id)
+        if slot is None:
             await self.sendError(login_id, "NO_SEAT", "你在观战，不能操作牌局")
             return
         if self.engine is None:
@@ -774,8 +863,153 @@ class RoomActor:
         if self.status != STATUS_PLAYING:
             await self.sendError(login_id, "NOT_STARTED")
             return
-        # 引擎接入点：engine.applyAction(seat, action) -> events，再由 _after(events) 广播
-        await self.sendError(login_id, "NO_ENGINE")
+        action = {
+            "action": data.get("action"),
+            "cards": data.get("cards") or [],
+            "mode": data.get("mode"),
+        }
+        try:
+            events = self.engine.apply(slot.seat, action)
+        except EngineError as error:
+            await self.sendError(login_id, error.code, error.message)
+            return
+        await self._emitEngineEvents(events)
+        await self._afterEngine(events)
+
+    async def _nextRound(self, login_id: str) -> None:
+        """`game.next`：房主在 `settled` 后开下一局（04 §9.3）。"""
+        if self.slot_of_login(login_id) is None:
+            await self.sendError(login_id, "NO_SEAT", "你在观战，不能开下一局")
+            return
+        if login_id != self.host_login_id:
+            await self.sendError(login_id, "NOT_HOST")
+            return
+        if self.engine is None:
+            await self.sendError(login_id, "NO_ENGINE")
+            return
+        if self.status != STATUS_SETTLED:
+            await self.sendError(login_id, "NOT_SETTLED", "本局还没有结算")
+            return
+        try:
+            events = self.engine.nextRound()
+        except EngineError as error:
+            await self.sendError(login_id, error.code, error.message)
+            return
+        self.status = STATUS_PLAYING
+        self.round_events = []
+        self.last_result = None
+        await self._emitEngineEvents(events)
+        await self.pushAll()
+
+    async def _emitEngineEvents(self, events) -> None:
+        """广播引擎事件并写入本局不可变日志（`seq` 与信封同源）。"""
+        for event in events or ():
+            seq = self.seq + 1
+            await self.emit(str(event.get("type") or "event.unknown"), event.get("data") or {})
+            self.round_events.append(
+                {
+                    "seq": seq,
+                    "seat": event.get("seat"),
+                    "action": str(event.get("action") or ""),
+                    "cards": list(event.get("cards") or ()),
+                    "ts": int(time.time()),
+                }
+            )
+
+    async def _afterEngine(self, events) -> None:
+        """引擎推进后的落库与房态：`SETTLE` 写局与累计，`MATCH_END` 收桌。"""
+        types = {str(event.get("type") or "") for event in events or ()}
+        if "event.round_settled" not in types:
+            if "event.trick_settled" in types:
+                await self.pushAll()
+            return
+
+        settlement = self.engine.settlement() or {}
+        self.last_result = {
+            "round_no": settlement.get("round_no"),
+            "score_unit": settlement.get("score_unit"),
+            "score_delta": settlement.get("score_delta"),
+            "winner_team_no": settlement.get("winner_team_no"),
+            "summary": settlement.get("summary"),
+            "match_over": settlement.get("match_over"),
+        }
+        await self._persist(
+            persist.save_round, self.game_id, self.group_id, settlement, self.round_events
+        )
+        await self._persist(
+            persist.save_player_totals, self.game_id, self.group_id, self._playerRows()
+        )
+        await self._persist(
+            persist.update_game_state, self.game_id, self.engine.session.asDict()
+        )
+
+        if self.engine.is_finished():
+            await self._endMatch()
+        else:
+            self.status = STATUS_SETTLED
+            await self.pushAll()
+
+    def _playerRows(self) -> list[dict]:
+        """`pk_game_player` 的累计行（座位幂等键在 persist 层拼）。"""
+        session = self.engine.session
+        ranks = {item["seat"]: item["rank"] for item in session.ranking()}
+        wins = session.winCounts()
+        rows = []
+        for seat, slot in enumerate(self.slots):
+            if slot is None:
+                continue
+            rows.append(
+                {
+                    "seat": seat,
+                    "login_id": slot.login_id,
+                    "display_name": slot.display_name,
+                    "team_no": 0,
+                    "guest_flag": bool(slot.is_guest),
+                    "total_score": session.totals[seat],
+                    "win_count": wins[seat],
+                    "final_rank": ranks.get(seat, 0),
+                }
+            )
+        return rows
+
+    async def _endMatch(self) -> None:
+        """`MATCH_END`：广播整场结果 → `pk_game` FINISHED → 收桌（04 §9.5）。"""
+        session = self.engine.session
+        settlement = self.engine.settlement() or {}
+        self.status = STATUS_FINISHED
+        await self.emit(
+            "event.game_finished",
+            {
+                "final": True,
+                "aborted": False,
+                "scores": [
+                    {
+                        "seat": item["seat"],
+                        "name": self.displayNameOf(self.slots[item["seat"]].login_id)
+                        if self.slots[item["seat"]] is not None
+                        else "",
+                        "team_no": 0,
+                        "total": item["total"],
+                        "rank": item["rank"],
+                    }
+                    for item in session.ranking()
+                ],
+                "reason": settlement.get("match_end_reason"),
+            },
+        )
+        await self._persist(persist.finish_game, self.game_id)
+        try:
+            await self._persist(persist.close_room, self.room_id, "", required=True)
+        except persist.PersistError:
+            logger.error("整场结束后收桌落库失败 room=%s game=%s", self.code, self.game_id)
+        logger.info(
+            "整场结束 room=%s game=%s reason=%s totals=%s",
+            self.code,
+            self.game_id,
+            settlement.get("match_end_reason"),
+            session.totals,
+        )
+        await self.closeMemory("", final=True)
 
     # ---------------------------------------------------------------- 聊天
 

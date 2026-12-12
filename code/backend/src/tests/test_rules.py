@@ -384,8 +384,14 @@ def test_registry_registers_three_families_in_frozen_order():
     assert [item.family_code for item in plugins] == ["shuangkou", "gongzhu", "guandan"]
     assert [item.sort_order for item in plugins] == [10, 20, 30]
     assert [item.display_name for item in plugins] == ["升级(双扣)", "拱猪", "掼蛋"]
-    # 引擎未接入前一律 ready=false（S8/S10/S11 逐个置 true）
+    # 引擎未接入前 ready=false，S8 起 gongzhu 置 true（S10/S11 再逐个置 true）
     for plugin in plugins:
+        if plugin.family_code == "gongzhu":
+            assert plugin.ready is True
+            ready, issues = registry.isReady(plugin.family_code)
+            assert ready is True
+            assert issues == []
+            continue
         assert plugin.ready is False
         ready, issues = registry.isReady(plugin.family_code)
         assert ready is False
@@ -547,7 +553,8 @@ def test_list_families_endpoint(store, client):
     families = resp.json()["families"]
     assert [item["rule_family_code"] for item in families] == ["shuangkou", "gongzhu", "guandan"]
     for item in families:
-        assert item["ready"] is False
+        # S8：拱猪引擎已接入 → ready=true；其余两族等 S10/S11
+        assert item["ready"] is (item["rule_family_code"] == "gongzhu")
         assert set(item["capability"]) == set(base.CAPABILITY_KEYS)
         boolKeys = {
             spec["key"] for spec in item["capability"]["params"] if spec["type"] == "bool"

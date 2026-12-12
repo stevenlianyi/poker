@@ -13,6 +13,7 @@ from game.families.gongzhu.capability import (
     MEMO,
     SORT_ORDER,
 )
+from game.families.gongzhu.engine import GongzhuEngine
 from game.families.gongzhu.params import CONFLICTS, PARAMS
 from game.families.gongzhu.presets import PRESETS
 
@@ -26,6 +27,7 @@ FAMILY = FamilyPlugin(
     presets=PRESETS,
     conflicts=CONFLICTS,
     engine_implemented=ENGINE_IMPLEMENTED,
+    engine_factory=GongzhuEngine,
     sort_order=SORT_ORDER,
     memo=MEMO,
 )

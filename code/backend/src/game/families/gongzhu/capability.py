@@ -18,7 +18,7 @@ ENGINE_CODE = "gongzhu"
 DECK_SET_CODE = "2"
 SORT_ORDER = 20
 MEMO = "一副/两副；规则见 07 §2"
-ENGINE_IMPLEMENTED = False  # S10 接入引擎后置 true
+ENGINE_IMPLEMENTED = True  # S8 接入引擎（game/families/gongzhu/engine.py）
 
 DECKS = {"allowed": [1, 2], "default": 2, "jokers": "0"}
 PLAYERS = {"allowed": [4], "default": 4}

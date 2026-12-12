@@ -84,6 +84,7 @@ class FamilyPlugin:
     presets: tuple[PresetTemplate, ...] = field(default_factory=tuple)
     conflicts: tuple[dict, ...] = field(default_factory=tuple)
     engine_implemented: bool = False
+    engine_factory: object | None = None
     sort_order: int = 0
     memo: str = ""
     issues: tuple[str, ...] = ()
