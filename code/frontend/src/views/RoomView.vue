@@ -50,7 +50,7 @@ const isLevelFamily = computed(() => isShuangkou.value || isGuandan.value)
 const dealerSeat = computed(() => {
   if (isShuangkou.value) return game.dealerSeat
   // 掼蛋首引由贡牌结果决定，服务端在 `tribute.first_lead` 里给
-  if (isGuandan.value) return game.tribute?.first_lead ?? game.firstLeadSeat
+  if (isGuandan.value) return game.firstLeadSeat ?? game.tribute?.first_lead ?? null
   return game.firstLeadSeat
 })
 const dealerLabel = computed(() => (isGongzhu.value || isGuandan.value ? '引' : '庄'))

@@ -210,6 +210,7 @@ class GuandanEngine(RuleEngine):
                     "round_no": roundNo,
                     "hand_count": len(hands[0]),
                     "dealer_seat": rnd.first_lead,
+                    "first_lead_seat": rnd.first_lead,
                     "decks": DECK_COUNT,
                     "level_no": level,
                     "tribute_mode": plan.mode,
