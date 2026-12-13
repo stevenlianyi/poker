@@ -27,6 +27,7 @@ code/frontend/dist-mobile.tar.gz
 
 # 发版与联调产物
 code/deploy/*.tar.gz
+code/deploy/.stage.*
 code/deploy/*_result.txt
 code/deploy/remote-*.sh
 .playwright-cli/

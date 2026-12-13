@@ -8,7 +8,7 @@ def test_health_ok(client):
     assert response.status_code == 200
     body = response.json()
     assert body["ok"] is True
-    assert body["version"] == VERSION == "0.1.0"
+    assert body["version"] == VERSION
     assert body["time"]
     assert isinstance(body["uptime_seconds"], int)
     assert response.headers.get("X-Request-Id")

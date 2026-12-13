@@ -3,7 +3,7 @@
 环境（`POKER_APP_ENV`，默认 local）：
     local        —— 本机开发：日志落 code/backend/log，附属数据落 code/backend/data
     test_server  —— 测试服：目录同构，地址与口令全部由 .env 给出
-    server_01    —— 生产：目录由部署位置决定（code/backend 对应 /data/poker）
+    server_01    —— 生产：目录由部署位置决定（code/backend 对应 <APP_ROOT>）
 
 职责边界：
     本文件只做「环境选择 + 派生路径 + 只读属性」；
@@ -17,7 +17,11 @@ from pathlib import Path
 from config.basicSettings import CODE_DIR, PUBLIC_URL, BasicSettings
 
 DEFAULT_APP_ENV = "local"
-APP_ENV = (os.getenv("POKER_APP_ENV") or DEFAULT_APP_ENV).strip().lower()
+_RAW_APP_ENV = (os.getenv("POKER_APP_ENV") or DEFAULT_APP_ENV).strip().lower()
+
+# 生产环境别名：部署文档与运维习惯用 prod，代码内统一归一到 server_01
+APP_ENV_ALIASES = {"prod": "server_01", "production": "server_01"}
+APP_ENV = APP_ENV_ALIASES.get(_RAW_APP_ENV, _RAW_APP_ENV)
 
 # 环境映射：只放「必须按环境区分、又不适合写进 .env」的项。
 ENV_PRESETS: dict[str, dict[str, object]] = {
@@ -27,7 +31,7 @@ ENV_PRESETS: dict[str, dict[str, object]] = {
 }
 
 # 前端构建产物：config -> src -> backend -> code，即 code/frontend/dist。
-# 仅本地开发时由后端托管；生产由 Nginx 平铺到 /data/webserver/pokerapp。
+# 仅本地开发时由后端托管；生产由 Nginx 平铺到 <WEB_ROOT>/pokerapp。
 FRONTEND_DIST = CODE_DIR / "frontend" / "dist"
 
 

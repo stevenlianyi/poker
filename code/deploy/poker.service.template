@@ -1,0 +1,21 @@
+[Unit]
+Description=Friends Poker (FastAPI, uvicorn single worker)
+# 本机已有 MySQL / 账号服务，均为外部依赖；进程挂了由 Restart 拉起
+After=network.target
+
+[Service]
+Type=simple
+User=<USER>
+Group=<USER>
+WorkingDirectory=<APP_ROOT>/src
+EnvironmentFile=<APP_ROOT>/src/.env
+# --workers 1 是硬约束：房态在进程内存里，多 worker 会分裂房间（plan/06 §2）
+ExecStart=<VENV>/bin/python -m uvicorn main.app:app --host 127.0.0.1 --port <API_PORT> --workers 1 --proxy-headers --no-access-log
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+LimitNOFILE=65535
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

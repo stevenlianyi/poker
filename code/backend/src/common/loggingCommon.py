@@ -3,7 +3,7 @@
 纪律：绝不记录口令、JWT 明文、验证码、数据库连接串与玩家手牌明文（01 §13.1）。
 
 落地位置统一在 `code/backend/log/`（可用 `POKER_LOG_DIR` 覆盖）：
-  log/poker.log   应用日志，10MB × 5 滚动
+  log/poker.log   应用日志，按天轮转，保留 14 天（01 §13.1）
 """
 
 import contextlib
@@ -11,13 +11,12 @@ import logging
 import sys
 import uuid
 from contextvars import ContextVar
-from logging.handlers import RotatingFileHandler
+from logging.handlers import TimedRotatingFileHandler
 
 from config.localSettings import settings
 
 _LOG_FILE_NAME = "poker.log"
-_MAX_BYTES = 10 * 1024 * 1024
-_BACKUP_COUNT = 5
+_BACKUP_DAYS = 14
 _FORMAT = "%(asctime)s %(levelname)-7s [%(requestID)s] [%(name)s] %(message)s"
 _DATEFMT = "%Y-%m-%d %H:%M:%S"
 
@@ -66,10 +65,11 @@ class _RequestIDFilter(logging.Filter):
 def _file_handler(formatter: logging.Formatter) -> logging.Handler | None:
     try:
         settings.log_dir.mkdir(parents=True, exist_ok=True)
-        handler = RotatingFileHandler(
+        handler = TimedRotatingFileHandler(
             settings.log_dir / _LOG_FILE_NAME,
-            maxBytes=_MAX_BYTES,
-            backupCount=_BACKUP_COUNT,
+            when="midnight",
+            interval=1,
+            backupCount=_BACKUP_DAYS,
             encoding="utf-8",
         )
     except OSError:
