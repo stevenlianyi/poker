@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from config.basicSettings import API_PREFIX
-from main.api import auth, groups, health, rooms, rules
+from main.api import auth, groups, health, history, rooms, rules
 
 api_router = APIRouter(prefix=API_PREFIX)
 api_router.include_router(health.router)
@@ -11,3 +11,4 @@ api_router.include_router(auth.router)
 api_router.include_router(groups.router)
 api_router.include_router(rules.router)
 api_router.include_router(rooms.router)
+api_router.include_router(history.router)

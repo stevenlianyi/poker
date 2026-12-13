@@ -4587,7 +4587,8 @@ def update_pk_game_status(gameID, gameStatus, endedYMDHMS = ""):
 #一次取全 4 行（座位幂等键 `gameSeatKey`），不写裸 SQL 到 `realtime/persist.py`。
 
 _GAME_PLAYER_COLUMNS = (
-    "recID, gameID, groupID, seatNo, loginID, teamNo, totalScore, winCount, finalRank, delFlag"
+    "recID, gameID, groupID, seatNo, loginID, displayName, teamNo, guestFlag, "
+    "totalScore, winCount, finalRank, delFlag"
 )
 
 
@@ -4629,3 +4630,256 @@ def update_pk_game_team_state(gameID, teamStateJson):
 
 
 #===== 手写查询区（S8）end =====
+
+
+#===== 手写查询区（S12）：战绩、统计、排行与回放 =====
+#纪律（04 §7、02 §8）：
+#  1) 列表一律 `recID < before_id ORDER BY recID DESC LIMIT ?`，不用 OFFSET；
+#  2) 「我的场次」按 `pk_game_player.loginID` 命中，**允许跨群**（客队场次也要出现在这里），
+#     这是 01 §6.3「群域查询必带 groupID」的显式例外（04 §7 约定）；
+#  3) 排行与统计一律 SQL 聚合，禁止「先取场次再逐场查玩家」的 N+1；
+#  4) 一页里的局数用相关子查询取（`idx_pkgr_game` 命中，只对已选中的行求值），
+#     不把整个 `pk_game_round` 聚合出来再 join。
+
+# 参与统计的场次状态：FINISHED 是正常收口，ABORTED 是收桌中断（无结算行但仍是「我的场次」）
+HISTORY_GAME_STATUS_LIST = ("FINISHED", "ABORTED")
+_FINISHED_ONLY = ("FINISHED",)
+
+_GAME_ROUND_COLUMNS = (
+    "recID, gameID, groupID, roundNo, dealerSeat, levelNo, trumpSuit, winnerTeamNo, "
+    "winnerSeat, scoreDeltaJson, detailJson, eventsJson, finishedYMDHMS"
+)
+
+
+def _statusListClause(columnName, statusList):
+    """状态白名单 → `column IN (%s,%s)` + 参数列表。"""
+    values = [str(item or "").strip().upper() for item in (statusList or ()) if str(item or "").strip()]
+    placeholders = ",".join(["%s"] * len(values))
+    return f"{columnName} IN ({placeholders})", values
+
+
+def query_pk_game_list_by_login(loginID, limitNum = _DEF_GAME_QUERY_LIMIT_NUM, beforeID = 0, groupID = 0):
+    """我的场次（04 §7 #33）：跨群、含客队场次，`recID` 倒序深翻页。
+
+    `groupID > 0` 时只取该群内的场次（仍只取本人参与的，客队身份照样能看自己的场次）；
+    `groupID = 0` 表示不限群（默认，跨群列表）。
+    """
+    loginID = str(loginID or "").strip()
+    if not loginID:
+        return []
+    statusSql, statusValues = _statusListClause("g.gameStatus", HISTORY_GAME_STATUS_LIST)
+    sqlStr = (
+        "SELECT g.recID AS recID, g.groupID AS groupID, g.ruleFamilyCode AS ruleFamilyCode, "
+        "g.gameStatus AS gameStatus, g.startedYMDHMS AS startedYMDHMS, g.endedYMDHMS AS endedYMDHMS, "
+        "r.roomCode AS roomCode, gr.groupCode AS groupCode, gr.groupName AS groupName, "
+        "p.seatNo AS mySeatNo, p.teamNo AS myTeamNo, p.guestFlag AS myGuestFlag, "
+        "p.totalScore AS myTotalScore, p.winCount AS myWinCount, p.finalRank AS myFinalRank, "
+        "(SELECT COUNT(*) FROM %s rd WHERE rd.gameID = g.recID AND rd.delFlag = '0') AS roundCount, "
+        "(SELECT COUNT(*) FROM %s pp WHERE pp.gameID = g.recID AND pp.delFlag = '0') AS playerCount "
+        "FROM %s p INNER JOIN %s g ON g.recID = p.gameID AND g.delFlag = '0' "
+        "LEFT JOIN %s r ON r.recID = g.roomID "
+        "LEFT JOIN %s gr ON gr.recID = g.groupID "
+        "WHERE p.loginID = %%s AND p.delFlag = '0' AND %s"
+    ) % (
+        PK_GAME_ROUND_TABLE,
+        PK_GAME_PLAYER_TABLE,
+        PK_GAME_PLAYER_TABLE,
+        PK_GAME_TABLE,
+        PK_ROOM_TABLE,
+        PK_GROUP_TABLE,
+        statusSql,
+    )
+    values: list = [loginID]
+    values.extend(statusValues)
+    if toIntSafe(groupID) > 0:
+        sqlStr += " AND g.groupID = %s"
+        values.append(toIntSafe(groupID))
+    if toIntSafe(beforeID) > 0:
+        sqlStr += " AND g.recID < %s"
+        values.append(toIntSafe(beforeID))
+    sqlStr += " ORDER BY g.recID DESC LIMIT %s"
+    values.append(clampLimit(limitNum, default = _DEF_GAME_QUERY_LIMIT_NUM, maxNum = _DEF_QUERY_LIMIT_MAX))
+    return _queryRows(sqlStr, tuple(values))
+
+
+def query_pk_group_game_list(groupID, loginID = "", limitNum = _DEF_GAME_QUERY_LIMIT_NUM, beforeID = 0):
+    """本群场次（04 §7 #33 `scope=group`）：必带 groupID；`loginID` 只用于标出「我参与过」。
+
+    客队不参与本查询的筛选（他们不是群成员，`scope=group` 直接被权限层挡掉），
+    但客队上过的牌桌仍算本群场次——场次归属看 `pk_game.groupID`，不看参与者身份。
+    """
+    groupID = toIntSafe(groupID)
+    if groupID <= 0:
+        return []
+    statusSql, statusValues = _statusListClause("g.gameStatus", HISTORY_GAME_STATUS_LIST)
+    sqlStr = (
+        "SELECT g.recID AS recID, g.groupID AS groupID, g.ruleFamilyCode AS ruleFamilyCode, "
+        "g.gameStatus AS gameStatus, g.startedYMDHMS AS startedYMDHMS, g.endedYMDHMS AS endedYMDHMS, "
+        "r.roomCode AS roomCode, gr.groupCode AS groupCode, gr.groupName AS groupName, "
+        "me.seatNo AS mySeatNo, me.teamNo AS myTeamNo, me.guestFlag AS myGuestFlag, "
+        "me.totalScore AS myTotalScore, me.winCount AS myWinCount, me.finalRank AS myFinalRank, "
+        "(SELECT COUNT(*) FROM %s rd WHERE rd.gameID = g.recID AND rd.delFlag = '0') AS roundCount, "
+        "(SELECT COUNT(*) FROM %s pp WHERE pp.gameID = g.recID AND pp.delFlag = '0') AS playerCount "
+        "FROM %s g LEFT JOIN %s r ON r.recID = g.roomID "
+        "LEFT JOIN %s gr ON gr.recID = g.groupID "
+        "LEFT JOIN %s me ON me.gameID = g.recID AND me.loginID = %%s AND me.delFlag = '0' "
+        "WHERE g.groupID = %%s AND g.delFlag = '0' AND %s"
+    ) % (
+        PK_GAME_ROUND_TABLE,
+        PK_GAME_PLAYER_TABLE,
+        PK_GAME_TABLE,
+        PK_ROOM_TABLE,
+        PK_GROUP_TABLE,
+        PK_GAME_PLAYER_TABLE,
+        statusSql,
+    )
+    values: list = [str(loginID or "").strip(), groupID]
+    values.extend(statusValues)
+    if toIntSafe(beforeID) > 0:
+        sqlStr += " AND g.recID < %s"
+        values.append(toIntSafe(beforeID))
+    sqlStr += " ORDER BY g.recID DESC LIMIT %s"
+    values.append(clampLimit(limitNum, default = _DEF_GAME_QUERY_LIMIT_NUM, maxNum = _DEF_QUERY_LIMIT_MAX))
+    return _queryRows(sqlStr, tuple(values))
+
+
+def query_pk_game_by_id(gameID, includeDeleted = False):
+    """按 recID 取场次（含 ruleSnapshot / seed）；不存在返回 {}。"""
+    gameID = toIntSafe(gameID)
+    if gameID <= 0:
+        return {}
+    rows = queryTableGeneral(
+        PK_GAME_TABLE,
+        condList = [["recID", "=", gameID]],
+        columns = _GAME_COLUMNS + ", delFlag",
+        order = "create",
+        limitNum = 1,
+        delFlag = "" if includeDeleted else "0",
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_game_round_list(gameID, limitNum = _DEF_QUERY_LIMIT_MAX):
+    """一场的全部局（按局号升序）；`eventsJson` 一并取出供详情拼回放游标。"""
+    gameID = toIntSafe(gameID)
+    if gameID <= 0:
+        return []
+    sqlStr = "SELECT %s FROM %s WHERE gameID = %%s AND delFlag = '0' ORDER BY roundNo ASC LIMIT %%s" % (
+        _GAME_ROUND_COLUMNS,
+        PK_GAME_ROUND_TABLE,
+    )
+    return _queryRows(sqlStr, (gameID, clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX)))
+
+
+def query_pk_game_round_by_no(gameID, roundNo):
+    """按 `(gameID, roundNo)` 取单局（`roundKey` 幂等键）；不存在返回 {}。"""
+    gameID = toIntSafe(gameID)
+    roundNo = toIntSafe(roundNo)
+    if gameID <= 0 or roundNo <= 0:
+        return {}
+    sqlStr = "SELECT %s FROM %s WHERE gameID = %%s AND roundNo = %%s AND delFlag = '0' LIMIT 1" % (
+        _GAME_ROUND_COLUMNS,
+        PK_GAME_ROUND_TABLE,
+    )
+    rows = _queryRows(sqlStr, (gameID, roundNo))
+    return rows[0] if rows else {}
+
+
+def query_pk_history_my_stats(loginID):
+    """我的统计（04 §7 #36）：按玩法族聚合场次、胜场、累计分与最近一次获胜时间。
+
+    只统计 FINISHED（ABORTED 没有结算行，计进去会让胜率分母失真）；
+    `wins` 取 `finalRank = 1`（三族 session.ranking 的第 1 名口径，拱猪为分最低者）。
+    """
+    loginID = str(loginID or "").strip()
+    if not loginID:
+        return []
+    statusSql, statusValues = _statusListClause("g.gameStatus", _FINISHED_ONLY)
+    sqlStr = (
+        "SELECT g.ruleFamilyCode AS ruleFamilyCode, COUNT(*) AS games, "
+        "SUM(p.finalRank = 1) AS wins, SUM(p.totalScore) AS totalScore, "
+        "SUM(p.winCount) AS winCount, "
+        "MAX(CASE WHEN p.finalRank = 1 THEN COALESCE(NULLIF(g.endedYMDHMS, ''), g.startedYMDHMS) END) AS recentWinAt "
+        "FROM %s p INNER JOIN %s g ON g.recID = p.gameID AND g.delFlag = '0' "
+        "WHERE p.loginID = %%s AND p.delFlag = '0' AND %s "
+        "GROUP BY g.ruleFamilyCode ORDER BY games DESC, g.ruleFamilyCode ASC"
+    ) % (PK_GAME_PLAYER_TABLE, PK_GAME_TABLE, statusSql)
+    values: list = [loginID]
+    values.extend(statusValues)
+    return _queryRows(sqlStr, tuple(values))
+
+
+def count_pk_group_finished_games(groupID):
+    """本群已收口场次数（大厅统计条的 `group_games`）。"""
+    groupID = toIntSafe(groupID)
+    if groupID <= 0:
+        return 0
+    statusSql, statusValues = _statusListClause("gameStatus", _FINISHED_ONLY)
+    sqlStr = "SELECT COUNT(*) AS num FROM %s WHERE groupID = %%s AND %s AND delFlag = '0'" % (
+        PK_GAME_TABLE,
+        statusSql,
+    )
+    values: list = [groupID]
+    values.extend(statusValues)
+    rows = _queryRows(sqlStr, tuple(values))
+    return toIntSafe(rows[0].get("num")) if rows else 0
+
+
+def query_pk_group_family_stats(groupID):
+    """本群各玩法族的已收口场次数（排行选口径用，一次查询）。"""
+    groupID = toIntSafe(groupID)
+    if groupID <= 0:
+        return []
+    statusSql, statusValues = _statusListClause("g.gameStatus", _FINISHED_ONLY)
+    sqlStr = (
+        "SELECT g.ruleFamilyCode AS ruleFamilyCode, COUNT(*) AS games "
+        "FROM %s g INNER JOIN %s p ON p.gameID = g.recID AND p.delFlag = '0' "
+        "WHERE g.groupID = %%s AND g.delFlag = '0' AND %s "
+        "GROUP BY g.ruleFamilyCode ORDER BY games DESC, g.ruleFamilyCode ASC"
+    ) % (PK_GAME_TABLE, PK_GAME_PLAYER_TABLE, statusSql)
+    values: list = [groupID]
+    values.extend(statusValues)
+    return _queryRows(sqlStr, tuple(values))
+
+
+def query_pk_group_ranking(groupID, ruleFamilyCode, orderMode = "winrate", limitNum = _DEF_GAME_QUERY_LIMIT_NUM):
+    """群排行（04 §7 #37）：单条聚合 SQL，客队与已退出成员都不进榜。
+
+    过滤口径：
+      - `p.groupID = ?`：只算本群场次；
+      - `p.guestFlag = '0'`：客队场次与客队玩家都不计入；
+      - `m.memberStatus = 'ACTIVE'`：非现任成员（已退出）不出现在榜上；
+      - `g.gameStatus = 'FINISHED'`：中断场次不参与胜率。
+    排序口径（04 §7 约定，接口不暴露排序参数）：
+      - `points`（拱猪）：累计分升序，分低者优；
+      - `winrate`（升级(双扣)/掼蛋）：场次胜率降序 → 总级数降序。
+    """
+    groupID = toIntSafe(groupID)
+    code = str(ruleFamilyCode or "").strip()
+    if groupID <= 0 or not code:
+        return []
+    if str(orderMode or "").strip() == "points":
+        orderSql = "stats.totalScore ASC, stats.games DESC, stats.loginID ASC"
+    else:
+        orderSql = "stats.winRate DESC, stats.totalScore DESC, stats.games DESC, stats.loginID ASC"
+    sqlStr = (
+        "SELECT stats.loginID AS loginID, stats.displayName AS displayName, stats.games AS games, "
+        "stats.wins AS wins, stats.totalScore AS totalScore, stats.winCount AS winCount, stats.winRate AS winRate "
+        "FROM ("
+        "SELECT p.loginID AS loginID, MAX(p.displayName) AS displayName, COUNT(*) AS games, "
+        "SUM(p.finalRank = 1) AS wins, SUM(p.totalScore) AS totalScore, SUM(p.winCount) AS winCount, "
+        "(SUM(p.finalRank = 1) / COUNT(*)) AS winRate "
+        "FROM %s p INNER JOIN %s g ON g.recID = p.gameID AND g.delFlag = '0' "
+        "INNER JOIN %s m ON m.groupID = p.groupID AND m.loginID = p.loginID "
+        "AND m.memberStatus = 'ACTIVE' AND m.delFlag = '0' "
+        "WHERE p.groupID = %%s AND p.guestFlag = '0' AND p.delFlag = '0' "
+        "AND g.gameStatus = 'FINISHED' AND g.ruleFamilyCode = %%s "
+        "GROUP BY p.loginID"
+        ") stats ORDER BY %s LIMIT %%s"
+    ) % (PK_GAME_PLAYER_TABLE, PK_GAME_TABLE, PK_GROUP_MEMBER_TABLE, orderSql)
+    limit = clampLimit(limitNum, default = _DEF_GAME_QUERY_LIMIT_NUM, maxNum = _DEF_QUERY_LIMIT_MAX)
+    values: list = [groupID, code, limit]
+    return _queryRows(sqlStr, tuple(values))
+
+
+#===== 手写查询区（S12）end =====

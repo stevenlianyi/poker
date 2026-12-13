@@ -158,11 +158,151 @@ export interface HealthInfo {
 }
 
 /** S12 落地；S7 只读它做统计条，缺字段一律显示「—」 */
+export interface HistoryFamilyStat {
+  rule_family_code: string
+  rule_family_name: string
+  games: number
+  wins: number
+  win_rate: number
+  total_score: number
+  win_count: number
+}
+
 export interface HistoryStats {
-  group_games?: number
   my_games?: number
-  recent_win?: string | number
+  my_wins?: number
+  win_rate?: number
+  recent_win?: string
+  group_games?: number
+  families?: HistoryFamilyStat[]
   [key: string]: unknown
+}
+
+/** 04 §7 的 game 形状（列表项与详情共用） */
+export interface HistoryGame {
+  rec_id: number
+  room_code: string
+  group_code: string
+  group_name: string
+  rule_family_code: string
+  rule_family_name: string
+  game_status: string
+  started_at: string
+  ended_at: string
+  round_count: number
+  player_count: number
+  /** `scope=group` 里表示「我参与过」（详情仅参与者可看） */
+  is_mine: boolean
+  /** 客队场次（05 §4.6 角标） */
+  is_guest: boolean
+  my_seat: number
+  my_rank: number
+  my_team_no: number
+  my_total_score: number
+  my_win_count: number
+  won: boolean
+}
+
+export interface HistoryPlayer {
+  seat: number
+  login_id: string
+  display_name: string
+  team_no: number
+  is_guest: boolean
+  is_me: boolean
+  total_score: number
+  win_count: number
+  final_rank: number
+}
+
+export interface HistoryRound {
+  round_no: number
+  dealer_seat: number
+  level_no: number
+  trump_suit: string | null
+  winner_team_no: number
+  winner_seat: number
+  /** `point`（拱猪）/ `level`（升级、掼蛋） */
+  score_unit: string
+  score_delta: number[]
+  /** 族专属明细（抠底、亮牌、贡牌…），结构由服务端给出 */
+  detail: Record<string, unknown>
+  summary: string
+  finished_at: string
+  replay_available: boolean
+  event_count: number
+  seq_from: number
+  seq_to: number
+}
+
+export interface RoundCursor {
+  round_no: number
+  replay_available: boolean
+  event_count: number
+  seq_from: number
+  seq_to: number
+}
+
+export interface HistoryGameDetail {
+  game: HistoryGame
+  /** 五个键 camelCase 原样透传（03 §6.1） */
+  rule_snapshot: Record<string, unknown>
+  snapshot_summary: {
+    snapshot_version: number
+    rule_family_code: string
+    template_id: number
+    template_name: string
+    frozen_at: string
+    params: Record<string, unknown>
+    seed_present: boolean
+  }
+  players: HistoryPlayer[]
+  rounds: HistoryRound[]
+  replay: {
+    available: boolean
+    rounds_available: number
+    rounds: RoundCursor[]
+  }
+}
+
+/** 04 §7 的不可变事件（回放只读，无动作入口） */
+export interface ReplayEvent {
+  seq: number
+  seat: number | null
+  action: string
+  cards: string[]
+  declaredWild: unknown[]
+  ts: number
+}
+
+export interface ReplayPayload {
+  round_no: number
+  replay_available: boolean
+  snapshot_version: number
+  from_seq: number
+  events: ReplayEvent[]
+}
+
+export interface HistoryRankingRow {
+  rank: number
+  login_id: string
+  display_name: string
+  games: number
+  wins: number
+  win_rate: number
+  total_score: number
+  win_count: number
+  is_me: boolean
+}
+
+export interface HistoryRanking {
+  group_code: string
+  group_name: string
+  rule_family_code: string
+  rule_family_name: string
+  /** `points`（拱猪累计分升序）/ `winrate`（胜率 → 总级数降序） */
+  sort_mode: string
+  ranking: HistoryRankingRow[]
 }
 
 /* ------------------------------------------------------------------ *
