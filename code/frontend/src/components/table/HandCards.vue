@@ -14,6 +14,7 @@ import type { TrumpView, WildView } from '../../types'
  * - 升级(双扣)：主牌 / 级牌金框，无主局王牌金框（05 §4.5.2）；
  * - 掼蛋：级牌金框，红桃级牌（逢人配）额外 `badge-wild` 金虚线「配」，
  *   **永远显示原牌**，代哪张由服务端事件播报；
+ * - 分牌角标只在拱猪手里出现（`scoreChips`），其他族不渲染；
  * - 选中 `translateY(-10px)` + `shadow-gold`；不可用牌 `opacity-45`；
  * - ←→ 移动焦点，Enter 提交、Space 选中/取消、Esc 清空。
  */
@@ -38,6 +39,8 @@ const props = withDefaults(
     trump?: TrumpView | null
     /** 掼蛋：逢人配口径（服务端 `wild` 段），只用于金框与「配」角标 */
     wild?: WildView | null
+    /** 拱猪分牌角标开关（07 §2.3 只属于拱猪，其他族不渲染） */
+    scoreChips?: boolean
   }>(),
   {
     sortMode: 'rank',
@@ -49,7 +52,8 @@ const props = withDefaults(
     dealing: false,
     dealToken: 0,
     trump: null,
-    wild: null
+    wild: null,
+    scoreChips: false
   }
 )
 
@@ -144,6 +148,7 @@ const groups = computed<CardGroup[]>(() => {
 
 /** 分数角标：文案按 07 §2.3，颜色之外还有正负号（05 §4.5.2） */
 function scoreChip(cardKey: string): { text: string; sign: 'plus' | 'minus' | 'none' } | null {
+  if (!props.scoreChips) return null
   const info = cardInfo(cardKey)
   if (info.isJoker || info.isBack) return null
   if (info.key === 'SQ') return { text: '−100', sign: 'minus' }

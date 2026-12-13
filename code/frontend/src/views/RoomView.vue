@@ -424,6 +424,7 @@ onBeforeUnmount(() => {
             :deal-token="game.dealToken"
             :trump="game.trump"
             :wild="game.wild"
+            :score-chips="isGongzhu"
             @update:sort-mode="sortMode = $event"
             @update:selected="selected = $event"
             @submit="submitPlay"
