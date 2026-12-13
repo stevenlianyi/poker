@@ -86,6 +86,7 @@ WS_ERROR_TABLE: dict[str, str] = {
     # ---- S6 新增（只增不改）----
     "SEAT_TAKEN": "这个座位已经有人了",
     "SEAT_INVALID": "座位号必须是 0–3",
+    "SEAT_NOT_SELECTABLE": "只有第二、第三位入座的玩家可以在开局前换座",
     "NO_ENGINE": "该玩法引擎尚未接入，暂时不能出牌",
     "ROOM_LIMIT_REACHED": "当前牌桌数量已达上限，请稍后再试",
     "ROOM_GUEST_FORBIDDEN": "该牌桌不接待客队",

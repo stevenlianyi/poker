@@ -34,6 +34,7 @@ const rules = useRulesStore()
 const familyCode = ref('')
 const templateId = ref(0)
 const roomName = ref('')
+const roomNameEdited = ref(false)
 const guestAllow = ref(true)
 const spectateAllow = ref(true)
 const loadingTemplates = ref(false)
@@ -64,6 +65,17 @@ const frozenText = computed(() => {
   const decks = deckOptions.value.length ? ` · ${deckCount.value} 副` : ''
   return `将冻结：${selectedTemplate.value.template_name}${decks}`
 })
+
+function shortFamilyName(code: string): string {
+  const name = rules.familyByCode(code)?.rule_family_name ?? ''
+  return name.replace(/\(.*\)/, '').trim() || name
+}
+
+function defaultRoomName(code = familyCode.value): string {
+  const type = shortFamilyName(code)
+  const date = new Date().toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+  return [type, auth.displayName, date].filter(Boolean).join(' · ')
+}
 
 const nameError = computed(() => {
   const name = roomName.value.trim()
@@ -97,6 +109,7 @@ async function selectFamily(code: string): Promise<void> {
   const preferredDecks = family.capability.decks?.default ?? 2
   deckCount.value = allowed.includes(preferredDecks) ? preferredDecks : (allowed[0] ?? 2)
   familyCode.value = code
+  if (!roomNameEdited.value) roomName.value = defaultRoomName(code)
   loadingTemplates.value = true
   try {
     const list = await rules.loadTemplates(props.groupCode, code)
@@ -113,11 +126,9 @@ async function selectFamily(code: string): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   errorMessage.value = ''
-  // 默认桌名用「开桌人昵称 · 日期」（与 majiang 同口径），方便一眼认人
-  roomName.value = `${auth.displayName} · ${new Date().toLocaleDateString('zh-CN', {
-    month: 'numeric',
-    day: 'numeric'
-  })}`
+  // 默认桌名用「玩法 · 开桌人昵称 · 日期」；选中族后由 selectFamily 补上玩法前缀
+  roomNameEdited.value = false
+  roomName.value = defaultRoomName('')
   guestAllow.value = true
   spectateAllow.value = true
   templateId.value = 0
@@ -274,6 +285,7 @@ function close(): void {
           <span class="mb-1 block text-[12px] text-ink-300/80">房间名称</span>
           <input
             v-model="roomName"
+            @input="roomNameEdited = true"
             type="text"
             class="field"
             maxlength="64"

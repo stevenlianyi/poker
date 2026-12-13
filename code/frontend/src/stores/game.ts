@@ -68,6 +68,10 @@ const ACTION_ERROR_CODES = new Set([
   'NOT_SETTLED',
   'PLAYING',
   'NOT_HOST',
+  'SEAT_INVALID',
+  'SEAT_TAKEN',
+  'SEAT_NOT_SELECTABLE',
+  'ROOM_FULL',
   'NOT_ENOUGH',
   'NOT_READY',
   'ROOM_SPECTATE_FULL',
@@ -182,6 +186,13 @@ export const useGameStore = defineStore('game', () => {
   const selfSeat = computed(() => snapshot.value?.self_seat ?? null)
   const isSpectator = computed(() => selfSeat.value === null)
   const seats = computed<SeatView[]>(() => snapshot.value?.seats || normalizeSeats([]))
+  /** 服务端按入座序号放行第 2/3 位；前端只再判断当前是否真有空座 */
+  const canPickSeat = computed(
+    () =>
+      snapshot.value?.can_pick_seat === true &&
+      snapshot.value?.status === 'waiting' &&
+      seats.value.some((item) => !item.occupied)
+  )
   const mySeat = computed<SeatView | null>(() =>
     selfSeat.value === null ? null : seats.value[selfSeat.value] || null
   )
@@ -886,6 +897,13 @@ export const useGameStore = defineStore('game', () => {
     send('spectate.target', { seat })
   }
 
+  /** 等待阶段换座：服务端按空座与占用状态二次校验 */
+  function takeSeat(seat: number): void {
+    if (!canPickSeat.value) return
+    actionError.value = ''
+    send('seat.take', { seat })
+  }
+
   function endGame(): void {
     send('game.finish', {})
   }
@@ -915,6 +933,7 @@ export const useGameStore = defineStore('game', () => {
     aborted,
     selfSeat,
     isSpectator,
+    canPickSeat,
     seats,
     mySeat,
     spectate,
@@ -978,6 +997,7 @@ export const useGameStore = defineStore('game', () => {
     pass,
     sendChat,
     followSeat,
+    takeSeat,
     endGame,
     leaveSeat
   }

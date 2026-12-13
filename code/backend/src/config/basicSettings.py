@@ -67,7 +67,6 @@ TURN_TIMEOUT_MAX_SECONDS = 120
 
 # 房间与座位（01 §9.2、§10）
 DEFAULT_MAX_ACTIVE_ROOMS = 200
-DEFAULT_SEAT_RESERVE_SECONDS = 180
 
 # 观战：每座 10 人、全房 40、断线保留 60 秒（01 §10）
 DEFAULT_SPECTATE_LIMIT_PER_SEAT = 10
@@ -130,7 +129,6 @@ class BasicSettings(BaseSettings):
 
     # 实时层上限
     max_active_rooms: int = DEFAULT_MAX_ACTIVE_ROOMS
-    seat_reserve_seconds: int = DEFAULT_SEAT_RESERVE_SECONDS
 
     spectate_limit_per_seat: int = DEFAULT_SPECTATE_LIMIT_PER_SEAT
     spectate_total: int = DEFAULT_SPECTATE_TOTAL
@@ -141,7 +139,6 @@ class BasicSettings(BaseSettings):
 
     @field_validator(
         "max_active_rooms",
-        "seat_reserve_seconds",
         "spectate_limit_per_seat",
         "spectate_total",
         "spectate_reserve_seconds",
@@ -156,7 +153,6 @@ class BasicSettings(BaseSettings):
     def _rangeFallback(cls, value, info):
         ranges = {
             "max_active_rooms": (1, 5000, DEFAULT_MAX_ACTIVE_ROOMS),
-            "seat_reserve_seconds": (0, 3600, DEFAULT_SEAT_RESERVE_SECONDS),
             "spectate_limit_per_seat": (1, 10, DEFAULT_SPECTATE_LIMIT_PER_SEAT),
             "spectate_total": (1, 100, DEFAULT_SPECTATE_TOTAL),
             "spectate_reserve_seconds": (0, 3600, DEFAULT_SPECTATE_RESERVE_SECONDS),

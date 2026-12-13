@@ -61,6 +61,9 @@ const leftSeat = computed(() => game.seats[(anchorSeat.value + 3) % 4])
 const selfSeatView = computed(() => game.seats[anchorSeat.value])
 const isWaiting = computed(() => game.status === 'waiting')
 const isSpectator = computed(() => game.isSpectator)
+const canPickSeat = computed(() => game.canPickSeat)
+const seatClickable = computed(() => (isSpectator.value && !spectating.value) || canPickSeat.value)
+const seatPickMode = computed(() => (canPickSeat.value ? 'seat' : 'spectate'))
 const spectating = computed(() => isSpectator.value && Boolean(game.spectate))
 const spectateName = computed(() => {
   const seat = game.spectateSeat
@@ -192,6 +195,11 @@ function followSeat(seat: number): void {
   game.followSeat(seat)
 }
 
+function pickSeat(seat: number): void {
+  if (canPickSeat.value) game.takeSeat(seat)
+  else followSeat(seat)
+}
+
 function cancelFollow(): void {
   game.followSeat(null)
 }
@@ -283,8 +291,9 @@ onBeforeUnmount(() => {
             :is-dealer="dealerSeat === topSeat.seat"
             :dealer-label="dealerLabel"
             :is-group-owner="false"
-            :clickable="isSpectator && !spectating"
-            @pick="followSeat(topSeat.seat)"
+            :clickable="seatClickable"
+            :pick-mode="seatPickMode"
+            @pick="pickSeat(topSeat.seat)"
           />
         </div>
 
@@ -297,8 +306,9 @@ onBeforeUnmount(() => {
             :seconds-left="countdownOf(leftSeat.seat)"
             :is-dealer="dealerSeat === leftSeat.seat"
             :dealer-label="dealerLabel"
-            :clickable="isSpectator && !spectating"
-            @pick="followSeat(leftSeat.seat)"
+            :clickable="seatClickable"
+            :pick-mode="seatPickMode"
+            @pick="pickSeat(leftSeat.seat)"
           />
         </div>
 
@@ -324,8 +334,9 @@ onBeforeUnmount(() => {
             :seconds-left="countdownOf(rightSeat.seat)"
             :is-dealer="dealerSeat === rightSeat.seat"
             :dealer-label="dealerLabel"
-            :clickable="isSpectator && !spectating"
-            @pick="followSeat(rightSeat.seat)"
+            :clickable="seatClickable"
+            :pick-mode="seatPickMode"
+            @pick="pickSeat(rightSeat.seat)"
           />
         </div>
 
@@ -361,6 +372,7 @@ onBeforeUnmount(() => {
             等待开始 · 已准备 {{ game.seats.filter((item) => item.ready).length }}/4
           </p>
           <p class="mt-0.5 text-[11px] text-ink-300/60">{{ startHint }}</p>
+          <p v-if="canPickSeat" class="mt-0.5 text-[11px] text-gold-300/80">点击空座可换座位</p>
         </div>
 
         <label v-if="game.isHost" class="flex items-center gap-1.5 text-[11px] text-ink-300/70">
@@ -375,11 +387,13 @@ onBeforeUnmount(() => {
         <button
           v-if="game.selfSeat !== null"
           type="button"
-          class="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px]"
+          class="flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold"
+          :class="myReady ? 'btn-ghost' : 'btn-gold'"
+          :title="myReady ? '点击取消准备' : '点击准备，准备后等待房主开局'"
           @click="toggleReady"
         >
           <CheckCircle2 class="h-4 w-4" :class="myReady ? 'text-jade-400' : ''" />
-          {{ myReady ? '取消准备' : '准备' }}
+          {{ myReady ? '已准备 · 取消' : '我准备好了' }}
         </button>
 
         <button

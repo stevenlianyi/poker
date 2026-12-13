@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Crown, Eye, Timer, UserRound, WifiOff } from 'lucide-vue-next'
+import { CheckCircle2, Crown, Eye, Timer, UserRound, WifiOff } from 'lucide-vue-next'
 
 import CardFace from '../CardFace.vue'
 import type { SeatView } from '../../types'
@@ -25,8 +25,9 @@ const props = withDefaults(
     isGroupOwner?: boolean
     secondsLeft?: number | null
     compact?: boolean
-    /** 观战选择层里可点 */
+    /** 观战选目标 / 等待阶段选空座 */
     clickable?: boolean
+    pickMode?: 'spectate' | 'seat'
   }>(),
   {
     position: 'self',
@@ -36,13 +37,18 @@ const props = withDefaults(
     isGroupOwner: false,
     secondsLeft: null,
     compact: false,
-    clickable: false
+    clickable: false,
+    pickMode: 'spectate'
   }
 )
 
 const emit = defineEmits<{ (event: 'pick'): void }>()
 
 const occupied = computed(() => Boolean(props.seat.login_id))
+/** 观战模式选已占座；选座模式选空座 */
+const canPick = computed(() =>
+  props.clickable && (props.pickMode === 'seat' ? !occupied.value : occupied.value)
+)
 const initial = computed(() => (props.seat.display_name || '?').slice(0, 1))
 const backs = computed(() => Math.min(Math.max(props.seat.hand_count, 0), 5))
 const total = computed(() => props.seat.total_score || 0)
@@ -77,7 +83,7 @@ const ariaLabel = computed(() => {
 })
 
 function pick(): void {
-  if (props.clickable) emit('pick')
+  if (canPick.value) emit('pick')
 }
 </script>
 
@@ -91,10 +97,10 @@ function pick(): void {
       compact ? 'seat-compact' : '',
       occupied ? '' : 'seat-empty',
       isTurn ? 'seat-turn animate-breathe' : '',
-      clickable ? 'seat-pickable' : ''
+      canPick ? 'seat-pickable' : ''
     ]"
     :aria-label="ariaLabel"
-    :disabled="clickable ? !occupied : undefined"
+    :disabled="clickable ? !canPick : undefined"
     @click="pick"
   >
     <span class="seat-avatar" :class="occupied ? 'seat-avatar-on' : 'seat-avatar-off'">
@@ -109,6 +115,9 @@ function pick(): void {
         </span>
         <span v-if="seat.is_host" class="seat-badge seat-badge-host" title="房主">
           <Crown class="h-2.5 w-2.5" />房主
+        </span>
+        <span v-if="seat.ready" class="seat-badge seat-badge-ready">
+          <CheckCircle2 class="h-2.5 w-2.5" />已准备
         </span>
         <span v-if="isGroupOwner" class="seat-badge badge-group">群主</span>
         <span v-if="seat.is_guest" class="seat-badge badge-guest">客队</span>
@@ -128,7 +137,6 @@ function pick(): void {
         <span>{{ seat.hand_count }} 张</span>
         <span v-if="bright > 0" class="text-gold-300">明 {{ bright }}</span>
         <span v-if="dim > 0" class="text-amber-400">暗 {{ dim }}</span>
-        <span v-if="seat.ready" class="text-jade-400">已准备</span>
         <span
           v-if="viewerCount > 0"
           class="flex items-center gap-0.5 text-gold-400/80"
@@ -138,7 +146,9 @@ function pick(): void {
         </span>
       </p>
 
-      <p v-else class="mt-0.5 text-[10px] text-ink-300/45">等待入座</p>
+      <p v-else class="mt-0.5 text-[10px]" :class="canPick ? 'text-gold-300/80' : 'text-ink-300/45'">
+        {{ canPick ? '点击入座' : '等待入座' }}
+      </p>
 
       <p v-if="occupied" class="seat-score mt-0.5 flex items-center gap-1.5 font-num text-[11px] leading-none">
         <span :class="total >= 0 ? 'text-jade-400' : 'text-vermilion-400'">

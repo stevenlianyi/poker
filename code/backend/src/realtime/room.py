@@ -73,7 +73,7 @@ class PlayerSlot:
     display_name: str
     is_guest: bool = False
     connected: bool = True
-    reserved_until: float = 0.0
+    join_order: int = 0
 
 
 @dataclass
@@ -135,6 +135,7 @@ class RoomActor:
 
         # 4 个固定座位 + 按 loginID 的连接列表（同账号多标签页互不影响推送）
         self.slots: list[PlayerSlot | None] = [None] * SEAT_COUNT
+        self._join_seq = 0  # 入座序号：第 1/4 位固定座位，第 2/3 位可选座
         self.conns: dict[str, list[object]] = {}
         self.lock = asyncio.Lock()
 
@@ -154,7 +155,6 @@ class RoomActor:
         # 观战：login_id → 绑定；退避保留计时按 loginID 单独排队
         self.spectators: dict[str, SpectateBinding] = {}
         self._spectate_tasks: dict[str, asyncio.Task] = {}
-        self._seat_tasks: dict[str, asyncio.Task] = {}
 
         # 聊天频控：按连接（loginID）计
         self._chat_buckets: dict[str, ChatBucket] = defaultdict(ChatBucket)
@@ -195,6 +195,13 @@ class RoomActor:
 
     def free_seats(self) -> list[int]:
         return [seat for seat in range(SEAT_COUNT) if self.slots[seat] is None]
+
+    def canPickSeat(self, login_id: str) -> bool:
+        """等待阶段只有第 2、3 位入座者可换座；第 1/4 位固定。"""
+        if self.status != STATUS_WAITING:
+            return False
+        slot = self.slot_of_login(login_id)
+        return slot is not None and slot.join_order in (2, 3)
 
     def live_counts(self) -> tuple[int, int]:
         """给 REST 大厅用的只读计数（不暴露任何可变房态）。"""
@@ -256,33 +263,17 @@ class RoomActor:
             if not free:
                 return "full"
             index = free[0]
+        self._join_seq += 1
         self.slots[index] = PlayerSlot(
             seat=index,
             login_id=login_id,
             display_name=self.displayNameOf(login_id),
             is_guest=self.isGuest(login_id),
             connected=login_id in self.conns,
+            join_order=self._join_seq,
         )
         self.ready.discard(login_id)
         return "ok"
-
-    def _cancelSeatTimer(self, login_id: str) -> None:
-        task = self._seat_tasks.pop(login_id, None)
-        if task is not None and not task.done() and task is not asyncio.current_task():
-            task.cancel()
-
-    async def _seatReserve(self, login_id: str, seconds: int) -> None:
-        """掉线座位保留到期回收（`SEAT_RESERVE_SECONDS`）；不判逃跑、不托管（07 §0.5）。"""
-        await asyncio.sleep(max(0, seconds))
-        async with self.lock:
-            self._seat_tasks.pop(login_id, None)
-            if login_id in self.conns:
-                return
-            slot = self.slot_of_login(login_id)
-            if slot is None:
-                return
-            logger.info("座位保留到期回收 room=%s login=%s seat=%s", self.code, login_id, slot.seat)
-            await self._releaseSeat(slot.seat, reason="leave")
 
     # ---------------------------------------------------------------- 连接
 
@@ -290,11 +281,9 @@ class RoomActor:
         conns = self.conns.setdefault(login_id, [])
         if websocket not in conns:
             conns.append(websocket)
-        self._cancelSeatTimer(login_id)
         slot = self.slot_of_login(login_id)
         if slot is not None:
             slot.connected = True
-            slot.reserved_until = 0.0
         binding = self.spectators.get(login_id)
         if binding is not None:
             self._cancelSpectateTimer(login_id)
@@ -302,7 +291,7 @@ class RoomActor:
             binding.target_seat = self.seat_of_login(binding.target_login_id)
 
     def detach(self, login_id: str, websocket=None) -> None:
-        """断开一个连接；该账号已无任何连接时才标记掉线并开始保留计时。"""
+        """断开一个连接；该账号已无任何连接时只标记掉线，座位长期保留。"""
         if websocket is None:
             self.conns.pop(login_id, None)
         else:
@@ -317,11 +306,6 @@ class RoomActor:
         slot = self.slot_of_login(login_id)
         if slot is not None:
             slot.connected = False
-            seconds = max(0, int(settings.seat_reserve_seconds or 0))
-            slot.reserved_until = time.time() + seconds
-            self._cancelSeatTimer(login_id)
-            if seconds > 0:
-                self._seat_tasks[login_id] = asyncio.create_task(self._seatReserve(login_id, seconds))
             return
         binding = self.spectators.get(login_id)
         if binding is not None:
@@ -669,11 +653,62 @@ class RoomActor:
         if self.isGuest(login_id) and not self.guest_allow:
             await self.sendError(login_id, "ROOM_GUEST_FORBIDDEN")
             return
+        requested = data.get("seat")
         existing = self.slot_of_login(login_id)
         if existing is not None:
-            await self.pushSnapshotTo(login_id)  # 幂等：重复入座不报错
+            # 等待阶段第 2/3 位可换到空座；第 1/4 位固定。不带 seat 仍幂等
+            if requested is None:
+                await self.pushSnapshotTo(login_id)
+                return
+            if isinstance(requested, bool):
+                await self.sendError(login_id, "SEAT_INVALID")
+                return
+            try:
+                target = int(requested)
+            except (TypeError, ValueError):
+                await self.sendError(login_id, "SEAT_INVALID")
+                return
+            if target < 0 or target >= SEAT_COUNT:
+                await self.sendError(login_id, "SEAT_INVALID")
+                return
+            if target == existing.seat:
+                await self.pushSnapshotTo(login_id)
+                return
+            if self.slots[target] is not None:
+                await self.sendError(login_id, "SEAT_TAKEN")
+                return
+            if not self.canPickSeat(login_id):
+                await self.sendError(login_id, "SEAT_NOT_SELECTABLE")
+                return
+            oldSeat = existing.seat
+            self.slots[oldSeat] = None
+            existing.seat = target
+            self.slots[target] = existing
+            self.ready.discard(login_id)
+            await self.emit(
+                "event.seat_changed",
+                {
+                    "seat": None,
+                    "login_id": login_id,
+                    "display_name": existing.display_name,
+                    "is_guest": bool(existing.is_guest),
+                    "connected": existing.connected,
+                    "reason": "leave",
+                },
+            )
+            await self.emit(
+                "event.seat_changed",
+                {
+                    "seat": target,
+                    "login_id": login_id,
+                    "display_name": existing.display_name,
+                    "is_guest": bool(existing.is_guest),
+                    "connected": True,
+                    "reason": "join",
+                },
+            )
+            await self.pushAll()
             return
-        requested = data.get("seat")
         result = self.takeSeat(login_id, requested)
         if result == "invalid":
             await self.sendError(login_id, "SEAT_INVALID")
@@ -1096,8 +1131,6 @@ class RoomActor:
         )
         self.closed = True
         self._releaseSpectators()
-        for login_id in list(self._seat_tasks):
-            self._cancelSeatTimer(login_id)
         room_manager.remove(self.code)
         logger.info("房间关闭 room=%s by=%s", self.code, operator_login_id or "system")
 
@@ -1179,8 +1212,6 @@ class RoomActor:
     def dispose(self) -> None:
         """同步释放全部定时器与观战绑定（注册表移除演员时调用，此时连接已无需通知）。"""
         self._clearTurnTimer()
-        for login_id in list(self._seat_tasks):
-            self._cancelSeatTimer(login_id)
         self._releaseSpectators()
 
     async def shutdown(self, operator_login_id: str = "") -> None:

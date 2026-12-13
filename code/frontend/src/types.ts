@@ -554,6 +554,8 @@ export interface PausedView {
 export interface Snapshot {
   room: RoomBrief
   self_seat: number | null
+  /** 服务端按入座序号判定：第 2/3 位 waiting 阶段可换座 */
+  can_pick_seat?: boolean
   viewer: ViewerCapability
   spectate: SpectateView | null
   seats: SeatView[]

@@ -875,6 +875,80 @@ async def _seat_take_scenario(actor: RoomActor) -> None:
     assert guest.last("state.snapshot") is not None
 
 
+def test_seat_take_can_switch_to_empty_seat_while_waiting():
+    actor = buildActor()
+    try:
+        asyncio.run(_seat_switch_scenario(actor))
+    finally:
+        actor.dispose()
+
+
+async def _seat_switch_scenario(actor: RoomActor) -> None:
+    sockets = await seatAll(actor, [ALICE, BOB])
+    bob = sockets[BOB]
+    actor.ready.add(BOB)
+
+    await actor.handle(BOB, {"v": 1, "type": "seat.take", "data": {"seat": 3}})
+    assert actor.seat_of_login(BOB) == 3
+    assert actor.slots[1] is None
+    assert BOB not in actor.ready  # 换座后准备状态复位
+    assert bob.last("state.snapshot") is not None
+
+    await actor.handle(BOB, {"v": 1, "type": "seat.take", "data": {"seat": 0}})
+    assert lastError(bob)["code"] == "SEAT_TAKEN"
+    assert actor.seat_of_login(BOB) == 3
+
+
+def test_first_and_fourth_cannot_switch_seat():
+    actor = buildActor()
+    try:
+        asyncio.run(_seat_restriction_scenario(actor))
+    finally:
+        actor.dispose()
+
+
+async def _seat_restriction_scenario(actor: RoomActor) -> None:
+    sockets = await seatAll(actor, [ALICE, BOB])
+    alice, bob = sockets[ALICE], sockets[BOB]
+    assert actor.canPickSeat(ALICE) is False
+    assert actor.canPickSeat(BOB) is True
+
+    await actor.handle(ALICE, {"v": 1, "type": "seat.take", "data": {"seat": 2}})
+    assert lastError(alice)["code"] == "SEAT_NOT_SELECTABLE"
+    assert actor.seat_of_login(ALICE) == 0
+
+    more = await seatAll(actor, [CAROL, DAVE])
+    dave = more[DAVE]
+    assert actor.canPickSeat(CAROL) is True
+    assert actor.canPickSeat(DAVE) is False
+
+    await actor.handle(ALICE, {"v": 1, "type": "seat.leave", "data": {}})
+    await actor.handle(DAVE, {"v": 1, "type": "seat.take", "data": {"seat": 0}})
+    assert lastError(dave)["code"] == "SEAT_NOT_SELECTABLE"
+    assert actor.seat_of_login(DAVE) == 3
+
+    await actor.handle(BOB, {"v": 1, "type": "seat.take", "data": {"seat": 0}})
+    assert actor.seat_of_login(BOB) == 0
+
+
+def test_disconnected_seat_is_kept_without_expiry():
+    actor = buildActor()
+    try:
+        asyncio.run(_disconnected_seat_stays(actor))
+    finally:
+        actor.dispose()
+
+
+async def _disconnected_seat_stays(actor: RoomActor) -> None:
+    sockets = await seatAll(actor, [ALICE])
+    actor.detach(ALICE, sockets[ALICE])
+    await asyncio.sleep(0.01)
+    assert actor.seat_of_login(ALICE) == 0
+    slot = actor.slot_of_login(ALICE)
+    assert slot is not None and slot.connected is False
+    assert not hasattr(actor, "_seat_tasks")  # 座位到期回收任务已移除
+
+
 # ================================================================ WS：聊天
 
 

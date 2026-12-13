@@ -521,6 +521,13 @@
     background: rgba(201, 160, 99, 0.16);
     color: #f0e4c8;
   }
+  /* 等待开局：已准备标记（参考麻将，座位上一眼可见） */
+  .seat-badge-ready {
+    border-color: rgba(59, 158, 114, 0.7);
+    background: rgba(46, 125, 91, 0.28);
+    color: #d7f3e5;
+    font-weight: 600;
+  }
   .seat-badge-dealer {
     background: #c9a063;
     color: #2a1e0c;

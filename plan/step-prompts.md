@@ -448,7 +448,7 @@ S5 通过；04 的 WS 消息表已冻结。
 3. `realtime/room.py`：4 槽位、按 loginID 的连接列表、`asyncio.Lock`、ready 集合、聊天令牌桶、观战绑定（一人一目标、每座 10、保留 60 秒）、`closed`/`finalized`、turnTimeout 定时器框架（`enabled=false` 时不建定时器）。
 4. `realtime/snapshot.py`：`state.snapshot` 固定字段（room / seats / self_seat / legal / turn / deadline / lastSeq / schemaVersion）；无引擎时 `game` 为空、`legal.actions=[]`、座位只给 `hand_count`。
 5. `main/ws.py`：`/ws/rooms/{room_code}?token=...`；首帧 `room.welcome`；信封 `{type,data,seq,ts}`；`ping/pong`；错误用 `error` + 关闭码；客户端 `lastSeq` 重连补增量（无增量则整包）。
-6. 消息实现：`seat.take`（可选指定座位，占座冲突 `SEAT_TAKEN`）、`seat.leave`、`seat.ready`、`game.start`（仅房主；无引擎 → `RULE_ENGINE_NOT_READY`；写入开局时的 `turnTimeout`）、`game.action`（无引擎 → `NO_ENGINE`）、`room.chat`（≤200 字、限流）、`room.close`、`spectate.target`。
+6. 消息实现：`seat.take`（入座/等待阶段换座；仅第 2、3 位可换，第 1、4 位或开局后拒绝 `SEAT_NOT_SELECTABLE`；占座冲突 `SEAT_TAKEN`、越界 `SEAT_INVALID`）、`seat.leave`、`seat.ready`、`game.start`（仅房主；无引擎 → `RULE_ENGINE_NOT_READY`；写入开局时的 `turnTimeout`）、`game.action`（无引擎 → `NO_ENGINE`）、`room.chat`（≤200 字、限流）、`room.close`、`spectate.target`。
 7. `realtime/persist.py`：聊天落 `pk_room_message`；开局/收桌状态落 `pk_room`；房间创建即落库。
 8. 权限：客队凭码可进可入座；观战者不可准备/开局/出牌；非本群成员看不到群房列表与战绩入口。
 9. 测试：座位、满座观战、断线重连、聊天限流、收桌、邀请码、跨群隔离。

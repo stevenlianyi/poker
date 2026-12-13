@@ -203,7 +203,7 @@ async def _serve(websocket: WebSocket, roomCode: str, token: str) -> None:
             if not actor.closed:
                 slot = actor.slot_of_login(loginID)
                 if slot is not None and not slot.connected:
-                    # 掉线只标记 + 保留座位 `SEAT_RESERVE_SECONDS`，不托管、不判逃跑（07 §0.5）
+                    # 掉线只标记，座位长期保留（不再到期回收），不托管、不判逃跑
                     await actor.emit(
                         "event.seat_changed",
                         {

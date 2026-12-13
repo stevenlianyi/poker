@@ -95,11 +95,11 @@ WebSocket 入口固定 `/ws`（生产 `/pokerws`），握手参数固定 `token`
 - 参数键（模板 `configJson` 同集合）：升级(双扣) `decks/players/level_start/allow_counter/no_trump_enabled/level_as_trump_in_no_trump/sweep_strict/max_consecutive_dealer/ace_must_win/turn_timeout`；拱猪 `decks/players/allow_dim_reveal/target_score/round_limit/team_mode/reveal_rate_mode/pair_vs_non_pair_mode/color_restricted_discard/turn_timeout`；掼蛋 `decks/players/level_start/ace_must_play/pass_ace_requires/reset_after_three_ace_fail/streak_bonus/anti_tribute_mode/report_threshold/return_max/return_restriction/turn_timeout`。
 - 快照 5 键（camelCase，唯一例外）：`snapshotVersion`、`ruleFamilyCode`、`templateID`、`params`、`frozenAt`。
 
-### F. 错误码（冻结，HTTP 64 个 / WS 37 个）
+### F. 错误码（冻结，HTTP 64 个 / WS 46 个）
 
 HTTP：`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`NOT_GROUP_MEMBER`、`GROUP_DISABLED`、`GROUP_NOT_FOUND`、`GROUP_CODE_EXISTS`、`GROUP_CODE_INVALID`、`NOT_GROUP_ADMIN`、`MEMBER_NOT_FOUND`、`MEMBER_ALREADY_EXISTS`、`MEMBER_IS_OWNER`、`ROOM_NOT_FOUND`、`ROOM_CLOSED`、`ROOM_PLAYING`、`ROOM_FULL`、`ROOM_SPECTATE_FULL`、`ROOM_LIMIT_REACHED`、`ROOM_GUEST_FORBIDDEN`、`INVITE_CODE_FORMAT`、`ROOM_CODE_EXHAUSTED`、`ROOM_NAME_REQUIRED`、`TEMPLATE_NOT_FOUND`、`TEMPLATE_PRESET_READONLY`、`TEMPLATE_FAMILY_MISMATCH`、`TEMPLATE_NAME_REQUIRED`、`RULE_FAMILY_NOT_FOUND`、`RULE_FAMILY_NOT_READY`、`RULE_CAPABILITY_INVALID`、`RULE_PARAM_UNKNOWN`、`RULE_PARAM_VALUE_INVALID`、`RULE_DECKS_INVALID`、`RULE_PLAYERS_INVALID`、`RULE_SWITCH_UNSUPPORTED`、`RULE_TURN_TIMEOUT_INVALID`、`RULE_CONFIG_INVALID`、`RULE_ENGINE_NOT_READY`、`SKIN_NOT_FOUND`、`SKIN_ASSET_INCOMPLETE`、`PREF_VOLUME_INVALID`、`PREF_SORT_MODE_INVALID`、`HISTORY_GAME_NOT_FOUND`、`HISTORY_FORBIDDEN`、`CHAT_EMPTY`、`CHAT_TOO_LONG`、`CHAT_TOO_FAST`、`ACCOUNT_SERVICE_UNAVAILABLE`、`ACCOUNT_AUTH_FAILED`、`ACCOUNT_REGISTER_DISABLED`、`PASSWORD_RESET_DISABLED`、`ACCOUNT_LOGIN_ID_INVALID`、`ACCOUNT_LOGIN_ID_EXISTS`、`ACCOUNT_USER_NOT_FOUND`、`PASSWORD_TOO_SHORT`、`PASSWORD_REUSED`、`VERIFY_CODE_REQUIRED`、`VERIFY_CODE_INVALID`、`VERIFY_CODE_ATTEMPTS_EXCEEDED`、`VERIFY_CODE_SEND_TOO_FAST`、`VERIFY_CODE_SEND_FAILED`、`DB_UNAVAILABLE`、`DB_WRITE_FAILED`、`BAD_REQUEST`、`INTERNAL`。
 
-WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROOM_CLOSED`、`ROOM_SPECTATE_FULL`、`INVITE_CODE_FORMAT`、`BAD_MESSAGE`、`UNKNOWN_TYPE`、`NO_SEAT`、`NOT_HOST`、`FORBIDDEN`、`PLAYING`、`NOT_ENOUGH`、`NOT_READY`、`NOT_STARTED`、`NOT_SETTLED`、`NOT_YOUR_TURN`、`BAD_ACTION`、`PASS_NOT_ALLOWED`、`NOT_IN_HAND`、`WRONG_CARD_COUNT`、`ILLEGAL_PLAY`、`BAD_REVEAL`、`REVEAL_CLOSED`、`BAD_BURY`、`BAD_TRUMP`、`TRIBUTE_NOT_ACTIVE`、`BAD_TRIBUTE`、`SPECTATE_TARGET_INVALID`、`SPECTATE_TARGET_FULL`、`SPECTATE_NOT_ALLOWED`、`EMPTY_CHAT`、`CHAT_TOO_LONG`、`CHAT_TOO_FAST`、`DB_WRITE_FAILED`、`INTERNAL`。
+WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROOM_CLOSED`、`ROOM_SPECTATE_FULL`、`INVITE_CODE_FORMAT`、`BAD_MESSAGE`、`UNKNOWN_TYPE`、`NO_SEAT`、`NOT_HOST`、`FORBIDDEN`、`PLAYING`、`NOT_ENOUGH`、`NOT_READY`、`NOT_STARTED`、`NOT_SETTLED`、`NOT_YOUR_TURN`、`BAD_ACTION`、`PASS_NOT_ALLOWED`、`NOT_IN_HAND`、`WRONG_CARD_COUNT`、`ILLEGAL_PLAY`、`BAD_REVEAL`、`REVEAL_CLOSED`、`BAD_BURY`、`BAD_TRUMP`、`TRIBUTE_NOT_ACTIVE`、`BAD_TRIBUTE`、`SPECTATE_TARGET_INVALID`、`SPECTATE_TARGET_FULL`、`SPECTATE_NOT_ALLOWED`、`CHAT_EMPTY`、`CHAT_TOO_LONG`、`CHAT_TOO_FAST`、`DB_WRITE_FAILED`、`INTERNAL`、`SEAT_TAKEN`、`SEAT_INVALID`、`SEAT_NOT_SELECTABLE`、`NO_ENGINE`、`ROOM_LIMIT_REACHED`、`ROOM_GUEST_FORBIDDEN`、`RULE_ENGINE_NOT_READY`、`RULE_TURN_TIMEOUT_INVALID`、`CLOSE_FAILED`。
 
 ### G. 其它冻结项
 
@@ -126,7 +126,7 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 | --- | --- |
 | 好友群 / group | 独立实体（`pk_group`），成员通过 `pk_group_member` 归属；牌桌、规则模板、皮肤按群隔离。对外的说法就是"好友群"，不叫家庭 |
 | 玩法族 / rule family | `shuangkou` / `gongzhu` / `guandan` 三族，**全局**注册，与群无关；决定引擎插件与可用开关 |
-| 规则模板 | 族内参数预设（`pk_rule_template`），开桌只选模板，不直接编辑快照 |
+| 规则模板 | 族内参数预设（`pk_rule_template`），开桌选模板并可覆盖 room-scope `decks`，不直接编辑快照 |
 | 规则快照 | 开桌时把「族 + 模板 + 生效配置」冻结进 `pk_room.ruleSnapshot` / `pk_game.ruleSnapshot`，此后不可变 |
 | 牌桌可见性 | 群内成员在牌桌列表直接看到并可进入；**非群成员必须凭 6 位邀请码**，与 majiang 同口径 |
 | 明亮 / 暗亮 | 拱猪亮牌两态：明亮＝亮出具体牌面（权重 4），暗亮＝只报张数（权重 2）；见 07 §2.5 |
@@ -174,3 +174,5 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 | 2026-12-13 | **好友群管理补齐**：`GroupsView` 增加群资料编辑（群名/默认玩法族/默认皮肤）与成员管理（按手机号添加、角色/状态、转让群主、移出，均二次确认）；前端新增 `api/groups.ts` 的 updateGroup / 成员端点封装与 `GroupMember` 类型。复用 S4 已有后端接口，不改协议；05 §4.2 同步。 |
 | 2026-12-13 | **成员改名**：参照 majiang，`PATCH /api/groups/{group_code}/members/{login_id}` 增加 `nick_name`（1–20 字，写本地 `USER_BASIC.nickName`）；群主昵称仅本人可改，管理员不能改群主昵称；`syncUserBasic` 不再用 acis 回包覆盖本地昵称。前端成员弹窗增加「改名」入口；新增后端用例，全量 482 passed / 5 skipped。 |
 | 2026-12-13 | **默认房名**：创建牌桌弹窗恢复「昵称 · 月/日」默认房名（与 majiang 同口径，可改），取当前登录人昵称；05 §4.3 同步。 |
+| 2026-12-13 | **创建牌桌副数与房名**：牌的数量改为开桌可选项（room-scope `decks`）：升级默认 2（1/2/3/4）、拱猪默认 1（1/2）、掼蛋固定 2；默认房名改为「玩法短名 · 创建者 · 日期」，切族时未手改则更新。00 §4.3、03 §6.2、04 §5/§6、05 §4.3、07 §2.11 同步。 |
+| 2026-12-13 | **座位可选与保留**：等待阶段第 2、3 位可 `seat.take{seat}` 换到空座，第 1、4 位固定（`SEAT_NOT_SELECTABLE`），快照新增 `can_pick_seat`；取消断线座位到期回收，`seat_reserve_seconds` / `SEAT_RESERVE_SECONDS` 移除，座位长期保留。01 §10/§12、04 §9/§10、05 §4.5.3、step-prompts S6 同步。 |

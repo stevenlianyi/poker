@@ -60,6 +60,7 @@ def welcomePayload(actor, loginID: str, chat: list[dict]) -> dict:
     return {
         "room": roomView(actor),
         "self_seat": actor.seat_of_login(loginID),
+        "can_pick_seat": actor.canPickSeat(loginID),
         "can_spectate": bool(actor.spectate_allow) and actor.player_count() >= 4,
         "chat": chat,
     }
@@ -128,6 +129,7 @@ def buildSnapshot(actor, viewerSeat: int | None, viewerLoginID: str = "") -> dic
     return {
         "room": roomView(actor),
         "self_seat": viewerSeat,
+        "can_pick_seat": actor.canPickSeat(viewerLoginID),
         "viewer": {
             "is_host": bool(viewerLoginID) and viewerLoginID == actor.host_login_id,
             "is_guest": not viewerIsMember,
