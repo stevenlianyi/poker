@@ -880,7 +880,7 @@ class ShuangkouEngine(RuleEngine):
                     "cards": [card.id for card in rnd.buried],
                     "bottom_score": rnd.bottom_score,
                     "defenders_score": rnd.defender_points,
-                    "multiplier": "cardCount",
+                    "multiplier": result["squeeze"]["multiplier"],
                     "squeeze_score": result["squeeze"]["score"],
                     "squeeze_count": result["squeeze"]["count"],
                     "squeeze_triggered": bool(result["squeeze"]["triggered"]),
@@ -933,7 +933,8 @@ class ShuangkouEngine(RuleEngine):
         parts.append(f"闲家抓分 {result['defender_points']}")
         if squeeze["triggered"]:
             parts.append(
-                f"抠底 {squeeze['score']}（底分 {squeeze['bottom_score']} × {squeeze['count']} 张）"
+                f"抠底 {squeeze['score']}（底分 {squeeze['bottom_score']} × "
+                f"{squeeze['count']} 张 × 2）"
             )
         else:
             parts.append("庄家保底，抠底 0")

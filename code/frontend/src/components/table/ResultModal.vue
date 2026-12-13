@@ -101,6 +101,7 @@ const shuangkouDetail = computed(() => {
     squeezeTriggered: Boolean(squeeze.triggered),
     squeezeScore: Number(squeeze.score || 0),
     squeezeCount: Number(squeeze.count || 0),
+    squeezeMultiplier: Number(squeeze.multiplier || Number(squeeze.count || 0) * 2),
     bottomScore: Number(squeeze.bottom_score || 0),
     total: Number(detail.total || 0),
     promote: Number(detail.promote || 0),
@@ -173,7 +174,8 @@ function brightList(seat: number): string {
             {{ shuangkouDetail.squeezeTriggered ? shuangkouDetail.squeezeScore : 0 }}
           </span>
           <span v-if="shuangkouDetail.squeezeTriggered" class="text-ink-300/50">
-            （底分 {{ shuangkouDetail.bottomScore }} × {{ shuangkouDetail.squeezeCount }} 张）
+            （底分 {{ shuangkouDetail.bottomScore }} × {{ shuangkouDetail.squeezeCount }} 张 × 2
+            = {{ shuangkouDetail.squeezeMultiplier }} 倍）
           </span>
           <span v-else class="text-ink-300/50">（庄家保底）</span>
         </span>

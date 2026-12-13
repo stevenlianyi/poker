@@ -47,7 +47,7 @@ SCORING = {
     "model": "points_then_level",
     "score_unit": "level",
     "promotion_step": 40,
-    "bottom_multiplier": "cardCount",
+    "bottom_multiplier": "cardCountX2",
     "bottom_trigger": "defenders_win_last_trick",
     "score_cards": {"5": 5, "10": 10, "K": 10},
 }

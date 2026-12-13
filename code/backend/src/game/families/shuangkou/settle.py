@@ -6,16 +6,17 @@
 庄家赢的轮分牌作废（07 §1.7）。
 
 **抠底**（07 §1.8，本项目自定义）：**只有闲家赢末轮**才触发，
-`抠底得分 = 底分 × 末轮领出张数`；庄家（含庄家对家）赢末轮即保底，底分作废、
-也不给庄家加分。倍数固定 `cardCount`，不提供 2 的幂模式（不做抄底）。
+`抠底得分 = 底分 × 末轮领出张数 × 2`；庄家（含庄家对家）赢末轮即保底，底分作废、
+也不给庄家加分。倍率固定「张数 × 2」（1 张 ×2、2 张 ×4、3 张 ×6…），
+不做抄底、不做按牌型的 2 的幂。
 
-| 底分 | 末手 | 张数 | 抠底 |
-| --- | --- | --- | --- |
-| 10 | 5 张甩牌 | 5 | 50 |
-| 10 | 单张 | 1 | 10 |
-| 20 | 一对 | 2 | 40 |
-| 15 | 拖拉机 4 张 | 4 | 60 |
-| 10 | 庄家赢末轮 | — | 0 |
+| 底分 | 末手 | 张数 | 倍率 | 抠底 |
+| --- | --- | --- | --- | --- |
+| 10 | 5 张甩牌 | 5 | ×10 | 100 |
+| 10 | 单张 | 1 | ×2 | 20 |
+| 20 | 一对 | 2 | ×4 | 80 |
+| 15 | 拖拉机 4 张 | 4 | ×8 | 120 |
+| 10 | 庄家赢末轮 | — | — | 0 |
 
 **升级**（07 §1.9，`T` = 闲家总分，含抠底；`N` = 副数）：
 
@@ -35,6 +36,7 @@ from game.families.shuangkou.bottom import cardPoints, isPointCard
 
 __all__ = [
     "PROMOTION_STEP",
+    "SQUEEZE_FACTOR",
     "dealerSide",
     "promotion",
     "settleRound",
@@ -45,6 +47,9 @@ __all__ = [
 
 # 每 40 分一级（07 §1.1「上台线 = 40N 与每 40 分一级自洽」）
 PROMOTION_STEP = 40
+
+# 抠底倍率系数：抠底 = 底分 × 张数 × 2（07 §1.8 定稿）
+SQUEEZE_FACTOR = 2
 
 SIDE_DEALER = "dealer"
 SIDE_DEFENDER = "defender"
@@ -73,22 +78,25 @@ def pointCardIDs(cards) -> list[str]:
 
 def squeezeScore(bottomScore: int, lastLeadCount: int, lastWinnerSeat: int,
                  dealerSeat: int) -> dict:
-    """抠底（07 §1.8）：仅闲家赢末轮触发，`底分 × 末手张数`。"""
+    """抠底（07 §1.8）：仅闲家赢末轮触发，`底分 × 末手张数 × 2`。"""
     count = max(0, int(lastLeadCount))
     score = max(0, int(bottomScore))
+    multiplier = count * SQUEEZE_FACTOR
     winnerIsDealerSide = teamOf(lastWinnerSeat) == dealerSide(dealerSeat)
     if winnerIsDealerSide:
         return {
             "triggered": False,
             "score": 0,
             "count": count,
+            "multiplier": multiplier,
             "bottom_score": score,
             "reason": "dealer_kept_bottom",
         }
     return {
         "triggered": True,
-        "score": score * count,
+        "score": score * multiplier,
         "count": count,
+        "multiplier": multiplier,
         "bottom_score": score,
         "reason": "defenders_won_last_trick",
     }

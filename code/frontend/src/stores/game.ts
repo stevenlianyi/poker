@@ -562,8 +562,12 @@ export const useGameStore = defineStore('game', () => {
         if (!silent) {
           const triggered = Boolean(data.squeeze_triggered)
           const score = Number(data.squeeze_score || 0)
+          const bottom = Number(data.bottom_score || 0)
+          const multiplier = Number(data.multiplier || 0)
           flash(
-            triggered ? `闲家抠底 ${score} 分（底分 ${Number(data.bottom_score || 0)}）` : '庄家保底，抠底 0',
+            triggered
+              ? `闲家抠底 ${score} 分（底分 ${bottom} × ${multiplier} 倍）`
+              : '庄家保底，抠底 0',
             triggered ? 'win' : 'info'
           )
         }

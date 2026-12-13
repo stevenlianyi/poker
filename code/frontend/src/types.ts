@@ -222,11 +222,13 @@ export interface TrumpView {
   trump_count: number
 }
 
-/** 升级(双扣) 抠底（07 §1.8）：只有闲家赢末轮才触发 */
+/** 升级(双扣) 抠底（07 §1.8）：只有闲家赢末轮才触发，倍率 = 末手张数 × 2 */
 export interface SqueezeView {
   triggered: boolean
   score: number
   count: number
+  /** 实际倍率（张数 × 2） */
+  multiplier?: number
   bottom_score: number
   reason: string
 }

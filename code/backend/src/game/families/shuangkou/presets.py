@@ -12,7 +12,7 @@ PRESETS = (
     PresetTemplate(
         template_code="shuangkou_standard",
         template_name="升级(双扣)·标准 2 副",
-        description="2 副 108 张，底牌 8 张，抠底按张数，先过 A 者胜。规则见 07 第 1 章。",
+        description="2 副 108 张，底牌 8 张，抠底按张数 ×2，先过 A 者胜。规则见 07 第 1 章。",
         config={
             "decks": 2,
             "players": 4,
