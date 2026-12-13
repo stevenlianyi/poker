@@ -18,12 +18,15 @@ const props = withDefaults(
     reason?: string | null
     familyName?: string
     roomClosed?: boolean
+    /** 升级制玩法族（升级(双扣)/掼蛋）：最终名次按级别，不按累计分 */
+    levelMode?: boolean
   }>(),
   {
     aborted: false,
     reason: null,
     familyName: '',
-    roomClosed: false
+    roomClosed: false,
+    levelMode: false
   }
 )
 
@@ -34,11 +37,19 @@ const reasonText = computed(() => {
   if (props.aborted) return '本场提前结束'
   if (props.reason === 'target_score') return '累计分达标，本场结束'
   if (props.reason === 'round_limit') return '打满局数，本场结束'
+  if (props.reason === 'pass_ace') return '已过 A，本场结束'
   return props.roomClosed ? '房间已关闭' : '本场结束'
 })
 
 function signed(value: number): string {
   return `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)}`
+}
+
+/** 级牌数值 → 牌面文案（11–14 记作 J/Q/K/A） */
+function levelText(value: number | null | undefined): string {
+  if (!value) return '—'
+  const table: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }
+  return table[value] || String(value)
 }
 </script>
 
@@ -81,7 +92,11 @@ function signed(value: number): string {
               {{ item.rank }}
             </span>
             <span class="min-w-0 flex-1 truncate text-[13px] text-cream-100">{{ item.name || `座位${item.seat + 1}` }}</span>
+            <span v-if="levelMode" class="font-num text-[15px] text-gold-300">
+              打 {{ levelText(item.total) }}
+            </span>
             <span
+              v-else
               class="font-num text-[15px]"
               :class="item.total > 0 ? 'text-jade-400' : item.total < 0 ? 'text-vermilion-400' : 'text-ink-300/80'"
             >
@@ -91,7 +106,9 @@ function signed(value: number): string {
           <p v-if="!ranked.length" class="text-center text-[12px] text-ink-300/55">没有最终名次</p>
         </div>
 
-        <p class="mt-3 text-center text-[11px] text-ink-300/45">分低者优：累计分最高者输</p>
+        <p class="mt-3 text-center text-[11px] text-ink-300/45">
+          {{ levelMode ? '级别高者优：先过 A 者胜' : '分低者优：累计分最高者输' }}
+        </p>
 
         <button
           type="button"

@@ -78,6 +78,7 @@ const headText = computed(() => {
     const pending = props.reveal?.pending_seats?.length || 0
     return pending > 0 ? `亮牌阶段 · 还有 ${pending} 家未亮` : '亮牌阶段'
   }
+  if (props.phase === 'tribute') return '贡牌阶段'
   if (props.phase === 'play') {
     return plays.value.length ? '本墩进行中' : `${seatName(props.turn)} 首引`
   }

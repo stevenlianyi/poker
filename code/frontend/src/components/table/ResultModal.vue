@@ -90,6 +90,34 @@ const rows = computed(() =>
 
 const matchOver = computed(() => Boolean(props.result?.match_over))
 const isShuangkou = computed(() => props.familyCode === 'shuangkou')
+const isGuandan = computed(() => props.familyCode === 'guandan')
+const isGongzhu = computed(() => props.familyCode === 'gongzhu')
+/** 按级别结算的玩法族（升级/掼蛋）：总账显示「打 x」而不是累计分 */
+const isLevelFamily = computed(() => isShuangkou.value || isGuandan.value)
+/** 掼蛋本局摘要：只读 `detail`（级牌、升级数、上下游、过 A） */
+const guandanDetail = computed(() => {
+  const detail = (props.result?.detail || {}) as Record<string, unknown>
+  const ace = (detail.ace || {}) as Record<string, unknown>
+  const ranks = Array.isArray(detail.ranks) ? (detail.ranks as number[]) : []
+  const levels = Array.isArray(detail.levels) ? (detail.levels as number[]) : []
+  return {
+    level: Number(detail.level_no || 0),
+    promote: Number(detail.promote || 0),
+    ranks,
+    partnerRank: Number(detail.partner_rank || 0),
+    levels,
+    acePassed: Boolean(ace.passed),
+    aceFailCount: Number(ace.ace_fail_count || 0),
+    aceReset: Boolean(ace.reset),
+    orderText: ranks
+      .map((seat, index) => {
+        const name = props.seats[seat]?.display_name || `座位${seat + 1}`
+        const label = ['上游', '二游', '三游', '下游'][index] || `${index + 1} 游`
+        return `${label} ${name}`
+      })
+      .join(' · ')
+  }
+})
 /** 升级(双扣) 本局摘要：只读 `detail`（抠底、合计、升级数、下一局庄家） */
 const shuangkouDetail = computed(() => {
   const detail = (props.result?.detail || {}) as Record<string, unknown>
@@ -120,6 +148,13 @@ const ranked = computed(() =>
 
 function signed(value: number): string {
   return `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)}`
+}
+
+/** 级牌数值 → 牌面文案（11–14 记作 J/Q/K/A） */
+function levelText(value: number | null | undefined): string {
+  if (!value) return '—'
+  const table: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }
+  return table[value] || String(value)
 }
 
 function tone(value: number): string {
@@ -194,6 +229,41 @@ function brightList(seat: number): string {
       </p>
     </div>
 
+    <!-- 掼蛋：级牌与升级、上下游、过 A（服务端 detail，前端不推算） -->
+    <div
+      v-if="isGuandan && !showTotals"
+      class="mb-3 rounded-xl border border-gold-400/35 bg-gold-400/[0.06] px-3 py-2 text-[12px] text-ink-300/80"
+    >
+      <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>打 <span class="text-gold-300">{{ levelText(guandanDetail.level) }}</span></span>
+        <span>
+          赢家升 <span class="font-num text-cream-100">{{ guandanDetail.promote }}</span> 级
+        </span>
+        <span v-if="guandanDetail.levels.length">
+          两队级别
+          <span class="font-num text-gold-300">
+            {{ guandanDetail.levels.map((value) => levelText(value)).join(' / ') }}
+          </span>
+        </span>
+        <span v-if="guandanDetail.partnerRank">
+          队友第 <span class="font-num text-cream-100">{{ guandanDetail.partnerRank }}</span> 游
+        </span>
+      </p>
+      <p v-if="guandanDetail.orderText" class="mt-1 text-ink-300/70">
+        上下游：{{ guandanDetail.orderText }}
+      </p>
+      <p class="mt-1">
+        <span v-if="guandanDetail.acePassed" class="text-jade-400">已过 A，本场结束</span>
+        <span v-else-if="guandanDetail.aceFailCount > 0" class="text-vermilion-400">
+          打 A 未过（本队第 {{ guandanDetail.aceFailCount }} 次）
+        </span>
+        <span v-else class="text-ink-300/55">继续打 A</span>
+        <span v-if="guandanDetail.aceReset" class="ml-2 text-vermilion-400">
+          三次未过，退回打 2
+        </span>
+      </p>
+    </div>
+
     <div v-if="!showTotals" class="space-y-2">
       <div
         v-for="row in rows"
@@ -209,9 +279,14 @@ function brightList(seat: number): string {
           <span class="font-num text-[15px]" :class="tone(row.delta)">{{ signed(row.delta) }}</span>
         </div>
         <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-300/70">
-          <span>累计 <span :class="tone(row.total)">{{ signed(row.total) }}</span></span>
+          <span v-if="isLevelFamily">
+            级别 <span class="text-gold-300">{{ levelText(row.total) }}</span>
+          </span>
+          <span v-else>累计 <span :class="tone(row.total)">{{ signed(row.total) }}</span></span>
           <span v-if="row.rank">名次 {{ row.rank }}</span>
-          <span>明 {{ row.bright }} / 暗 {{ row.dim }}</span>
+          <template v-if="isGongzhu">
+            <span>明 {{ row.bright }} / 暗 {{ row.dim }}</span>
+          </template>
           <span v-if="breakdown(row.detail)" class="text-ink-300/55">{{ breakdown(row.detail) }}</span>
         </div>
         <p v-if="brightList(row.seat)" class="mt-1 truncate text-[10px] text-gold-400/70">
@@ -223,10 +298,10 @@ function brightList(seat: number): string {
     <!-- 总账：只读服务端 match.ranking / totals -->
     <div v-else class="space-y-2">
       <div class="flex items-center justify-between text-[11px] text-ink-300/60">
-        <span>{{ isShuangkou ? '级别总账（级别高者优）' : '累计总账（分低者优）' }}</span>
+        <span>{{ isLevelFamily ? '级别总账（级别高者优）' : '累计总账（分低者优）' }}</span>
         <span v-if="match">
           打满 {{ match.round_limit > 0 ? `${match.round_no}/${match.round_limit}` : `${match.round_no} 局` }}
-          <template v-if="match.target_score && !isShuangkou"> · 目标 {{ match.target_score }}</template>
+          <template v-if="match.target_score && !isLevelFamily"> · 目标 {{ match.target_score }}</template>
         </span>
       </div>
       <div
@@ -238,7 +313,9 @@ function brightList(seat: number): string {
           {{ row.rank ?? '—' }}
         </span>
         <span class="min-w-0 flex-1 truncate text-[13px] text-cream-100">{{ row.name }}</span>
-        <span v-if="isShuangkou" class="font-num text-[15px] text-gold-300">打 {{ row.total }}</span>
+        <span v-if="isLevelFamily" class="font-num text-[15px] text-gold-300">
+          打 {{ levelText(row.total) }}
+        </span>
         <span v-else class="font-num text-[15px]" :class="tone(row.total)">{{ signed(row.total) }}</span>
       </div>
       <p v-if="match?.end_reason" class="text-[11px] text-ink-300/55">

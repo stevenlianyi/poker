@@ -3,7 +3,16 @@ import { computed, ref } from 'vue'
 import { Check, Copy, LogOut, MessageSquare, Power, Wifi, WifiOff } from 'lucide-vue-next'
 
 import ModalShell from '../common/ModalShell.vue'
-import type { MatchView, RoomBrief, ScoreView, SeatView, TrumpView, ViewerCapability } from '../../types'
+import type {
+  MatchView,
+  RoomBrief,
+  ScoreView,
+  SeatView,
+  TributeView,
+  TrumpView,
+  ViewerCapability,
+  WildView
+} from '../../types'
 
 /**
  * 桌头（05 §4.5.1）。
@@ -11,6 +20,7 @@ import type { MatchView, RoomBrief, ScoreView, SeatView, TrumpView, ViewerCapabi
  * 房名 · 邀请码 · 玩法族/模板 · 庄家（拱猪为首引）· 副数 · 连接；
  * 拱猪额外常驻累计分与已亮牌数（05 §4.5.2）；
  * 升级(双扣) 常驻级牌、主花色/无主、庄家、本局闲家分与抠底提示位（05 §4.5.2）。
+ * 掼蛋常驻级牌、逢人配（红桃级牌）、上下游、贡牌状态（05 §4.5.2）。
  * 收桌要二次确认并写明操作人身份。
  */
 const props = withDefaults(
@@ -29,6 +39,9 @@ const props = withDefaults(
     /** 升级(双扣)：主牌口径与记分口径（服务端 `trump` / `score` 段） */
     trump?: TrumpView | null
     score?: ScoreView | null
+    /** 掼蛋：逢人配口径与贡牌状态（服务端 `wild` / `tribute` 段） */
+    wild?: WildView | null
+    tribute?: TributeView | null
   }>(),
   {
     status: 'waiting',
@@ -42,7 +55,9 @@ const props = withDefaults(
     viewer: null,
     chatOpen: false,
     trump: null,
-    score: null
+    score: null,
+    wild: null,
+    tribute: null
   }
 )
 
@@ -57,6 +72,9 @@ const confirmOpen = ref(false)
 
 const isGongzhu = computed(() => props.room?.rule_family_code === 'gongzhu')
 const isShuangkou = computed(() => props.room?.rule_family_code === 'shuangkou')
+const isGuandan = computed(() => props.room?.rule_family_code === 'guandan')
+/** 按级别打的三族（升级/掼蛋）：桌头用「打 x」而不是累计分 */
+const isLevelFamily = computed(() => isShuangkou.value || isGuandan.value)
 const dealerSeat = computed(() => {
   if (isShuangkou.value) {
     const value = props.score?.dealer_seat ?? props.match?.dealer_seat
@@ -68,10 +86,16 @@ const dealerName = computed(() => {
   if (dealerSeat.value === null || dealerSeat.value === undefined) return '—'
   return props.seats[dealerSeat.value]?.display_name || `座位${dealerSeat.value + 1}`
 })
+/** 级牌数值 → 牌面文案（11–14 记作 J/Q/K/A，其余照数字） */
+function levelText(value: number | null | undefined): string {
+  if (!value) return '—'
+  const table: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }
+  return table[value] || String(value)
+}
 const levelLabel = computed(() => {
   if (props.trump?.level_label) return props.trump.level_label
   const value = props.score?.level_no ?? props.match?.level_no
-  return value ? String(value) : '—'
+  return value ? levelText(Number(value)) : '—'
 })
 const trumpLabel = computed(() => {
   const view = props.trump
@@ -86,6 +110,41 @@ const squeezeText = computed(() => {
   const value = props.score?.squeeze
   if (!value) return '—'
   return value.triggered ? `抠底 ${value.score}` : '保底 0'
+})
+/** 掼蛋：级牌文案（`wild.label` 去掉花色字形，缺字段退回数字） */
+const guandanLevelLabel = computed(() => {
+  const label = props.wild?.label || ''
+  if (label) return label.replace(/^[♥♠♣♦]\s*/u, '')
+  const value = props.score?.level_no ?? props.match?.level_no
+  return value ? levelText(Number(value)) : '—'
+})
+/** 掼蛋：逢人配口径（红桃级牌，永远按原牌展示） */
+const wildText = computed(() => {
+  const view = props.wild
+  if (!view) return '—'
+  return view.label || `♥${view.rank}`
+})
+/** 掼蛋：贡牌状态（服务端 `tribute.mode / resisted / open`，不推断规则） */
+const tributeText = computed(() => {
+  const view = props.tribute
+  if (!view || view.mode === 'none') return '不进贡'
+  if (view.resisted) return '抗贡'
+  const base = view.mode === 'double' ? '双下' : '单下'
+  return view.open ? `${base} · 进行中` : base
+})
+/** 掼蛋：当前已出完的上下游（服务端 `seats[].rank`，1=头游 4=末游） */
+function rankName(rank: number): string {
+  const seat = props.seats.find((item) => Number(item.rank || 0) === rank)
+  if (!seat) return '—'
+  return seat.display_name || `座位${seat.seat + 1}`
+}
+const upstreamName = computed(() => rankName(1))
+const downstreamName = computed(() => rankName(4))
+/** 掼蛋：各队打 A 不过次数（全 0 时不展示） */
+const aceFailText = computed(() => {
+  const list = props.match?.ace_fail
+  if (!Array.isArray(list) || !list.some((count) => Number(count) > 0)) return ''
+  return list.map((count, index) => `队${index + 1} ${Number(count)} 次`).join(' / ')
 })
 const levelStrip = computed(() =>
   props.seats.map((seat, index) => ({
@@ -207,7 +266,7 @@ function confirmEnd(): void {
         <dd>{{ roundText }}</dd>
       </div>
       <div>
-        <dt>{{ isGongzhu ? '首引' : '庄家' }}</dt>
+        <dt>{{ isGongzhu || isGuandan ? '首引' : '庄家' }}</dt>
         <dd class="max-w-[72px] truncate">{{ dealerName }}</dd>
       </div>
       <template v-if="isShuangkou">
@@ -242,6 +301,36 @@ function confirmEnd(): void {
           <span class="ml-0.5 text-[10px] text-ink-300/45">共 {{ revealedTotal }}</span>
         </dd>
       </div>
+      <template v-else-if="isGuandan">
+        <div>
+          <dt>打</dt>
+          <dd class="text-gold-300">{{ guandanLevelLabel }}</dd>
+        </div>
+        <div>
+          <dt>逢人配</dt>
+          <dd>
+            <span class="badge-wild">{{ wildText }} 配</span>
+          </dd>
+        </div>
+        <div>
+          <dt>贡牌</dt>
+          <dd :class="tribute?.resisted ? 'text-vermilion-400' : tribute?.open ? 'text-gold-300' : 'text-ink-300/70'">
+            {{ tributeText }}
+          </dd>
+        </div>
+        <div>
+          <dt>上游</dt>
+          <dd class="max-w-[72px] truncate">{{ upstreamName }}</dd>
+        </div>
+        <div>
+          <dt>下游</dt>
+          <dd class="max-w-[72px] truncate">{{ downstreamName }}</dd>
+        </div>
+        <div v-if="aceFailText">
+          <dt>打 A 未过</dt>
+          <dd class="text-vermilion-400">{{ aceFailText }}</dd>
+        </div>
+      </template>
       <div v-else-if="match?.target_score">
         <dt>目标</dt>
         <dd>{{ match.target_score }}</dd>
@@ -304,8 +393,8 @@ function confirmEnd(): void {
       </span>
     </div>
 
-    <!-- 级别条：升级(双扣) 桌头常驻两队当前级别（05 §4.5.2） -->
-    <div v-if="isShuangkou" class="score-strip">
+    <!-- 级别条：升级(双扣) / 掼蛋 桌头常驻两队当前级别（05 §4.5.2） -->
+    <div v-if="isLevelFamily" class="score-strip">
       <span
         v-for="item in levelStrip"
         :key="`level-${item.seat}`"
@@ -313,7 +402,7 @@ function confirmEnd(): void {
         :class="item.occupied ? '' : 'opacity-45'"
       >
         <span class="max-w-[64px] truncate text-ink-300/65">{{ item.name }}</span>
-        <span class="font-num text-gold-300">打 {{ item.level || '—' }}</span>
+        <span class="font-num text-gold-300">打 {{ levelText(item.level) }}</span>
       </span>
     </div>
 

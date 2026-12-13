@@ -20,8 +20,10 @@ import type {
   ScoreView,
   SeatView,
   Snapshot,
+  TributeView,
   TrickView,
-  TrumpView
+  TrumpView,
+  WildView
 } from '../types'
 
 /**
@@ -226,6 +228,10 @@ export const useGameStore = defineStore('game', () => {
   const defenderPoints = computed(() => Number(scoreView.value?.defender_points || 0))
   const bottomInfo = computed(() => snapshot.value?.bottom || null)
   const squeeze = computed(() => scoreView.value?.squeeze || null)
+  /** 掼蛋 桌头口径（05 §4.5.2）：级牌、逢人配、贡牌状态、上下游 */
+  const isGuandan = computed(() => room.value?.rule_family_code === 'guandan')
+  const wild = computed<WildView | null>(() => snapshot.value?.wild || null)
+  const tribute = computed<TributeView | null>(() => snapshot.value?.tribute || null)
   const viewer = computed(
     () => snapshot.value?.viewer || { is_host: false, is_guest: false, member_role: '', can_end_game: false }
   )
@@ -462,6 +468,13 @@ export const useGameStore = defineStore('game', () => {
           if (data.corrected && !silent) {
             flash(String(data.note || '甩牌被管住，已按规则改出最小组合'), 'warn')
           }
+          // 掼蛋：逢人配所代牌由服务端解析，前端只播报（05 §4.5.2）
+          if (data.declared_text && !silent) {
+            flash(`${seatName(seatNo)} 逢人配：${String(data.declared_text)}`, 'action')
+          }
+          if (data.report_count && !silent) {
+            flash(`${seatName(seatNo)} 报牌，剩 ${Number(data.report_count)} 张`, 'action')
+          }
         }
         requestRefresh()
         break
@@ -481,6 +494,11 @@ export const useGameStore = defineStore('game', () => {
           trick_no: Number(data.trick_no || 0) + 1,
           lead_seat: data.winner_seat === undefined ? null : Number(data.winner_seat),
           plays: []
+        }
+        // 掼蛋接风：服务端已定下一手领出人，这里只播报（07 §3.8）
+        if (data.relay && !silent) {
+          const nextLead = data.next_lead_seat === undefined ? null : Number(data.next_lead_seat)
+          flash(`${seatName(nextLead)} 接风领出`, 'info')
         }
         requestRefresh()
         break
@@ -581,12 +599,54 @@ export const useGameStore = defineStore('game', () => {
         requestRefresh()
         break
       }
-      /* ---- 待三族接入的扩展位（S11）：只播报 + 取快照，不推断规则 ---- */
-      case 'event.tribute_opened':
-      case 'event.tributed':
-      case 'event.returned':
-      case 'event.tribute_resisted':
+      /* ---- 掼蛋：贡牌 / 还贡 / 抗贡 / 过 A（只播报服务端字段，不推断规则） ---- */
+      case 'event.tribute_opened': {
+        if (!silent) {
+          const mode = String(data.mode || '')
+          flash(mode === 'double' ? '双下进贡开始' : '单下进贡开始', 'action')
+        }
+        requestRefresh()
+        break
+      }
+      case 'event.tributed': {
+        if (!silent) {
+          const from = data.from_seat === undefined ? null : Number(data.from_seat)
+          const to = data.to_seat === undefined ? null : Number(data.to_seat)
+          const card = String(data.card || '').split('#')[0]
+          flash(`${seatName(from)} 向 ${seatName(to)} 进贡 ${card}`, 'info')
+        }
+        requestRefresh()
+        break
+      }
+      case 'event.returned': {
+        if (!silent) {
+          const from = data.from_seat === undefined ? null : Number(data.from_seat)
+          const to = data.to_seat === undefined ? null : Number(data.to_seat)
+          if (data.skipped || !data.card) {
+            flash(`${seatName(from)} 无合适牌，跳过还贡`, 'info')
+          } else {
+            const card = String(data.card).split('#')[0]
+            flash(`${seatName(from)} 还贡 ${card} 给 ${seatName(to)}`, 'info')
+          }
+        }
+        requestRefresh()
+        break
+      }
+      case 'event.tribute_resisted': {
+        if (!silent) {
+          const seats = Array.isArray(data.seats) ? (data.seats as number[]) : []
+          const names = seats.map((seat) => seatName(seat)).join('、')
+          flash(`抗贡：${names || '进贡方'} 手握双大王，头游先出`, 'win')
+        }
+        requestRefresh()
+        break
+      }
       case 'event.ace_result': {
+        if (!silent) {
+          const passed = Boolean(data.passed)
+          const fails = Number(data.ace_fail_count || 0)
+          flash(passed ? '打 A 通过，本场结束' : `打 A 未过（第 ${fails} 次）`, passed ? 'win' : 'warn')
+        }
         requestRefresh()
         break
       }
@@ -889,6 +949,9 @@ export const useGameStore = defineStore('game', () => {
     defenderPoints,
     bottomInfo,
     squeeze,
+    isGuandan,
+    wild,
+    tribute,
     viewer,
     isHost,
     canEndGame,

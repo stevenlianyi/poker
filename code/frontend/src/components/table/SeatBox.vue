@@ -51,6 +51,18 @@ const bright = computed(() => props.seat.reveal?.bright || 0)
 const dim = computed(() => props.seat.reveal?.dim || 0)
 const viewerCount = computed(() => props.seat.spectator_count || 0)
 
+/** 掼蛋：本局名次（服务端 `rank`，1=头游 4=末游；0=未出完） */
+const rankLabel = computed(() => {
+  const rank = Number(props.seat.rank || 0)
+  if (rank === 1) return '上游'
+  if (rank === 2) return '二游'
+  if (rank === 3) return '三游'
+  if (rank === 4) return '下游'
+  return ''
+})
+/** 掼蛋：报牌（服务端 `report`，阈值由规则定，前端只显示徽标） */
+const reportLabel = computed(() => (props.seat.report ? `报 ${props.seat.hand_count}` : ''))
+
 const urgent = computed(() => props.secondsLeft !== null && props.secondsLeft <= 5)
 
 const ariaLabel = computed(() => {
@@ -59,6 +71,8 @@ const ariaLabel = computed(() => {
   if (props.isTurn) parts.push('轮到他出牌')
   if (!props.seat.connected) parts.push('已断线')
   if (props.isDealer) parts.push('庄家')
+  if (rankLabel.value) parts.push(rankLabel.value)
+  if (reportLabel.value) parts.push('已报牌')
   return parts.join('，')
 })
 
@@ -99,6 +113,12 @@ function pick(): void {
         <span v-if="isGroupOwner" class="seat-badge badge-group">群主</span>
         <span v-if="seat.is_guest" class="seat-badge badge-guest">客队</span>
         <span v-if="isDealer" class="seat-badge seat-badge-dealer" title="庄家/首引">{{ dealerLabel }}</span>
+        <span v-if="rankLabel" class="seat-badge seat-badge-rank" :title="`本局名次：${rankLabel}`">
+          {{ rankLabel }}
+        </span>
+        <span v-if="reportLabel" class="seat-badge seat-badge-report" title="报牌：剩余张数已到报牌阈值">
+          {{ reportLabel }}
+        </span>
         <span v-if="!seat.connected && occupied" class="seat-badge seat-badge-offline">
           <WifiOff class="h-2.5 w-2.5" />断线
         </span>

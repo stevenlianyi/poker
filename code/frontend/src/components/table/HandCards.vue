@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import CardBadge from './CardBadge.vue'
 import CardFace from '../CardFace.vue'
 import { cardInfo, rankOf, splitCardKey, suitOrderOf } from '../../utils/cards'
-import type { TrumpView } from '../../types'
+import type { TrumpView, WildView } from '../../types'
 
 /**
  * 手牌（05 §4.5.4、§5.3）。
@@ -12,6 +12,8 @@ import type { TrumpView } from '../../types'
  * - 默认点数降序 + 花色 `♠♥♣♦`；可切「按花色」；排序只改显示，不改牌 ID；
  * - 同一 `card_key` 折叠为一张 + `×n`，点角标展开；**任何情况下都保留数量**；
  * - 升级(双扣)：主牌 / 级牌金框，无主局王牌金框（05 §4.5.2）；
+ * - 掼蛋：级牌金框，红桃级牌（逢人配）额外 `badge-wild` 金虚线「配」，
+ *   **永远显示原牌**，代哪张由服务端事件播报；
  * - 选中 `translateY(-10px)` + `shadow-gold`；不可用牌 `opacity-45`；
  * - ←→ 移动焦点，Enter 提交、Space 选中/取消、Esc 清空。
  */
@@ -34,6 +36,8 @@ const props = withDefaults(
     dealToken?: number
     /** 升级(双扣)：主牌口径（服务端 `trump` 段），只用于金框显示 */
     trump?: TrumpView | null
+    /** 掼蛋：逢人配口径（服务端 `wild` 段），只用于金框与「配」角标 */
+    wild?: WildView | null
   }>(),
   {
     sortMode: 'rank',
@@ -44,7 +48,8 @@ const props = withDefaults(
     interactive: true,
     dealing: false,
     dealToken: 0,
-    trump: null
+    trump: null,
+    wild: null
   }
 )
 
@@ -62,8 +67,18 @@ const dimEnabled = computed(() => props.interactive && playableSet.value.size > 
 
 /** 主牌 / 级牌金框（05 §4.5.2）：有主局看主花色与级牌，无主局只看王 */
 const goldKeys = computed(() => {
-  const view = props.trump
   const result = new Set<string>()
+  // 掼蛋：级牌（四种花色）金框；逢人配再叠「配」角标
+  const wildView = props.wild
+  const wildLevel = wildView ? Number(wildView.rank || 0) : 0
+  if (wildView && wildLevel > 0) {
+    for (const id of props.cards) {
+      const info = cardInfo(id)
+      if (!info.isJoker && info.rank === wildLevel) result.add(info.key)
+    }
+    return result
+  }
+  const view = props.trump
   if (!view) return result
   const level = Number(view.level || 0)
   for (const id of props.cards) {
@@ -77,6 +92,24 @@ const goldKeys = computed(() => {
   }
   return result
 })
+
+/** 逢人配牌键：红桃级牌，永远显示原牌（05 §4.5.2） */
+const wildKeys = computed(() => {
+  const view = props.wild
+  const result = new Set<string>()
+  if (!view) return result
+  const level = Number(view.rank || 0)
+  if (!level) return result
+  for (const id of props.cards) {
+    const info = cardInfo(id)
+    if (!info.isJoker && info.suit === 'H' && info.rank === level) result.add(info.key)
+  }
+  return result
+})
+
+function isWild(key: string): boolean {
+  return wildKeys.value.has(key)
+}
 
 function isGold(key: string): boolean {
   return goldKeys.value.has(key)
@@ -290,6 +323,12 @@ function onKeydown(event: KeyboardEvent): void {
             >
               <span class="absolute right-0 top-0 flex flex-col items-end gap-0.5 p-0.5">
                 <CardBadge
+                  v-if="isWild(group.key)"
+                  variant="wild"
+                  text="配"
+                  title="逢人配（红桃级牌）：可代除王外任意牌，所代牌由服务端播报"
+                />
+                <CardBadge
                   v-for="id in groupBright(group)"
                   :key="`b-${id}`"
                   variant="bright"
@@ -340,6 +379,12 @@ function onKeydown(event: KeyboardEvent): void {
               eager
             >
               <span class="absolute right-0 top-0 flex flex-col items-end gap-0.5 p-0.5">
+                <CardBadge
+                  v-if="isWild(group.key)"
+                  variant="wild"
+                  text="配"
+                  title="逢人配（红桃级牌）：可代除王外任意牌，所代牌由服务端播报"
+                />
                 <CardBadge
                   v-if="brightCards.includes(id)"
                   variant="bright"

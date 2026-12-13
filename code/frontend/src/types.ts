@@ -248,6 +248,36 @@ export interface ScoreView {
   turn_timeout: TurnTimeoutView
 }
 
+/** 掼蛋逢人配口径（05 §4.5.2）：红桃级牌，永远显示原牌 */
+export interface WildView {
+  suit: string
+  rank: number
+  /** `♥10` */
+  label: string
+  desc: string
+}
+
+/** 掼蛋贡牌状态（07 §3.6）：`single` 单下 / `double` 双下 / `none` 不进贡 */
+export interface TributePair {
+  from_seat: number
+  to_seat: number
+  big?: boolean
+}
+
+export interface TributeView {
+  mode: 'single' | 'double' | 'none' | string
+  pairs: TributePair[]
+  resisted: boolean
+  first_lead: number | null
+  reason?: string
+  /** 当前环节：`tribute` 进贡 / `return` 还贡 */
+  stage?: string
+  /** 贡牌窗口是否还开着 */
+  open?: boolean
+  tributed?: Array<{ from_seat: number; to_seat: number; card: string; is_big?: boolean }>
+  returned?: Array<{ from_seat: number; to_seat: number; card: string | null; skipped?: boolean }>
+}
+
 export interface SeatView {
   seat: number
   occupied?: boolean
@@ -267,6 +297,10 @@ export interface SeatView {
   total_score: number
   spectator_count: number
   pig_count?: number
+  /** 掼蛋：本局名次（1=头游 … 4=末游，0=未出完） */
+  rank?: number
+  /** 掼蛋：是否已进入报牌阈值 */
+  report?: boolean
 }
 
 export interface LegalAction {
@@ -322,6 +356,9 @@ export interface MatchView {
   teams?: Array<{ team_no: number; level_no: number }>
   dealer_seat?: number
   level_no?: number
+  /** 掼蛋：各队「打 A 不过」的累计次数（07 §3.7） */
+  ace_fail?: number[]
+  last_ranking?: number[]
 }
 
 export interface RoundResult {
@@ -388,7 +425,10 @@ export interface Snapshot {
   legal: { actions: LegalAction[] }
   trick: TrickView | null
   bottom?: { count: number; buried: boolean; score?: number | null } | null
-  tribute?: Record<string, unknown> | null
+  /** 掼蛋：贡牌阶段状态（`mode/pairs/resisted/stage`） */
+  tribute?: TributeView | null
+  /** 掼蛋：逢人配口径（红桃级牌） */
+  wild?: WildView | null
   reveal: RevealView | null
   /** epoch 秒；限时关闭时恒 null（04 §9.6） */
   deadline: number | null

@@ -61,10 +61,21 @@ const bids = computed(() =>
 const buries = computed(() => props.legal.filter((item) => item.action === 'bury_bottom'))
 const buryNeed = computed(() => Number(buries.value[0]?.count || 0))
 const buryReady = computed(() => buryNeed.value > 0 && props.selected.length === buryNeed.value)
+/** 掼蛋：进贡（服务端只给交最大牌那一项）/ 还贡（每张候选一项） */
+const tributes = computed(() => props.legal.filter((item) => item.action === 'tribute'))
+const returns = computed(() => props.legal.filter((item) => item.action === 'return_tribute'))
 const others = computed(() =>
   props.legal.filter(
     (item) =>
-      !['reveal', 'play', 'reveal_trump', 'counter_trump', 'bury_bottom'].includes(item.action)
+      ![
+        'reveal',
+        'play',
+        'reveal_trump',
+        'counter_trump',
+        'bury_bottom',
+        'tribute',
+        'return_tribute'
+      ].includes(item.action)
   )
 )
 
@@ -91,6 +102,12 @@ const reasonLine = computed(() => {
   }
   if (buries.value.length) {
     return `扣底：选 ${buryNeed.value} 张底牌，已选 ${props.selected.length} 张`
+  }
+  if (tributes.value.length) {
+    return '进贡阶段：交出这一张（红桃级牌不参与进贡）'
+  }
+  if (returns.value.length) {
+    return '还贡阶段：从服务端给出的候选里挑一张还回去'
   }
   if (props.interactive && plays.value.length) {
     if (!props.selected.length) return '轮到你出牌：点牌选择，再按「出牌」'
@@ -150,6 +167,29 @@ function actBury(item: LegalAction): void {
       >
         <Send class="h-4 w-4" />
         {{ buryReady ? item.label : `扣底（${selected.length}/${buryNeed}）` }}
+      </button>
+
+      <button
+        v-for="item in tributes"
+        :key="`tribute-${(item.cards || []).join('-')}`"
+        type="button"
+        class="btn-gold flex items-center gap-1.5 rounded-xl px-4 py-2 text-base font-semibold"
+        :disabled="disabled"
+        @click="emit('act', item)"
+      >
+        <Send class="h-4 w-4" />
+        {{ item.label }}
+      </button>
+
+      <button
+        v-for="item in returns"
+        :key="`return-${(item.cards || []).join('-')}`"
+        type="button"
+        class="btn-ghost rounded-xl px-3 py-2 text-[13px] font-medium"
+        :disabled="disabled"
+        @click="emit('act', item)"
+      >
+        {{ item.label }}
       </button>
 
       <button

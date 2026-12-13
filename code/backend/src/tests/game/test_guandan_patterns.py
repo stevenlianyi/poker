@@ -1,0 +1,124 @@
+"""掼蛋 12 种牌型识别（07 §3.3；金用例 11、36、37、38）。
+
+`solve()` 取「能成立且最大」的解，因此同一组牌可能同时符合多种牌型时一律取最强的一档
+（全同花的顺子必然是同花顺），断言时按「至少是某个牌型 + 关键点数」校验。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from game.families.guandan.patterns import (
+    KIND_BOMB,
+    KIND_CONSECUTIVE_PAIRS,
+    KIND_FOUR_TWO,
+    KIND_JOKER_BOMB,
+    KIND_PAIR,
+    KIND_SINGLE,
+    KIND_STEEL_PLATE,
+    KIND_STRAIGHT,
+    KIND_STRAIGHT_FLUSH,
+    KIND_TRIPLE,
+    KIND_TRIPLE_ONE,
+    KIND_TRIPLE_PAIR,
+)
+from game.families.guandan.wild import solve
+from tests.game.guandanFixture import cards
+
+LEVEL = 10  # 打 10：红桃 10 是逢人配，其余点数按原点数入序列
+
+
+def test_single_pair_triple() -> None:
+    assert solve(cards("S3#0"), LEVEL).kind == KIND_SINGLE
+    pair = solve(cards("S7#0", "H7#0"), LEVEL)
+    assert pair.kind == KIND_PAIR and pair.count == 2
+    triple = solve(cards("S7#0", "H7#0", "C7#0"), LEVEL)
+    assert triple.kind == KIND_TRIPLE and triple.natural_rank == 7
+
+
+def test_triple_with_one_and_pair_only_compare_triple() -> None:
+    one = solve(cards("S7#0", "H7#0", "C7#0", "D3#0"), LEVEL)
+    assert one.kind == KIND_TRIPLE_ONE and one.natural_rank == 7 and one.extra_rank == 3
+    two = solve(cards("S7#0", "H7#0", "C7#0", "S3#0", "H3#0"), LEVEL)
+    assert two.kind == KIND_TRIPLE_PAIR and two.natural_rank == 7 and two.extra_rank == 3
+
+
+def test_triple_with_pair_rejects_two_different_kickers() -> None:
+    # 三带二必须带一对：S3 + H4 不成对（07 §3.10）
+    assert solve(cards("S7#0", "H7#0", "C7#0", "S3#0", "H4#0"), LEVEL) is None
+
+
+def test_four_with_two_allows_any_two_kickers() -> None:
+    pattern = solve(
+        cards("S7#0", "S7#1", "H7#0", "C7#0", "S3#0", "H4#0"), LEVEL
+    )
+    assert pattern.kind == KIND_FOUR_TWO and pattern.natural_rank == 7
+
+
+def test_straight_needs_five_cards() -> None:
+    # 金用例 36、37：45678 与 78910J 合法
+    assert solve(cards("S4#0", "H5#0", "C6#0", "D7#0", "S8#0"), LEVEL).kind == KIND_STRAIGHT
+    assert solve(cards("S7#0", "H8#0", "C9#0", "D10#0", "SJ#0"), LEVEL).kind == KIND_STRAIGHT
+    # 金用例 38：4 张顺子被拒
+    assert solve(cards("SA#0", "H2#0", "C3#0", "D4#0"), LEVEL) is None
+
+
+def test_straight_ace_at_both_ends() -> None:
+    low = solve(cards("SA#0", "H2#0", "C3#0", "D4#0", "S5#0"), LEVEL)
+    assert low.kind == KIND_STRAIGHT and low.key_rank == 5  # A2345 最小
+    high = solve(cards("S10#0", "HJ#0", "CQ#0", "DK#0", "SA#0"), LEVEL)
+    assert high.kind == KIND_STRAIGHT and high.key_rank == 14  # 10JQKA 最大
+
+
+def test_straight_flush_and_six_card_variant() -> None:
+    flush = solve(cards("S3#0", "S4#0", "S5#0", "S6#0", "S7#0"), LEVEL)
+    assert flush.kind == KIND_STRAIGHT_FLUSH and flush.count == 5
+    assert flush.flush_suit == "S"
+    six = solve(cards("S3#0", "S4#0", "S5#0", "S6#0", "S7#0", "S8#0"), LEVEL)
+    assert six.kind == KIND_STRAIGHT_FLUSH and six.count == 6
+
+
+def test_consecutive_pairs_and_steel_plate_are_fixed_length() -> None:
+    pairs = solve(cards("S3#0", "H3#0", "S4#0", "H4#0", "S5#0", "H5#0"), LEVEL)
+    assert pairs.kind == KIND_CONSECUTIVE_PAIRS and pairs.count == 6
+    assert pairs.key_rank == 5
+    plate = solve(
+        cards("S3#0", "H3#0", "C3#0", "S4#0", "H4#0", "C4#0"), LEVEL
+    )
+    assert plate.kind == KIND_STEEL_PLATE and plate.count == 6
+
+
+def test_consecutive_pairs_lowest_is_a23() -> None:
+    pattern = solve(cards("SA#0", "HA#0", "S2#0", "H2#0", "S3#0", "H3#0"), LEVEL)
+    assert pattern.kind == KIND_CONSECUTIVE_PAIRS and pattern.key_rank == 3
+
+
+def test_bombs_and_joker_bomb() -> None:
+    bomb = solve(cards("S7#0", "H7#0", "C7#0", "D7#0"), LEVEL)
+    assert bomb.kind == KIND_BOMB and bomb.count == 4
+    joker = solve(
+        cards("JOKER_BIG#0", "JOKER_BIG#1", "JOKER_SMALL#0", "JOKER_SMALL#1"), LEVEL
+    )
+    assert joker.kind == KIND_JOKER_BOMB
+
+
+@pytest.mark.parametrize(
+    "ids",
+    [
+        ("S7#0", "S7#1", "H7#0", "C7#0", "D7#0"),
+        ("S6#0", "S6#1", "H6#0", "C6#0", "D6#0", "S10#0"),
+    ],
+)
+def test_only_same_rank_is_bomb(ids) -> None:
+    pattern = solve(cards(*ids), LEVEL)
+    if len(ids) == 5:
+        assert pattern.kind == KIND_BOMB and pattern.count == 5
+    else:
+        # 5 张 6 + 1 张 10：不是炸弹，也不是四带二（四带二只要 4 张同点）
+        assert pattern is None
+
+
+def test_level_card_counts_as_natural_in_sequence() -> None:
+    # 07 §3.2：打 10 时 9-10-J-Q-K 仍是顺子（级牌在序列里按原点数）
+    pattern = solve(cards("S9#0", "C10#0", "DJ#0", "HQ#0", "SK#0"), LEVEL)
+    assert pattern.kind == KIND_STRAIGHT and pattern.key_rank == 13

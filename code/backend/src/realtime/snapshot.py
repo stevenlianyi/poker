@@ -18,7 +18,9 @@ __all__ = ["SNAPSHOT_SCHEMA_VERSION", "buildSnapshot", "roomView", "seatView", "
 # 快照结构版本（03 §6.1）：字段增减都要 +1
 # v2（S10）：新增 `trump` / `score`，并把 `level_no` / `trump_mode` / `trump_suit` /
 # `teams` / `bottom` 接到引擎的 TRUMP 上下文（升级(双扣) 无主局 `trump_suit=null`）
-SNAPSHOT_SCHEMA_VERSION = 2
+# v3（S11）：新增 `wild`（掼蛋逢人配口径），`tribute` 接到引擎的贡牌阶段；
+# `seats[].team_no` 改由引擎座位上下文给出（掼蛋固定对家）
+SNAPSHOT_SCHEMA_VERSION = 3
 
 
 def _ruleBrief(actor) -> dict:
@@ -96,7 +98,7 @@ def seatView(actor, seat: int, lookSeat: int | None, engineSeats: list | None = 
         "display_name": slot.display_name,
         "is_host": slot.login_id == actor.host_login_id,
         "is_guest": bool(slot.is_guest),
-        "team_no": 0,
+        "team_no": int(info.get("team_no") or 0),
         "ready": slot.login_id in actor.ready,
         "connected": bool(slot.connected),
         "hand_count": int(info.get("hand_count") or 0),
@@ -152,7 +154,9 @@ def buildSnapshot(actor, viewerSeat: int | None, viewerLoginID: str = "") -> dic
         "trick": (engineState or {}).get("trick"),
         "bottom": (engineState or {}).get("bottom"),
         "score": (engineState or {}).get("score"),
-        "tribute": None,
+        # 掼蛋逢人配口径（05 §4.5.2：级牌 + 红桃级牌），其余族为 null
+        "wild": (engineState or {}).get("wild"),
+        "tribute": (engineState or {}).get("tribute"),
         "reveal": (engineState or {}).get("reveal"),
         "deadline": actor.currentDeadline(),
         "last_seq": actor.seq,

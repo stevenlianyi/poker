@@ -17,7 +17,7 @@ ENGINE_CODE = "guandan"
 DECK_SET_CODE = "2"
 SORT_ORDER = 30
 MEMO = "2 副 108 张固定；规则见 07 §3"
-ENGINE_IMPLEMENTED = False  # S11 接入引擎后置 true
+ENGINE_IMPLEMENTED = True  # S11 接入引擎（game/families/guandan/engine.py）
 
 DECKS = {"allowed": [2], "default": 2, "jokers": "2N"}
 PLAYERS = {"allowed": [4], "default": 4}

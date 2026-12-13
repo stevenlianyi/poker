@@ -727,8 +727,8 @@ def test_guest_room_denied_when_guest_allow_false(api, store):
 # ================================================================ WS：5 人进房与观战
 
 
-def test_five_people_join_and_fifth_becomes_spectator(api, store):
-    # 用掼蛋模板：它的引擎要到 S11 才接入，这里验证的是「引擎未就绪时不落场次」
+def test_five_people_join_and_fifth_becomes_spectator(api, store, monkeypatch):
+    # 三族引擎到 S11 全部接入；这里把掼蛋临时标为未实现，验证「引擎未就绪时不落场次」
     room = _createRoomFor(api, store, template_id=store.presetID("guandan_standard"))
     code = room["room_code"]
     tokens = {loginID: create_access_token(loginID, "member") for loginID in (ALICE, BOB, CAROL, DAVE, EVE)}
@@ -785,6 +785,7 @@ def test_five_people_join_and_fifth_becomes_spectator(api, store):
         assert waitFor(guest, "error")["data"]["code"] == "NO_SEAT"
 
         # 4 人全部准备后房主开局：引擎未就绪
+        markEngineNotReady(monkeypatch, "guandan")
         for loginID in (ALICE, BOB, CAROL, DAVE):
             sockets[loginID].send_json({"v": 1, "type": "seat.ready", "data": {"ready": True}})
         sockets[ALICE].send_json({"v": 1, "type": "game.start", "data": {}})
@@ -1038,8 +1039,26 @@ async def _invalid_timeout(actor: RoomActor) -> None:
     assert actor.status == "waiting"
 
 
-def test_game_start_records_turn_timeout_in_memory_only():
-    # 掼蛋引擎 S11 才接入：这里要的是「引擎未就绪 → 房间保持 waiting、不落场次」
+def markEngineNotReady(monkeypatch, familyCode: str) -> None:
+    """把某族临时标为「引擎未实现」，验证 `RULE_ENGINE_NOT_READY` 守卫（S11 起三族都已接入）。"""
+    from dataclasses import replace
+
+    from game.families import registry as familyRegistry
+
+    plugin = familyRegistry.get(familyCode)
+    realGet = familyRegistry.get
+
+    def _get(code: str):
+        if code == familyCode:
+            return replace(plugin, engine_implemented=False)
+        return realGet(code)
+
+    monkeypatch.setattr(familyRegistry, "get", _get)
+
+
+def test_game_start_records_turn_timeout_in_memory_only(monkeypatch):
+    # 掼蛋引擎 S11 已接入：临时标为未实现，这里要的是「引擎未就绪 → 房间保持 waiting、不落场次」
+    markEngineNotReady(monkeypatch, "guandan")
     actor = buildActor(
         rule_family_code="guandan",
         rule_family_name="掼蛋",

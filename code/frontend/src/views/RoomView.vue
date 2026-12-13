@@ -43,9 +43,17 @@ const timeoutChoice = ref(0)
 
 const isGongzhu = computed(() => game.room?.rule_family_code === 'gongzhu')
 const isShuangkou = computed(() => game.room?.rule_family_code === 'shuangkou')
-/** 庄家：拱猪是首引位，升级(双扣) 是服务端定的庄家座位 */
-const dealerSeat = computed(() => (isShuangkou.value ? game.dealerSeat : game.firstLeadSeat))
-const dealerLabel = computed(() => (isGongzhu.value ? '引' : '庄'))
+const isGuandan = computed(() => game.room?.rule_family_code === 'guandan')
+/** 升级制玩法族（升级/掼蛋）：名次按级别，不按累计分 */
+const isLevelFamily = computed(() => isShuangkou.value || isGuandan.value)
+/** 庄家：拱猪/掼蛋是首引位，升级(双扣) 是服务端定的庄家座位 */
+const dealerSeat = computed(() => {
+  if (isShuangkou.value) return game.dealerSeat
+  // 掼蛋首引由贡牌结果决定，服务端在 `tribute.first_lead` 里给
+  if (isGuandan.value) return game.tribute?.first_lead ?? game.firstLeadSeat
+  return game.firstLeadSeat
+})
+const dealerLabel = computed(() => (isGongzhu.value || isGuandan.value ? '引' : '庄'))
 const anchorSeat = computed(() => game.lookSeat ?? 0)
 const topSeat = computed(() => game.seats[(anchorSeat.value + 2) % 4])
 const rightSeat = computed(() => game.seats[(anchorSeat.value + 1) % 4])
@@ -242,6 +250,8 @@ onBeforeUnmount(() => {
       :viewer="game.viewer"
       :trump="game.trump"
       :score="game.scoreView"
+      :wild="game.wild"
+      :tribute="game.tribute"
       :chat-open="chatOpen"
       @leave="leaveRoom"
       @end="endGame"
@@ -413,6 +423,7 @@ onBeforeUnmount(() => {
             :dealing="game.dealing"
             :deal-token="game.dealToken"
             :trump="game.trump"
+            :wild="game.wild"
             @update:sort-mode="sortMode = $event"
             @update:selected="selected = $event"
             @submit="submitPlay"
@@ -473,6 +484,7 @@ onBeforeUnmount(() => {
       :reason="game.finished?.reason || game.match?.end_reason || null"
       :family-name="game.room?.rule_family_name || ''"
       :room-closed="game.roomClosed"
+      :level-mode="isLevelFamily"
       @lobby="backToLobby"
     />
 
