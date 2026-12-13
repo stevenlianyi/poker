@@ -14,6 +14,7 @@ export function createRoom(payload: {
   template_id: number
   guest_allow?: boolean
   spectate_allow?: boolean
+  decks?: number
 }): Promise<{ room: RoomInfo }> {
   return api.post<{ room: RoomInfo }>('/rooms', payload)
 }

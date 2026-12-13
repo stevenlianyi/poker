@@ -422,7 +422,15 @@ def test_param_specs_are_declared_with_scope_and_frozen_keys():
         for spec in plugin.capability["params"]:
             assert set(spec) <= {"key", "type", "default", "allowed", "min", "max", "label"}
         roomKeys = [item["key"] for item in plugin.params if item["scope"] == "room"]
-        assert roomKeys == ["turn_timeout"]
+        assert roomKeys == ["decks", "turn_timeout"]
+        assert plugin.paramSpec("decks")["scope"] == "room"
+
+
+def test_deck_defaults_match_family_expectations():
+    expected = {"shuangkou": 2, "gongzhu": 1, "guandan": 2}
+    for plugin in registry.listFamilies():
+        assert plugin.capability["decks"]["default"] == expected[plugin.family_code]
+        assert plugin.paramSpec("decks")["default"] == expected[plugin.family_code]
 
 
 def test_turn_timeout_thresholds_match_app_settings():
@@ -915,6 +923,28 @@ def test_snapshot_override_turn_timeout_without_touching_template(store, client)
     )
     assert bad.status_code == 400
     assert bad.json()["code"] == "RULE_TURN_TIMEOUT_INVALID"
+
+
+def test_snapshot_override_decks_without_touching_template(store, client):
+    presetID = store.presetID("shuangkou_standard")
+    before = store.query_pk_rule_template_by_id(presetID)["configJson"]
+
+    resp = client.post(
+        f"/api/rules/templates/{presetID}/snapshot",
+        json={"decks": 3},
+        headers=_headers(ALICE),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["rule_snapshot"]["params"]["decks"] == 3
+    assert store.query_pk_rule_template_by_id(presetID)["configJson"] == before
+
+    bad = client.post(
+        f"/api/rules/templates/{presetID}/snapshot",
+        json={"decks": 5},
+        headers=_headers(ALICE),
+    )
+    assert bad.status_code == 400
+    assert bad.json()["code"] == "RULE_DECKS_INVALID"
 
 
 def test_snapshot_is_frozen_after_template_change(store, client):

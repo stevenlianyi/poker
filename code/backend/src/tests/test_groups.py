@@ -600,6 +600,50 @@ def test_update_member_role_and_status(store, client):
     assert updateAudits[0]["detailJson"]["after"]["memberRole"] == "ADMIN"
 
 
+def test_update_member_nick_name(store, client):
+    renamed = client.patch(
+        f"/api/groups/alpha/members/{CAROL}",
+        json={"nick_name": "小卡的昵称"},
+        headers=_headers(BOB),
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["member"]["nick_name"] == "小卡的昵称"
+    assert store.users[CAROL]["nickName"] == "小卡的昵称"
+    members = client.get(
+        "/api/groups/alpha/members", headers=_headers(CAROL)
+    ).json()["members"]
+    assert next(item for item in members if item["login_id"] == CAROL)["nick_name"] == "小卡的昵称"
+
+    # 群主昵称只有本人能改；管理员代改被拒
+    denied = client.patch(
+        f"/api/groups/alpha/members/{ALICE}",
+        json={"nick_name": "被管理员改名"},
+        headers=_headers(BOB),
+    )
+    assert denied.status_code == 403
+    assert denied.json()["code"] == "FORBIDDEN"
+
+    selfRenamed = client.patch(
+        f"/api/groups/alpha/members/{ALICE}",
+        json={"nick_name": "群主自己改名"},
+        headers=_headers(ALICE),
+    )
+    assert selfRenamed.status_code == 200, selfRenamed.text
+    assert selfRenamed.json()["member"]["nick_name"] == "群主自己改名"
+
+    invalid = client.patch(
+        f"/api/groups/alpha/members/{CAROL}",
+        json={"nick_name": "x" * 21},
+        headers=_headers(BOB),
+    )
+    assert invalid.status_code == 400
+    assert invalid.json()["code"] == "BAD_REQUEST"
+
+    renameAudits = _audits(store, "MEMBER_UPDATE")
+    assert renameAudits[0]["detailJson"]["before"]["nickName"] == NICKNAMES[CAROL]
+    assert renameAudits[0]["detailJson"]["after"]["nickName"] == "小卡的昵称"
+
+
 # ---------------------------------------------------------------- 群主转让
 
 

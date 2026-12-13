@@ -4,14 +4,15 @@ import { AlertTriangle, Loader2, Sparkles } from 'lucide-vue-next'
 
 import ModalShell from './common/ModalShell.vue'
 import * as roomsApi from '../api/rooms'
+import { useAuthStore } from '../stores/auth'
 import { useRulesStore } from '../stores/rules'
 import type { RoomInfo, RuleTemplate } from '../types'
 
 /**
  * 创建牌桌（05 §4.3）：族 tab → 模板卡 → 房间参数 → 创建。
  *
- * 只提交 `template_id`，**不提交 config / rule_snapshot**（04 §5.4）；
- * 规则参数一律由服务端按模板冻结，避免前端与快照口径漂移。
+ * 提交 `template_id` 与 room-scope 的 `decks` 覆盖，**不提交 config / rule_snapshot**
+ * （04 §5.4）；其余规则参数由服务端按模板冻结，避免前端与快照口径漂移。
  */
 const props = withDefaults(
   defineProps<{
@@ -27,6 +28,7 @@ const emit = defineEmits<{
   (event: 'created', room: RoomInfo): void
 }>()
 
+const auth = useAuthStore()
 const rules = useRulesStore()
 
 const familyCode = ref('')
@@ -46,6 +48,22 @@ const selectedFamily = computed(() => rules.familyByCode(familyCode.value))
 const selectedTemplate = computed(
   () => templates.value.find((item) => item.rec_id === templateId.value) ?? null
 )
+const deckCount = ref<number>(2)
+const deckOptions = computed<number[]>(
+  () => selectedFamily.value?.capability?.decks?.allowed ?? []
+)
+const deckDefault = computed(
+  () => selectedFamily.value?.capability?.decks?.default ?? deckOptions.value[0] ?? 2
+)
+const deckError = computed(() => {
+  if (!selectedFamily.value || !deckOptions.value.length) return ''
+  return deckOptions.value.includes(deckCount.value) ? '' : '请选择牌的数量'
+})
+const frozenText = computed(() => {
+  if (!selectedTemplate.value) return '尚未选模板'
+  const decks = deckOptions.value.length ? ` · ${deckCount.value} 副` : ''
+  return `将冻结：${selectedTemplate.value.template_name}${decks}`
+})
 
 const nameError = computed(() => {
   const name = roomName.value.trim()
@@ -64,12 +82,20 @@ const templateError = computed(() => {
 })
 
 const canSubmit = computed(
-  () => !nameError.value && !templateError.value && !submitting.value && Boolean(props.groupCode)
+  () =>
+    !nameError.value &&
+    !templateError.value &&
+    !deckError.value &&
+    !submitting.value &&
+    Boolean(props.groupCode)
 )
 
 async function selectFamily(code: string): Promise<void> {
   const family = rules.familyByCode(code)
   if (!family || !family.ready) return
+  const allowed = family.capability.decks?.allowed ?? []
+  const preferredDecks = family.capability.decks?.default ?? 2
+  deckCount.value = allowed.includes(preferredDecks) ? preferredDecks : (allowed[0] ?? 2)
   familyCode.value = code
   loadingTemplates.value = true
   try {
@@ -87,10 +113,15 @@ async function selectFamily(code: string): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   errorMessage.value = ''
-  roomName.value = ''
+  // 默认桌名用「开桌人昵称 · 日期」（与 majiang 同口径），方便一眼认人
+  roomName.value = `${auth.displayName} · ${new Date().toLocaleDateString('zh-CN', {
+    month: 'numeric',
+    day: 'numeric'
+  })}`
   guestAllow.value = true
   spectateAllow.value = true
   templateId.value = 0
+  deckCount.value = 2
 
   try {
     await rules.loadFamilies()
@@ -122,7 +153,8 @@ async function submit(): Promise<void> {
       room_name: roomName.value.trim(),
       template_id: templateId.value,
       guest_allow: guestAllow.value,
-      spectate_allow: spectateAllow.value
+      spectate_allow: spectateAllow.value,
+      decks: deckCount.value
     })
     emit('created', result.room)
   } catch (error) {
@@ -222,6 +254,23 @@ function close(): void {
       <div class="space-y-2.5">
         <p class="text-[10px] tracking-[0.24em] text-gold-400/70">房间参数</p>
         <label class="block">
+          <span class="mb-1 block text-[12px] text-ink-300/80">牌的数量</span>
+          <select
+            v-model.number="deckCount"
+            class="field"
+            :disabled="submitting || deckOptions.length <= 1"
+            :aria-invalid="Boolean(deckError)"
+          >
+            <option v-for="count in deckOptions" :key="count" :value="count">{{ count }} 副</option>
+          </select>
+          <span class="mt-1 block text-[10px] text-ink-300/55">
+            {{ deckOptions.length > 1 ? `默认 ${deckDefault} 副，可在本桌调整` : `本玩法固定 ${deckDefault} 副` }}
+          </span>
+          <span v-if="deckError" class="mt-1 block text-[12px] text-vermilion-400">
+            {{ deckError }}
+          </span>
+        </label>
+        <label class="block">
           <span class="mb-1 block text-[12px] text-ink-300/80">房间名称</span>
           <input
             v-model="roomName"
@@ -284,7 +333,7 @@ function close(): void {
     <template #footer>
       <div class="flex items-center justify-between gap-2 pb-2">
         <span class="text-[11px] text-ink-300/55">
-          {{ selectedTemplate ? `将冻结：${selectedTemplate.template_name}` : '尚未选模板' }}
+          {{ frozenText }}
         </span>
         <div class="flex items-center gap-2">
           <button

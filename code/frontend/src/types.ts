@@ -40,6 +40,15 @@ export interface GroupInfo {
   my_role: MemberRole
 }
 
+/** 04 §3 的群成员形状（列表与单个写操作共用） */
+export interface GroupMember {
+  login_id: string
+  nick_name: string
+  member_role: MemberRole
+  member_status: 'ACTIVE' | 'DISABLED' | 'LEFT' | string
+  joined_at: string
+}
+
 export interface GroupViewer {
   group_id: number
   group_code: string

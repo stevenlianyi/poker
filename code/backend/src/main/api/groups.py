@@ -138,7 +138,7 @@ def add_member(
 @router.patch(
     "/groups/{group_code}/members/{login_id}",
     response_model=MemberResponse,
-    summary="修改群成员角色或状态",
+    summary="修改群成员角色、状态或昵称",
 )
 def update_member(
     login_id: str,
@@ -153,6 +153,7 @@ def update_member(
             login_id,
             payload.member_role,
             payload.member_status,
+            payload.nick_name,
         )
     }
 

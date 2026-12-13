@@ -20,7 +20,7 @@ SORT_ORDER = 20
 MEMO = "一副/两副；规则见 07 §2"
 ENGINE_IMPLEMENTED = True  # S8 接入引擎（game/families/gongzhu/engine.py）
 
-DECKS = {"allowed": [1, 2], "default": 2, "jokers": "0"}
+DECKS = {"allowed": [1, 2], "default": 1, "jokers": "0"}
 PLAYERS = {"allowed": [4], "default": 4}
 
 # 两副牌才有对子（07 §2.6「两副牌（关键差异）」）

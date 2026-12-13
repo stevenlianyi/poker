@@ -86,6 +86,8 @@ class AddMemberRequest(BaseModel):
 class UpdateMemberRequest(BaseModel):
     member_role: AssignableRole | None = None
     member_status: MemberStatus | None = None
+    # owner/admin 代改成员昵称（写本地 USER_BASIC.nickName）
+    nick_name: str | None = None
 
 
 class TransferOwnerRequest(BaseModel):

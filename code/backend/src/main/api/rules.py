@@ -163,6 +163,8 @@ def preview_snapshot(
     overrides = {}
     if payload is not None and payload.turn_timeout is not None:
         overrides["turn_timeout"] = payload.turn_timeout
+    if payload is not None and payload.decks is not None:
+        overrides["decks"] = payload.decks
     return {
         "rule_snapshot": ruleService.previewSnapshot(
             user.login_id, context.group_id, template_id, overrides

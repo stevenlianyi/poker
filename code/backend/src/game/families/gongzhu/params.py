@@ -1,6 +1,6 @@
 """拱猪 的参数 schema 与跨字段冲突（03 §2.5、§3.1；语义见 07 §2）。
 
-`scope`/`allowed`/`min`/`max` 口径同升级(双扣)的 `params.py`。
+`scope`/`allowed`/`min`/`max` 口径同升级(双扣)的 `params.py`；副数与出牌限时可在开桌时覆盖。
 `pair_vs_non_pair_mode` 的 `allowed` 只有 `diamondStrong`：`diamondWeak` 已在
 07 §2.6 明确废弃，写进模板即 `RULE_PARAM_VALUE_INVALID`（03 §2.5）。
 """
@@ -11,10 +11,10 @@ PARAMS = (
     {
         "key": "decks",
         "type": "int",
-        "default": 2,
+        "default": 1,
         "allowed": [1, 2],
         "label": "副数",
-        "scope": "template",
+        "scope": "room",
     },
     {
         "key": "players",

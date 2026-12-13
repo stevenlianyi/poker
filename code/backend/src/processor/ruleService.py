@@ -179,7 +179,7 @@ def validateTurnTimeout(value) -> dict:
 
 
 def validateRoomOverrides(ruleFamilyCode: str, overrides: dict | None) -> dict:
-    """开桌/开局覆盖项：只允许 `scope="room"` 的参数（当前仅出牌限时，07 §0.5）。"""
+    """开桌/开局覆盖项：只允许 `scope="room"` 的参数（副数、出牌限时）。"""
     plugin = _familyOrError(ruleFamilyCode)
     values = dict(overrides or {})
     if not values:
@@ -521,8 +521,8 @@ def buildSnapshot(
     五个键名保持 camelCase（与协议其余 snake_case 字段不同，见 04 §1 注）。
     生成后调用方只写不改：本函数每次返回全新对象，改模板不会影响已生成的快照。
 
-    `overrides` 只接受 `scope="room"` 的参数（当前仅出牌限时）：07 §0.5 规定
-    限时只写本场快照、不改群模板，因此覆盖项不进 `pk_rule_template`。
+    `overrides` 只接受 `scope="room"` 的参数（副数、出牌限时）：这些项只写本场
+    快照、不改群模板，因此覆盖项不进 `pk_rule_template`。
     """
     plugin = _familyOrError(ruleFamilyCode)
     templateID = mysqlCommon.toIntSafe(templateID)

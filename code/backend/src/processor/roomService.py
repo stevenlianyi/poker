@@ -339,11 +339,13 @@ def createRoom(
     templateID: int,
     guestAllow: bool = True,
     spectateAllow: bool = True,
+    overrides: dict | None = None,
 ) -> dict:
     """开桌（04 §6 #27）：群成员 + 模板可见 → 冻结快照 → 生成邀请码 → 写 `pk_room`。
 
     返回 `{"room": roomOut, "meta": metaOf}`；`meta` 供 `main` 层注册 `RoomActor`。
     客队禁止开桌（04 §9.10）：`groupService.assertMember` 已挡在第一步。
+    `overrides` 只接受 room-scope 参数（当前为副数、出牌限时）。
     """
     name = (roomName or "").strip()
     if not name or len(name) > ROOM_NAME_MAX:
@@ -362,7 +364,7 @@ def createRoom(
 
     ruleFamilyCode = _text(templateRow, "ruleFamilyCode")
     # 快照只在这里生成一次；之后改模板不影响本房间（03 §6.2、04 §5.4）
-    snapshot = ruleService.buildSnapshot(ruleFamilyCode, templateID)
+    snapshot = ruleService.buildSnapshot(ruleFamilyCode, templateID, overrides)
 
     recID = 0
     roomCode = ""

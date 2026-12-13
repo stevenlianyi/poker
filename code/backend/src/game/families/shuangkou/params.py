@@ -1,7 +1,7 @@
 """升级(双扣) 的参数 schema 与跨字段冲突（03 §2.4、§3.1；语义见 07 §1）。
 
-`scope="template"` 只由模板决定；`scope="room"` 允许开桌/开局覆盖（当前仅出牌限时，
-07 §0.5）。`allowed` 即枚举白名单，`min`/`max` 即闭区间上下界，三者互斥使用。
+`scope="template"` 只由模板决定；`scope="room"` 允许开桌/开局覆盖（副数、出牌限时）。
+`allowed` 即枚举白名单，`min`/`max` 即闭区间上下界，三者互斥使用。
 
 参数键集合与 `capability.params` 同集合（plan/README 冻结清单 E）：本文件的
 `PARAMS` 多出的只有 `scope`（内部元信息，落库前由 `publicParams()` 去掉）。
@@ -16,7 +16,7 @@ PARAMS = (
         "default": 2,
         "allowed": [1, 2, 3, 4],
         "label": "副数",
-        "scope": "template",
+        "scope": "room",
     },
     {
         "key": "players",

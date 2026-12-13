@@ -87,13 +87,14 @@ class RoomDetailResponse(BaseModel):
 
 
 class CreateRoomRequest(BaseModel):
-    """04 §6 #27：只选模板，客户端不得提交 `config` / `rule_snapshot`（04 §5.4）。"""
+    """04 §6 #27：选模板并可覆盖 room-scope 参数，不得提交完整 config / rule_snapshot。"""
 
     group_code: str = ""
     room_name: str = ""
     template_id: int = 0
     guest_allow: bool | None = None
     spectate_allow: bool | None = None
+    decks: int | None = None
 
 
 class CloseRoomRequest(BaseModel):

@@ -617,24 +617,46 @@ def addMember(loginID: str, groupID: int, targetLoginID: str, memberRole: str = 
     return _currentMemberOut(groupID, target)
 
 
+def _validateNickName(nickName: str) -> str:
+    """成员昵称：1–20 字，允许中文/字母/数字/符号，只做长度与空值校验。"""
+    name = (nickName or "").strip()
+    if not name:
+        raise GroupServiceError("BAD_REQUEST", "请填写昵称")
+    if len(name) > 20:
+        raise GroupServiceError("BAD_REQUEST", "昵称最多 20 字")
+    return name
+
+
 def updateMember(loginID: str, groupID: int, targetLoginID: str,
-                 memberRole: str | None = None, memberStatus: str | None = None) -> dict:
-    """改成员角色/状态（OWNER/ADMIN）：不能动 OWNER，不能把成员改成 OWNER。"""
+                 memberRole: str | None = None, memberStatus: str | None = None,
+                 nickName: str | None = None) -> dict:
+    """改成员角色/状态/昵称（OWNER/ADMIN）。
+
+    OWNER 不能改角色或状态，也不能被别人改昵称；本人可改自己的昵称。昵称以本地
+    USER_BASIC 为准，账号服务回包不再覆盖（见 accountService.syncUserBasic）。
+    """
     assertGroupAdmin(loginID, groupID)
     groupID = mysqlCommon.toIntSafe(groupID)
     target = normalizeLoginID(targetLoginID)
     if not target:
         raise GroupServiceError("BAD_REQUEST", "请填写成员登录号")
+    newNickName = _validateNickName(nickName) if nickName is not None else None
 
     memberRow = mysqlCommon.query_pk_group_member_any(groupID, target)
     if not memberRow or str(memberRow.get("memberStatus") or "") == STATUS_LEFT:
         raise GroupServiceError("MEMBER_NOT_FOUND")
-    if str(memberRow.get("memberRole") or "") == ROLE_OWNER:
-        raise GroupServiceError("MEMBER_IS_OWNER")
+    currentRole = str(memberRow.get("memberRole") or "")
+    if currentRole == ROLE_OWNER:
+        if newNickName is not None and target != loginID:
+            raise GroupServiceError("FORBIDDEN", "不能修改群主的昵称")
+        if any(str(value or "").strip() for value in (memberRole, memberStatus)):
+            raise GroupServiceError("MEMBER_IS_OWNER")
 
+    currentNickName = str(accountService.loadUserRow(target).get("nickName") or "")
     before = {
-        "memberRole": str(memberRow.get("memberRole") or ""),
+        "memberRole": currentRole,
         "memberStatus": str(memberRow.get("memberStatus") or ""),
+        "nickName": currentNickName,
     }
     dataSet: dict = {}
 
@@ -650,15 +672,20 @@ def updateMember(loginID: str, groupID: int, targetLoginID: str,
             raise GroupServiceError("BAD_REQUEST", "成员状态只能是 ACTIVE 或 DISABLED")
         dataSet["memberStatus"] = status
 
-    if not dataSet:
+    renameNickName = newNickName is not None and newNickName != currentNickName
+    if not dataSet and not renameNickName:
         raise GroupServiceError("BAD_REQUEST", "没有需要修改的字段")
 
     now = misc.getTime()
-    dataSet["modifyID"] = loginID
-    dataSet["modifyYMDHMS"] = now
+    if dataSet:
+        dataSet["modifyID"] = loginID
+        dataSet["modifyYMDHMS"] = now
 
     with mysqlCommon.transaction():
-        _updateMemberRow(mysqlCommon.toIntSafe(memberRow.get("recID")), dataSet)
+        if dataSet:
+            _updateMemberRow(mysqlCommon.toIntSafe(memberRow.get("recID")), dataSet)
+        if renameNickName and not accountService.updateNickName(target, newNickName, loginID):
+            raise GroupServiceError("DB_WRITE_FAILED")
         _audit(
             groupID,
             loginID,
@@ -666,8 +693,9 @@ def updateMember(loginID: str, groupID: int, targetLoginID: str,
             TARGET_MEMBER,
             target,
             {"loginID": target, "before": before,
-             "after": {"memberRole": dataSet.get("memberRole", before["memberRole"]),
-                       "memberStatus": dataSet.get("memberStatus", before["memberStatus"])}},
+             "after": {"memberRole": dataSet.get("memberRole", currentRole),
+                       "memberStatus": dataSet.get("memberStatus", before["memberStatus"]),
+                       "nickName": newNickName if renameNickName else currentNickName}},
         )
 
     return _currentMemberOut(groupID, target)

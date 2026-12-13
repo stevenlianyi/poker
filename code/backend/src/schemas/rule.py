@@ -96,9 +96,10 @@ class RuleTemplateCopyRequest(BaseModel):
 
 
 class RuleSnapshotPreviewRequest(BaseModel):
-    """快照预览：只允许覆盖 `scope="room"` 的参数（当前仅出牌限时，07 §0.5）。"""
+    """快照预览：只允许覆盖 `scope="room"` 的参数（副数、出牌限时）。"""
 
     turn_timeout: dict | None = None
+    decks: int | None = None
 
 
 class RuleSnapshotOut(BaseModel):

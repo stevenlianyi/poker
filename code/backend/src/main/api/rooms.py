@@ -87,6 +87,9 @@ def create_room(
     context = _groupOf(user, payload.group_code, context)
     if room_manager.active_count() >= settings.max_active_rooms:
         raise roomService.RoomServiceError("ROOM_LIMIT_REACHED")
+    overrides = {}
+    if payload.decks is not None:
+        overrides["decks"] = payload.decks
     result = roomService.createRoom(
         user.login_id,
         context.group_id,
@@ -95,6 +98,7 @@ def create_room(
         payload.template_id,
         guestAllow=True if payload.guest_allow is None else bool(payload.guest_allow),
         spectateAllow=True if payload.spectate_allow is None else bool(payload.spectate_allow),
+        overrides=overrides,
     )
     # 创建即注册演员：大厅的实时座位数/观战数从这里开始有值（任务书 S6-1）
     room_manager.get_or_create(result["meta"])

@@ -692,6 +692,26 @@ def test_create_room_freezes_snapshot_and_writes_audit(api, store):
     assert room_manager.get(room["room_code"]) is not None
 
 
+def test_create_room_applies_deck_override(api, store):
+    room = _createRoomFor(api, store, decks=3)
+    assert room["rule_snapshot"]["params"]["decks"] == 3
+    assert store.rooms[room["rec_id"]]["ruleSnapshot"]["params"]["decks"] == 3
+
+    api.post(f"/api/rooms/{room['rec_id']}/close", json={}, headers=_headers(ALICE))
+    bad = api.post(
+        "/api/rooms",
+        json={
+            "group_code": "alpha",
+            "room_name": "副数越界",
+            "template_id": store.presetID(),
+            "decks": 5,
+        },
+        headers=_headers(ALICE),
+    )
+    assert bad.status_code == 400
+    assert bad.json()["code"] == "RULE_DECKS_INVALID"
+
+
 def test_create_room_rejects_other_group_template(api, store):
     betaTemplateID = store.addGroupTemplate(store.groupID("beta"), "shuangkou", "邻居的模板")
     response = api.post(

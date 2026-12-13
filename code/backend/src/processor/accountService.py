@@ -348,6 +348,9 @@ def syncUserBasic(
             if value == "" or value is None:
                 # updateUserBasic 对空值一律跳过，这里提前过滤，避免误判为「有变化」
                 continue
+            if column == "nickName" and str(current.get("nickName") or "").strip():
+                # 昵称以本地为准：群主/管理员可代改成员昵称，acis 回包不能覆盖改过的值
+                continue
             if str(current.get(column) or "") != str(value):
                 diff[column] = value
         if not diff:
@@ -368,6 +371,30 @@ def syncUserBasic(
         dataSet["passwdYMDHMS"] = now
     mysqlCommon.insertUserBasic(loginID, dataSet)
     return "inserted"
+
+
+def updateNickName(loginID: str, nickName: str, operatorLoginID: str = "") -> bool:
+    """本地改昵称（群主/管理员代改群成员昵称）：只写 USER_BASIC.nickName。
+
+    账号服务 A2A0 需要目标用户自己的会话，群主/管理员无法代改；昵称以本地档案为准，
+    syncUserBasic 不再用 acis 回包覆盖已有昵称。出参：是否写入成功（无档案/写库失败为 False）。
+    """
+    loginID = normalizeLoginID(loginID)
+    nickName = (nickName or "").strip()
+    if not loginID or not nickName:
+        return False
+    rows = mysqlCommon.queryUserBasic(loginID, mode="full")
+    if len(rows) != 1:
+        return False
+    affected = mysqlCommon.updateUserBasic(
+        loginID,
+        {
+            "nickName": nickName,
+            "modifyID": operatorLoginID or loginID,
+            "modifyYMDHMS": misc.getTime(),
+        },
+    )
+    return affected > 0
 
 
 def _syncPasswdMirror(loginID: str, passwdHash: str) -> bool:

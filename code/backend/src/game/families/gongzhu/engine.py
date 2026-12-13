@@ -93,7 +93,7 @@ class GongzhuEngine(RuleEngine):
     def __init__(self, params: dict | None = None, seed: int = 0, seats=(),
                  game_id: int = 0):
         self.params = dict(params or {})
-        self.decks = int(self.params.get("decks") or 2)
+        self.decks = int(self.params.get("decks") or 1)
         self.players = int(self.params.get("players") or SEAT_COUNT)
         self.allow_dim_reveal = bool(self.params.get("allow_dim_reveal", True))
         self.target_score = int(self.params.get("target_score") or 0)

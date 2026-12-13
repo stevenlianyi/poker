@@ -44,7 +44,7 @@ CAPABILITY_KEYS = ("decks", "players", "patterns", "actions", "params", "switche
 # 参数类型（03 §3.1 第 3 条）
 PARAM_TYPES = ("int", "bool", "string", "object")
 
-# 参数作用域：template=只由模板决定；room=开桌/开局可覆盖（当前仅出牌限时）
+# 参数作用域：template=只由模板决定；room=开桌/开局可覆盖（副数、出牌限时）
 PARAM_SCOPES = ("template", "room")
 
 TURN_TIMEOUT_KEY = "turn_timeout"
