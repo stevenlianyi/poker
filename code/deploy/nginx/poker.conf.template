@@ -6,6 +6,7 @@
 #
 # 缓存口径（plan/01 §11、05 §5.2）：
 #   /pokerapp/assets/ 与 /pokerapp/cards/  文件名带内容哈希 / 皮肤版本目录 → 一年 immutable
+#   /pokerapp/audio/                         文件名不带版本目录 → 30 天（08 §7）
 #   其余未版本化静态文件                       → 5 分钟 + 协商
 #   /pokerapp/index.html 与 SPA 回退入口        → 不缓存，发版即生效
 
@@ -51,6 +52,14 @@ location ^~ /pokerapp/cards/ {
     root <WEB_ROOT>;
     try_files $uri =404;
     add_header Cache-Control "public, max-age=31536000, immutable" always;
+    access_log off;
+}
+
+# 自制合成音效：文件名不带版本目录，30 天缓存（08 §7）；换素材须改名或加 ?v=
+location ^~ /pokerapp/audio/ {
+    root <WEB_ROOT>;
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=2592000" always;
     access_log off;
 }
 

@@ -77,6 +77,12 @@ export function getPrefs(): Promise<{ prefs: UserPrefs }> {
   return api.get<{ prefs: UserPrefs }>('/prefs')
 }
 
-export function updatePrefs(payload: { last_group_id?: number }): Promise<{ prefs: UserPrefs }> {
+/** PATCH 只发显式字段；08 §5 音效偏好与 last_group_id 共用同一端点（04 §4） */
+export function updatePrefs(payload: {
+  last_group_id?: number
+  sound_enabled?: boolean
+  sound_volume?: number
+  chat_sound?: boolean
+}): Promise<{ prefs: UserPrefs }> {
   return api.patch<{ prefs: UserPrefs }>('/prefs', payload)
 }

@@ -10,6 +10,8 @@ import {
   setStatusHandler,
   setTerminalHandler
 } from '../api/ws'
+import { audioManager } from '../audio/audioManager'
+import { handleSoundEvent, handleSoundMessage, resetGameSounds } from '../audio/useGameSounds'
 import type {
   ChatMessage,
   GameFinished,
@@ -350,6 +352,8 @@ export const useGameStore = defineStore('game', () => {
   function applyEvent(type: string, data: Record<string, unknown>, silent: boolean): void {
     const view = snapshot.value
     if (!view) return
+    // 08 §5：唯一音效接线点；snapshot/delta/silent=true 一律不走到这里
+    if (!silent) handleSoundEvent(type, data, selfSeat.value)
     const seatNo = data.seat === null || data.seat === undefined ? null : Number(data.seat)
 
     switch (type) {
@@ -702,6 +706,8 @@ export const useGameStore = defineStore('game', () => {
       return
     }
     if (type === 'chat.message') {
+      // 08 §3.1：系统播报不发声；历史消息走 room.welcome，不会到这里
+      handleSoundMessage(type, data)
       const message = data as unknown as ChatMessage
       if (message && !chat.value.some((item) => item.id === message.id)) {
         chat.value.push(message)
@@ -730,6 +736,7 @@ export const useGameStore = defineStore('game', () => {
 
   function enterRoom(code: string): void {
     roomCode.value = code
+    resetGameSounds()
     snapshot.value = null
     chat.value = []
     finished.value = null
@@ -765,9 +772,13 @@ export const useGameStore = defineStore('game', () => {
       }
     })
     setOpenHandler((reconnected) => {
-      if (reconnected && lastSeq.value > 0) {
-        // 重连：带 last_seq 请服务端补增量；服务端同时会推整包快照，最终以快照为准
-        sendMessage('state.resync', { last_seq: lastSeq.value })
+      if (reconnected) {
+        // 08 §4：回前台/重连后 800ms 静音期，不补播历史音效
+        audioManager.notifyConnectionRestored()
+        if (lastSeq.value > 0) {
+          // 重连：带 last_seq 请服务端补增量；服务端同时会推整包快照，最终以快照为准
+          sendMessage('state.resync', { last_seq: lastSeq.value })
+        }
       }
       everOpened = true
     })
@@ -783,6 +794,7 @@ export const useGameStore = defineStore('game', () => {
 
   function leaveRoom(): void {
     closeSocket()
+    resetGameSounds()
     setMessageHandler(null)
     setStatusHandler(null)
     setOpenHandler(null)

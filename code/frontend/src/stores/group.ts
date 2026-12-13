@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import * as groupsApi from '../api/groups'
+import { applyServerPrefs } from '../audio/soundPrefs'
 import type { GroupInfo } from '../types'
 
 export const useGroupStore = defineStore('group', () => {
@@ -61,6 +62,8 @@ export const useGroupStore = defineStore('group', () => {
 
       if (prefResult.status === 'fulfilled') {
         lastGroupId.value = prefResult.value.prefs.last_group_id ?? null
+        // 08 §5：服务端音效偏好覆盖本地缓存（缺字段保留本地值）
+        applyServerPrefs(prefResult.value.prefs)
       }
 
       applyGroups(listResult.value.groups, currentGroupCode.value)

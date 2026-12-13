@@ -8,7 +8,7 @@ import type { ChatMessage } from '../../types'
  * 聊天（05 §4.8）。
  *
  * 桌面右栏固定、手机底部抽屉；200 字上限；系统播报与玩家消息不同底色；
- * 本期不做音效（05 §4.8 的「聚焦聊天不出声」留到音效接入时再实现）。
+ * 聚焦输入框时（data-chat-panel）静音出牌与聊天提示（05 §4.8、08 §5）。
  */
 const props = withDefaults(
   defineProps<{
@@ -103,6 +103,7 @@ function onKeydown(event: KeyboardEvent): void {
       :class="variant === 'mobile' ? 'chat-panel-mobile' : ''"
       role="region"
       aria-label="聊天"
+      data-chat-panel
     >
       <header class="flex items-center gap-2 border-b border-gold-400/12 px-3 py-2">
         <MessageSquare class="h-3.5 w-3.5 text-gold-300" />

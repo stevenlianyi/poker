@@ -3,6 +3,8 @@ import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { onUnauthorized } from './api/http'
+import { bindAudioGestures } from './audio/audioManager'
+import { initSoundPrefs } from './audio/soundPrefs'
 import AppHeader from './components/AppHeader.vue'
 import { useAuthStore } from './stores/auth'
 import { useGroupStore } from './stores/group'
@@ -52,6 +54,9 @@ watch(
 )
 
 onMounted(() => {
+  // 08 §5：本地偏好即时生效；首次手势前不播放、不弹提示
+  initSoundPrefs()
+  bindAudioGestures()
   void auth.loadOptions()
   if (!auth.isLoggedIn) return
   void auth.loadMe()

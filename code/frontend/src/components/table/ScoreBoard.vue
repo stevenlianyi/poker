@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Check, Copy, LogOut, MessageSquare, Power, Wifi, WifiOff } from 'lucide-vue-next'
+import { Check, Copy, LogOut, MessageSquare, Power, Volume2, VolumeX, Wifi, WifiOff, X } from 'lucide-vue-next'
 
+import { previewSound } from '../../audio/audioManager'
+import { setChatSound, setSoundEnabled, setSoundVolume, soundPrefs, soundPrefsError } from '../../audio/soundPrefs'
 import ModalShell from '../common/ModalShell.vue'
 import type {
   MatchView,
@@ -69,6 +71,25 @@ const emit = defineEmits<{
 
 const copied = ref(false)
 const confirmOpen = ref(false)
+const soundOpen = ref(false)
+
+/** 音效按钮只在开面板/试听时改状态；设置写盘由 soundPrefs 防抖（08 §5） */
+function onVolumeInput(event: Event): void {
+  const target = event.target as HTMLInputElement
+  setSoundVolume(Number(target.value))
+}
+
+function onEnabledChange(event: Event): void {
+  setSoundEnabled((event.target as HTMLInputElement).checked)
+}
+
+function onChatChange(event: Event): void {
+  setChatSound((event.target as HTMLInputElement).checked)
+}
+
+function preview(): void {
+  previewSound('play')
+}
 
 const isGongzhu = computed(() => props.room?.rule_family_code === 'gongzhu')
 const isShuangkou = computed(() => props.room?.rule_family_code === 'shuangkou')
@@ -355,6 +376,94 @@ function confirmEnd(): void {
       >
         <MessageSquare class="h-4 w-4" />
       </button>
+      <!-- 音效入口（08 §5）：总开关 / 音量 / 试听 / 聊天子开关 -->
+      <div class="relative">
+        <button
+          type="button"
+          class="btn-ghost flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px]"
+          :aria-label="soundPrefs.enabled ? '音效设置，当前开启' : '音效设置，当前关闭'"
+          :aria-expanded="soundOpen"
+          @click="soundOpen = !soundOpen"
+        >
+          <VolumeX v-if="!soundPrefs.enabled || soundPrefs.volume === 0" class="h-4 w-4" />
+          <Volume2 v-else class="h-4 w-4" />
+          <span class="hidden sm:inline">音效</span>
+        </button>
+        <div
+          v-if="soundOpen"
+          class="absolute right-0 top-full z-30 mt-1 w-60 rounded-xl border border-gold-400/25 bg-ink-900/95 p-3 shadow-xl backdrop-blur"
+          role="dialog"
+          aria-label="音效设置"
+        >
+          <div class="mb-2 flex items-center justify-between">
+            <span class="text-[12px] font-medium text-cream-100">音效</span>
+            <button
+              type="button"
+              class="rounded p-0.5 text-ink-300/70 hover:text-cream-100"
+              aria-label="关闭音效设置"
+              @click="soundOpen = false"
+            >
+              <X class="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <label class="mb-2 flex items-center justify-between gap-2 text-[11px] text-ink-300">
+            <span>总开关</span>
+            <input
+              type="checkbox"
+              class="h-3.5 w-3.5 accent-gold-400"
+              :checked="soundPrefs.enabled"
+              aria-label="音效总开关"
+              @change="onEnabledChange"
+            />
+          </label>
+
+          <label class="mb-1 flex items-center justify-between text-[11px] text-ink-300">
+            <span>音量</span>
+            <span class="font-num text-gold-300">{{ soundPrefs.volume }}</span>
+          </label>
+          <input
+            type="range"
+            class="mb-2 w-full accent-gold-400"
+            min="0"
+            max="100"
+            step="5"
+            :value="soundPrefs.volume"
+            aria-label="音效音量，0 到 100，步进 5"
+            @input="onVolumeInput"
+          />
+
+          <div class="mb-2 flex items-center gap-2">
+            <button
+              type="button"
+              class="btn-ghost flex-1 rounded-lg px-2 py-1.5 text-[11px]"
+              aria-label="试听出牌音效"
+              @click="preview"
+            >
+              试听
+            </button>
+          </div>
+
+          <label class="flex items-center justify-between gap-2 text-[11px] text-ink-300">
+            <span>聊天提示音</span>
+            <input
+              type="checkbox"
+              class="h-3.5 w-3.5 accent-gold-400"
+              :checked="soundPrefs.chat"
+              aria-label="聊天提示音开关"
+              @change="onChatChange"
+            />
+          </label>
+
+          <p v-if="soundPrefsError" class="mt-2 text-[10px] text-vermilion-400" role="status">
+            {{ soundPrefsError }}
+          </p>
+          <p class="mt-2 text-[10px] leading-snug text-ink-300/50">
+            音效只是提示，状态仍以文字与角标为准。
+          </p>
+        </div>
+      </div>
+
       <button
         v-if="canEnd"
         type="button"

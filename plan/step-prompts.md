@@ -26,9 +26,19 @@
 | S12 | 战绩、统计、排行与回放 | M4 | ✅ 2026-12-13 |
 | S13 | 皮肤（内置牌组托管 + 管理页只读） | M4 | ✅ 2026-12-13 |
 | S14 | 部署、发版与运维 | M5 前 | ✅ 2026-12-13 |
+| S14A | 音效系统（自制 CC0 合成音，纯前端） | M5 前 | ✅ 2026-12-13 |
 | S15 | 群内试玩、问题台账与发布 | M5 | ⬜ 未开始 |
+| I0 | 拱猪计分与赢家口径修正 | M6 · 修正批次 | ⬜ 未开始 |
+| I1 | 牌面文字与手牌整理 | M6 · 修正批次 | ⬜ 未开始 |
+| I2 | 拱猪亮牌阶段「不亮牌」选项 | M6 · 修正批次 | ⬜ 未开始 |
+| I3 | 桌面摊牌展示（三族通用） | M6 · 修正批次 | ⬜ 未开始 |
+| I4 | 升级跟牌部分缺门无出牌按键 | M6 · 修正批次 | ⬜ 未开始 |
+| I5 | 升级亮主「不亮」体验确认 | M6 · 修正批次 | ⬜ 未开始 |
+| I6 | 验收与回归 | M6 · 修正批次 | ⬜ 未开始 |
 
 > 每完成一步：回写本表状态、`plan/README.md` 的文档状态与变更记录；文档先行，代码随后。
+>
+> I0–I6 为试玩问题修正批次，问题台账见 [改正错误.md](改正错误.md)；每步的「必须先读」均含该文档对应条目，实现前先按条目核对根因。
 
 ## 全局约定（每步都适用）
 
@@ -60,7 +70,7 @@
 | 客队 | 凭码直接进房（**不需要房主审批**），可入座、可聊天；不能开桌、不能看该群列表/战绩 |
 | 货币 | 全栈不得出现筹码、房卡、充值、上下分、金币、彩池等字样或图标 |
 | 版本 | `config/basicSettings.py` 的 `VERSION` 为唯一权威，前端 `package.json` 与登录页镜像 |
-| 测试 | 后端 `pytest`；前端 `npm run build`；规则金用例以 `07 §5.4` 为准，一条不通即不验收 |
+| 测试 | 后端 `pytest`；前端 `npm run build`（S14A 起含 `npm run test`）；规则金用例以 `07 §5.4` 为准，一条不通即不验收 |
 | 提交 | 每步一个可回退 commit：`feat(S8): gongzhu engine and gold cases`；不混无关格式改动 |
 | 依赖方向 | `main → processor → (game \| common)`；`realtime → (game \| common)`；`game` 不得 import 上层、不得触库、不得读环境变量 |
 
@@ -81,7 +91,15 @@
 - S12 · 战绩、统计、排行与回放
 - S13 · 皮肤（内置牌组托管 + 管理页只读）
 - S14 · 部署、发版与运维
+- S14A · 音效系统（自制 CC0 合成音，纯前端）
 - S15 · 群内试玩、问题台账与发布
+- I0 · 拱猪计分与赢家口径修正
+- I1 · 牌面文字与手牌整理
+- I2 · 拱猪亮牌阶段「不亮牌」选项
+- I3 · 桌面摊牌展示（三族通用）
+- I4 · 升级跟牌部分缺门无出牌按键
+- I5 · 升级亮主「不亮」体验确认
+- I6 · 验收与回归
 
 ---
 
@@ -932,9 +950,71 @@ S13 通过；主机、目录与凭据由环境变量或本机配置提供（不�
 
 ---
 
+## S14A · 音效系统
+
+> **什么时候做**：S14 通过后、S15 试玩前。既有 S1–S15 编号不变，本插入步骤用 S14A 标识。
+
+````text
+【好友扑克 · S14A · 音效系统】
+
+## 目标
+按 plan/08-音效规划.md 实现纯前端音效：自制 CC0 合成音、服务端事件驱动、偏好可持久化、异常静音降级。协议零改动，后端零改动，S15 试玩带着音效一起验收。
+
+## 前置
+S14 通过；`plan/08-音效规划.md` 已存在；Node 20+、Python 3.11、`ffmpeg` 可用；后端 `sound_enabled / sound_volume / chat_sound` 与 `GET/PATCH /api/prefs` 已就绪。
+
+## 必须先读
+- plan/08-音效规划.md 全文（唯一权威：音效键、触发、优先级、降级、资源规格）
+- plan/04-协议设计.md §4 用户偏好、§9.5 服务端事件全表
+- plan/05. UI设计规范.md §4.8、§8、§9
+- code/frontend/src/stores/game.ts（applyEvent / handleMessage 是接线点）
+- code/frontend/src/api/groups.ts、src/stores/group.ts、src/components/table/ScoreBoard.vue、src/components/table/ChatDrawer.vue
+- code/deploy/nginx/poker.conf.template
+- ../../majiang/code/frontend/src/audio/{soundKeys.ts,audioManager.ts,useGameSounds.ts,soundPrefs.ts}（控制架构参照，事件与素材不可照搬）
+
+## 任务
+1. 文档同步：
+   - `plan/05. UI设计规范.md` §4.8 改为正式条款，§8 补音效可访问性，§9 增验收项；
+   - `plan/06-实施计划.md` 阶段总览加 S14A 行、新增 S14A 小节、§1 编号规则改为「既有编号不变、插入步骤用 S14A」、总验收补音效项；
+   - `plan/README.md` 阅读顺序加 08、权威来源加「音效触发与资源只认 08」、维护规则加「改音效先改 08」、冻结清单 G 补 `/pokerapp/audio/sfx/`、变更记录加一行；
+   - `plan/00-总体规划.md` §12 文档索引加 08 链接；本文件状态表与附录同步 S14A。
+2. 素材与生成：新增 `code/frontend/scripts/gen_sfx.py`（标准库 wave + ffmpeg，确定性 seed）与 `code/frontend/public/audio/sfx/*.mp3` + `LICENSE.md`；文件名与 08 §3 音效键一一对应，逐条登记合成参数并声明 CC0 1.0。
+3. 音频模块：新增 `code/frontend/src/audio/soundKeys.ts`、`audioManager.ts`、`useGameSounds.ts`、`soundPrefs.ts`；`mapEventToSounds()` 必须是纯函数；共享 08 §4 的并发/去重/抑制/恢复静音常量；单键失败只静音该键。
+4. 接线：`src/stores/game.ts` 的 `applyEvent()` 与 `handleMessage()` 挂钩；`state.snapshot`、`state.delta`、`silent=true`、系统播报不发声；重连 800ms 静音期不补播。
+5. 偏好与 UI：`src/api/groups.ts` 的 `updatePrefs()` 与 `src/stores/group.ts` 补齐三个字段；`ScoreBoard.vue` 加音效按钮（总开关、音量 0–100 步进 5、试听 `play`、聊天子开关）；`ChatDrawer.vue` 实现聊天聚焦静音。
+6. 测试：`code/frontend/src/audio/__tests__/soundMap.spec.ts` 覆盖三族专属事件、炸弹阈值、`declared_wild`、`points` 正负、`mode`、`passed`、静默事件与 `round_no` 去重；`package.json` 加 `vitest` 与 `npm run test`。
+7. 部署：`code/deploy/nginx/poker.conf.template` 加 `location ^~ /pokerapp/audio/`（30 天缓存），`docs/部署.md` 缓存表同步；`.gitignore` 不改，音效直接入库。
+
+## 验收清单
+- [ ] 08 §3 音效键全部有对应 MP3，单文件 ≤40KB、总计 ≤500KB，`LICENSE.md` 参数齐全；`gen_sfx.py --check` 通过且重复生成一致。
+- [ ] `npm run test` 全绿；`npm run typecheck && npm run build` 成功；后端 `pytest -q` 全绿。
+- [ ] WS 事件表、后端代码、数据库表结构零改动（`git diff` 核对）。
+- [ ] 首次手势前无声；解锁后 `event.dealt` 有声；聊天聚焦时出牌与聊天提示静音；系统播报不响。
+- [ ] 总开关关闭或音量 0 时完全无声；单键 404 仅该键静音，其余键与对局正常，无 `console.error`。
+- [ ] 后台标签页挂起、回前台 800ms 静音且不补播；断线重连不补播历史音效。
+- [ ] 三族专属事件各触发一次：升级亮主/反主/抠底；拱猪明暗亮/逼亮与收猪收羊的正负分反馈；掼蛋贡牌/还贡/抗贡/逢人配/过 A。
+- [ ] `/pokerapp/audio/sfx/<key>.mp3` 返回 200 且 `Cache-Control: public, max-age=2592000`。
+- [ ] 全站无动物音、无报牌人声、无 ToneForge 依赖、无外部素材；音效不是唯一信息通道。
+- [ ] 05 / 06 / README / 00 索引与本文件状态表均已回写。
+
+## 硬约束
+- 不改后端、不改 `04` 协议、不新增 WS 消息或 `sound` 字段。
+- 不引入 ToneForge、不下载第三方素材、不做动物叫声与报牌人声。
+- 音频异常绝不阻断对局；失败只 `console.debug`，不 `console.error`。
+- 音效只是补充反馈，文字/颜色/角标仍是主通道。
+- 一个 commit：`feat(S14A): frontend sound effects with CC0 synthesized assets`。
+
+## 完成后必须输出
+1. 改动文件清单。
+2. 验收结果（生成检查、单测、构建、真机浏览器矩阵、缓存头）。
+3. 遗留问题（主观听感、缓存替换策略）。
+````
+
+---
+
 ## S15 · 群内试玩、问题台账与发布
 
-> **什么时候做**：S14 通过后。真人在群里打一轮，收问题再收尾。
+> **什么时候做**：S14A 通过后。真人在群里打一轮，收问题再收尾。
 
 ````text
 【好友扑克 · S15 · 群内试玩、问题台账与发布】
@@ -943,7 +1023,7 @@ S13 通过；主机、目录与凭据由环境变量或本机配置提供（不�
 在真实好友群里把三族各打至少一场，收集问题台账，修完阻断项，回写文档与验收记录，完成首个正式版本发布。
 
 ## 前置
-S14 通过；至少 1 个群、4 名真实玩家、1 台手机 + 1 台桌面。
+S14A 通过；至少 1 个群、4 名真实玩家、1 台手机 + 1 台桌面。
 
 ## 必须先读
 - plan/00-总体规划.md §11 验收总则
@@ -965,6 +1045,7 @@ S14 通过；至少 1 个群、4 名真实玩家、1 台手机 + 1 台桌面。
 - [ ] 跨群客队入房与聊天正常；客队看不到群列表/战绩。
 - [ ] 断线重连后手牌、轮次、当前动作一致；无自动出牌。
 - [ ] 375×667 与 667×375 全程可操作，手牌不重叠动作条。
+- [ ] 音效按 08 §9 验收：三族专属事件可听、静音降级有效、聊天聚焦无声。
 - [ ] 全站无筹码/房卡/充值/上下分/金币字样。
 - [ ] 07 §5.4 金用例逐条通过，一条不通即不发布。
 - [ ] 发布记录含版本、时间、备份路径、回滚方法、已知问题。
@@ -980,6 +1061,366 @@ S14 通过；至少 1 个群、4 名真实玩家、1 台手机 + 1 台桌面。
 1. 文件清单（台账、发布记录、验收报告、代码修复）。
 2. 验收结果（三场对局摘要 + 回放结论 + 移动端矩阵）。
 3. 遗留问题（未修体验项、下一版计划）。
+````
+
+---
+
+## I0 · 拱猪计分与赢家口径修正
+
+> **什么时候做**：S15 试玩发现赢家反了之后，修正批次第一步。口径属规则语义变更，必须文档先行。
+
+````text
+【好友扑克 · I0 · 拱猪计分与赢家口径修正】
+
+## 目标
+按用户口径「超出 正负 1000(峰值)为输，每局正分为赢」修正拱猪的单局赢家与全场胜负：单局正分为赢，全场累计越过 ±1000 峰值者判负。规则文档、后端、前端、测试口径一致。
+
+## 前置
+S15 已试玩；先按 plan/改正错误.md 第 4 条核对现象与根因。用户拍板两个边界：无人得正分时是否取分最高者为赢家、越过 ±1000 者是否直接记全场末名（见该条「待确认」，未拍板则先按最保守实现并在输出里标注）。
+
+## 必须先读
+- plan/改正错误.md 第 4 条（唯一问题台账）
+- plan/07-规则细则.md §2.11（约 658-665 行）、§5 胜负表（约 829 行）
+- code/backend/src/game/families/gongzhu/session.py 全文（ranking/winnerSeat/loserSeat/winCounts/shouldEnd）
+- code/backend/src/game/families/gongzhu/engine.py _settleRound（约 692-751 行）
+- code/backend/src/game/families/gongzhu/score.py（确认计分本身已是正分有利）
+- code/frontend/src/components/table/ResultModal.vue（rows/isWinner 与总账文案）
+- tests/game/test_gongzhu_engine.py、test_gongzhu_session.py
+
+## 任务
+1. 先改 plan/07-规则细则.md §2.11 与胜负表：写明「单局分最高且为正者为本局赢家」「全场累计越过 ±1000 峰值时结束，越界者判负」，并处理两个待确认边界；升版本号与变更记录（参照 plan/README.md 变更记录写法）。规则未改完不得动代码。
+2. 后端 code/backend/src/game/families/gongzhu/session.py：ranking 改为累计分从高到低（rank=1 为最高分）；winnerSeat = ranking()[0]；loserSeat = ranking()[-1]；winCounts 取单局分最高且为正者（无人正分按前置拍板处理）；同步 docstring 与 asDict 注释口径。
+3. engine.py _settleRound（约 707 行）：本局赢家由 min(deltas) 改为「分最高且为正」的口径，与 session.ranking()[0] 一致；winner_seat 下发不变。核对 _last_pig_counts 首引逻辑不受影响。
+4. shouldEnd/targetHit 维持 |累计分| >= targetScore（±1000 峰值）判定，确认越界者判负在 ranking 与前端总账都能体现。
+5. 前端 ResultModal.vue：总账文案「累计总账（分低者优）」改为「分高者优」（约 301 行）；isWinner 仍直接取 result.winner_seat，不改展示结构。
+6. 测试：更新 test_gongzhu_engine.py:80 的 winner_seat == ranking()[0] 断言语料，新增「正分为赢、负分输」金用例；更新 test_gongzhu_session.py 的 ranking/winCounts/winner 用例；跑全量 pytest。
+
+## 验收清单
+- [ ] 07 文档口径与用户原话一致，版本号与变更记录已回写。
+- [ ] 一局 deltas = [-400, 0, +20, -120] 时 winner_seat 为 +20 的座位，不再是最低分座位。
+- [ ] ranking 从高到低，rank=1 与 winner_seat 一致；winCounts 只在正分胜时计数。
+- [ ] 累计分越过 ±1000 时 shouldEnd 结束且越界者排名末位（按拍板口径）。
+- [ ] ResultModal 总账文案为「分高者优」，赢家高亮落在 win seat。
+- [ ] `cd code/backend/src && pytest -q` 全绿（无新增 skip）。
+- [ ] `cd code/frontend && npm run build` 通过。
+
+## 硬约束
+- 规则语义只在 07 定义，先改文档再改代码；不得只改代码放过文档。
+- 计分公式（score.py 羊 +100/猪负/红桃负）不改，只改胜负判定方向。
+- 不改 protocol 冻结字段与事件形状；winner_seat 字段名保持。
+- 一个 commit：`fix(I0): gongzhu winner by positive score and peak threshold`。
+
+## 完成后必须输出
+1. 改动文件清单（07/session/engine/ResultModal/测试）。
+2. 验收结果（pytest 与 build 输出摘要、两个边界的拍板与实现说明）。
+3. 遗留问题（若有未拍板边界或关联条目受影响）。
+````
+
+---
+
+## I1 · 牌面文字与手牌整理
+
+> **什么时候做**：I0 通过后。三项均为展示层且互不依赖，合在一步降低联调成本。
+
+````text
+【好友扑克 · I1 · 牌面文字与手牌整理】
+
+## 目标
+一次完成三件事：(a) 牌面裸键 C9/D4 显示为中文叫法（梅花9/方片4，三族）；(b) 升级手牌新增「主牌」排序档，主牌归拢、主花色靠左；(c) 重复牌最多错开显示 2 张、角标保留 ×N，三族都应用。对应 plan/改正错误.md 第 6、8、9 条。
+
+## 前置
+I0 通过；先按 plan/改正错误.md 第 6/8/9 条核对现象与根因。术语已拍板用「梅花」不改 `SUIT_NAMES`；重复牌已拍板「最多错开 2 张、保留 ×、三族都应用」。
+
+## 必须先读
+- plan/改正错误.md 第 6、8、9 条
+- code/frontend/src/utils/cards.ts（SUIT_NAMES 第 11 行、cardInfo().alt 第 130 行、rankOf/suitOrderOf）
+- code/frontend/src/components/table/HandCards.vue（goldKeys 72-98、groups 122-147、排序 chip 275-294、折叠 311-364、×N 角标 417-427）
+- code/frontend/src/views/RoomView.vue（sortMode 33/36-38/207-209/442-458）
+- code/frontend/src/styles/main.css（.hand-scroll 289-300、.hand-group 714-718、.hand-count 731-747、.sort-chip 761-774、窄屏 1081-1083）
+- code/backend/src/game/families/shuangkou/trump.py（SUIT_NAMES 66-69、suitName 100-105、isTrump 150-160、describe 217-229）
+- 三族生成 label 处：gongzhu/validate.py、gongzhu/engine.py、shuangkou/follow.py、guandan/engine.py；guandan/wild.py declaredText
+- types.ts TrumpView（362-372）
+
+## 任务
+1. 后端新增统一「牌键→中文」纯函数（可放 code/backend/src/game/cards.py，复用 shuangkou/trump.py 的 SUIT_NAMES/suitName 与 cards.py 的 rankLabel，避免反向依赖），输入 C9 / SQ#0 / JOKER_BIG，输出「梅花9」「黑桃Q」「大王」。
+2. 用该函数替换三族生成 label 处的裸键拼接：首引/出/一对/跟/垫/明亮/暗亮/进贡/还贡/出牌组合 label，以及含裸牌键的错误 message；guandan/wild.py 的 declaredText 一并处理。保持 label 其余措辞不变。
+3. 前端 cardInfo(key).alt 已是中文牌名，替换 stores/game.ts 进贡/还贡 flash、ResultModal.vue brightList、HandCards.vue 数量角 aria-label 的裸键。
+4. 主牌排序：把 goldKeys 判定抽成 isTrumpKey(key, trumpView) 纯函数，供金框与排序复用；groups 增加 sortMode === 'trump' 分支（主牌在前、组内主花色靠左、再按点数/级牌/王序，非主牌沿用花色→点数降序）；HandCards 模板加第三个「主牌」chip；RoomView sortMode 类型扩为 'rank'|'suit'|'trump' 并兼容旧 localStorage 值。掼蛋无 trump 时不显示该 chip。
+5. 重复牌错开：折叠态渲染最多 2 张浅扇（按索引 translateX/负 margin 叠放），保留点击代表牌整组选中语义；角标继续用 ×N（可复用 CardBadge variant="count"）；main.css 补位移/层级样式，展开态与窄屏不错位、角标仍可点。
+6. 补后端 label 金用例断言（中文牌名），跑 pytest 与 npm run build。
+
+## 验收清单
+- [ ] 动作按钮显示「垫 方片4」「首引 梅花2」等中文，无 C9/D4 裸键；错误提示同样中文。
+- [ ] SUIT_NAMES 保持「梅花」，05/07 文档无需改口径。
+- [ ] 升级手牌可切「主牌/花色/点数」三档；主牌归拢在最左、主花色靠左；无 trump 玩法不显示主牌档。
+- [ ] 重复牌折叠态最多错开 2 张、角标 ×2/×4 保留且可点展开；窄屏与展开态不错位。
+- [ ] `pytest -q` 全绿；`npm run build` 通过。
+
+## 硬约束
+- 前端不得本地推断牌型；合法性仍以服务端 legal.actions 为准。
+- 不改协议字段与事件形状，只改 label/message 文案与排序展示。
+- 术语统一「梅花/方片」，禁止引入「草花/方块/红心」。
+- 一个 commit：`feat(I1): readable card labels and hand sorting`。
+
+## 完成后必须输出
+1. 改动文件清单（后端 label 函数与三族、前端 cards.ts/HandCards/RoomView/main.css、测试）。
+2. 验收结果（中文 label 样例、三档排序与 ×N 表现的实证、pytest/build 摘要）。
+3. 遗留问题（回放 ReplayBoard 口径是否需同步等）。
+````
+
+---
+
+## I2 · 拱猪亮牌阶段「不亮牌」选项
+
+> **什么时候做**：I1 通过后。涉及冻结协议与规则口径，先确认待确认项再动手。
+
+````text
+【好友扑克 · I2 · 拱猪亮牌阶段「不亮牌」选项】
+
+## 目标
+为拱猪亮牌阶段手里有可亮牌（猪/羊/变压器/红桃 A）的座位提供显式「不亮」选项，使其不必被强制明亮也能进入出牌。对应 plan/改正错误.md 第 7 条。
+
+## 前置
+I1 通过；先按 plan/改正错误.md 第 7 条核对。必须先由用户拍板三件事：(a)「不亮」是按座位整局都不亮还是对单张不亮；(b) 是否废除「已亮 3 张第 4 张强制明亮」（07 §2.5 第 432 行、§2.10 第 646 行）还是仅显式不亮时豁免；(c) 新增动作 id 是否走冻结协议升级。未拍板不得改代码。
+
+## 必须先读
+- plan/改正错误.md 第 7 条（含与第 11 条的语义差异）
+- plan/07-规则细则.md §2.5（375-438）、§2.5.1（440-494）、§2.10（638-647）
+- plan/README.md 第 83-85、95 行（冻结事件/动作/参数键）
+- code/backend/src/game/families/gongzhu/reveal.py（validateReveal 122-145、forcedCard 156-165、initialStates 93-95）
+- code/backend/src/game/families/gongzhu/engine.py（legal_actions 395-415、apply 446-458、_applyReveal 460-504、_applyPlay 543-560）
+- code/backend/src/game/families/gongzhu/params.py
+- ActionBar.vue、stores/game.ts、RoomView.vue act()
+- tests/game/test_gongzhu_reveal.py、test_gongzhu_engine.py
+
+## 任务
+1. 按拍板结果先改 plan/07-规则细则.md §2.5/§2.10/§5.4 与 plan/README.md 冻结动作 id/参数键（若新增 reveal_skip 则 8→9 并同步 plan/04-协议设计.md），升版本与变更记录。
+2. reveal.py：validateReveal 接受「空牌=不亮」语义（或新增独立校验）；forcedCard 对已选择不亮的持有者失效；forcedCard 的统计范围明确为全局还是按座位（按拍板）。
+3. engine.py：legal_actions 在有可亮牌座位生成显式「不亮」动作；apply 分发该动作；GongzhuRound 增加按座位的「已表态/跳过」集合；_applyReveal 去掉无条件的自动补明（或按豁免条件门控）；亮牌窗关闭粒度按拍板决定（保持首引 play 关闭，或所有座位表态后关闭）。
+4. params.py：新增跳过开关（如 allow_no_reveal）及与 allow_dim_reveal 的冲突规则。
+5. 前端：ActionBar.vue 的 others 兜底或显式分支渲染「不亮」按钮，提示文案同步；stores/game.ts 增 skip 发送与事件处理；RoomView.vue 确认兜底透传覆盖新动作 id。
+6. 测试：更新 test_gongzhu_reveal.py 中「逼亮为基线」的断言（58-80 行）为拍板口径；新增「显式不亮」与「不亮者不被强制补明」用例；跑 pytest 与 npm run build。
+
+## 验收清单
+- [ ] 07 与 README 冻结项口径按拍板更新，版本/变更记录回写。
+- [ ] 有可亮牌座位出现「不亮」按钮，点击后该座位不再出现明亮/暗亮按钮且可推进到出牌。
+- [ ] 选择不亮的持有者不会被 forcedCard 强制补明（按拍板）。
+- [ ] 亮牌窗能正常关闭进入 PHASE_PLAY，四家无卡死。
+- [ ] 与第 11 条「不亮主」语义不混淆，文档与按钮文案区分清楚。
+- [ ] pytest -q 全绿；npm run build 通过。
+
+## 硬约束
+- 冻结协议变更必须先改 plan/README.md 与 04，再改代码。
+- 暗亮只有计数、不下发牌面的隐私边界不变。
+- 不得用 pass 动作充当不亮（拱猪明确拒绝 pass）。
+- 一个 commit：`feat(I2): gongzhu explicit no-reveal option`。
+
+## 完成后必须输出
+1. 文件清单（规则/协议/后端/前端/测试）。
+2. 验收结果（三个拍板项的实现说明 + pytest/build + 走局观察）。
+3. 遗留问题（与第 11 条的一致性、协议升级影响）。
+````
+
+---
+
+## I3 · 桌面摊牌展示（三族通用）
+
+> **什么时候做**：I2 通过后。跨三族数据契约变更，先在 05/07 补设计口径。
+
+````text
+【好友扑克 · I3 · 桌面摊牌展示（三族通用）】
+
+## 目标
+为升级/双扣、拱猪、掼蛋三族新增麻将式桌面摊牌区：按席位摊开已出/已收牌面；修上一墩收牌姓名；把红桃/猪/羊/变压器分牌标明是谁收到；明亮牌显示牌面。对应 plan/改正错误.md 第 1、2、3、5 条。
+
+## 前置
+I2 通过；先按 plan/改正错误.md 第 1/2/3/5 条核对。已确认第 5 条适用三族，非拱猪专属。
+
+## 必须先读
+- plan/改正错误.md 第 1、2、3、5 条
+- plan/05. UI设计规范.md（牌桌布局、摊牌区缺口径）、plan/07-规则细则.md §1.3/§2.5（各族明牌来源）
+- code/backend/src/game/base.py（public_state 契约）、code/backend/src/realtime/snapshot.py（buildSnapshot/ seatView 69-180）
+- 三族 engine.py 的 public_state/_trickView/to_state：shuangkou 285-352/380-393/956-1005、gongzhu 268-324/333-346/783-820、guandan 319-392/440-460/1042-1079
+- gongzhu/engine.py _resultView 369-381（缺 detail）、_revealDetail 753-766
+- code/frontend/src/stores/game.ts（event.played 461-492、trick_settled 497-516、normalizeSnapshot 121-142、applySnapshot 337-348）
+- types.ts TrickView 472-478、SeatView 430-453、Snapshot 554-593
+- components/table/TrickArea.vue、RoomView.vue 372-383、CardFace.vue、CardBadge.vue
+
+## 任务
+1. 先在 plan/05. UI设计规范.md 与 07 补摊牌区设计/规则口径（位置、按席位分组、明牌来源、暗亮只显计数），升版本并回写变更记录。
+2. 后端为三族补公开的按席位累计出牌字段（如 played_by_seat 或 trick.history），供桌面摊牌与重连补齐；双扣/拱猪把 captured 从 to_state() 提升到公开视图，至少含红桃/猪/羊/变压器四类分牌牌面；掼蛋用事件日志累计。各族已有明牌来源（拱猪 bright_cards/detail.reveal、掼蛋 tribute、双扣 bottom）纳入同一摊牌视图。
+3. gongzhu/engine.py _resultView 带 detail，避免快照刷新冲掉结算亮牌明细。
+4. 前端 store：event.trick_settled 保存 winner_seat 进 lastTrick 并累计 played_by_seat；RoomView 传 :last-trick-winner；TrickArea.vue 的 winnerName 改用 winner_seat（修第 1 条）。
+5. 新增桌面摊牌区组件（落点 RoomView 牌桌舞台或 TrickArea 附近），按席位摊开牌面并标注归属姓名；复用 CardFace/CardBadge；明亮牌用 CardFace 显示、分牌标注收到者（修第 2/3 条）；暗亮仍只显计数。
+6. 测试：三族各补快照字段与摊牌数据用例；跑 pytest 与 npm run build；WS 走局核对上一墩姓名、分牌归属、明亮牌面与摊牌区。
+
+## 验收清单
+- [ ] 05/07 已补摊牌区口径并升版本。
+- [ ] 「上一墩 X 收 N 张」中 X 为本墩赢家（winner_seat），不再是首引者。
+- [ ] 红桃/猪/羊/变压器分牌在桌面/结算标明收到者姓名。
+- [ ] 明亮牌显示牌面、暗亮只显计数，隐私边界不变。
+- [ ] 三族均有按席位摊牌区，重连后能由快照补齐历史牌面。
+- [ ] 拱猪结算亮牌明细在快照刷新后不丢失。
+- [ ] pytest -q 全绿；npm run build 通过。
+
+## 硬约束
+- 手牌明文只给本人；摊牌区只展示已打出/已公开（明亮/贡牌/底牌）牌面，不得泄露他人手牌。
+- 三族字段形状尽量统一，族差异放各自子对象，不改既有 trick 核心字段。
+- 前端不本地推断规则，只消费服务端公开字段。
+- 一个 commit：`feat(I3): cross-family exposed cards on table`。
+
+## 完成后必须输出
+1. 文件清单（05/07/三族 engine/snapshot/store/新组件/测试）。
+2. 验收结果（三族走局截图或文字描述 + pytest/build）。
+3. 遗留问题（回放 ReplayBoard 是否同步摊牌等）。
+````
+
+---
+
+## I4 · 升级跟牌部分缺门无出牌按键
+
+> **什么时候做**：I3 通过后。后端规则 bug，前端不改。
+
+````text
+【好友扑克 · I4 · 升级跟牌部分缺门无出牌按键】
+
+## 目标
+修复升级(双扣)「领出 N 张、跟牌家手里有该花色但不足 N 张」时无法出牌的 bug：允许先跟完手里全部该花色、其余用副牌垫够 N 张。对应 plan/改正错误.md 第 10 条。
+
+## 前置
+I3 通过；先按 plan/改正错误.md 第 10 条核对。确认根因在后端 validateFollow/enumerateFollows，前端行为符合设计不改。
+
+## 必须先读
+- plan/改正错误.md 第 10 条
+- plan/07-规则细则.md §1.6（195-198）、§1.7（229-230）、§5.4 用例 34/35
+- code/backend/src/game/families/shuangkou/follow.py：validateFollow 167-207、_minimalFollow 310-332、_minimalRuff 335-353、enumerateFollows 356-401
+- shuangkou/patterns.py isTractor/patternOf（160-209）
+- shuangkou/engine.py legal_actions 412-457、_applyPlay 跟牌分支
+- shuangkou/trick.py beats（无需改，确认即可）
+- tests/game/test_shuangkou_follow.py、test_shuangkou_patterns.py
+
+## 任务
+1. 先改 plan/07-规则细则.md §1.6：补「有 F 但 0<count(F)<N 时，先跟出全部 F，不足部分用副牌垫，垫牌视为最小、不参与比大小」口径，升版本与变更记录。
+2. validateFollow()：把 `if pool:` 拆三支——len(pool)>=expected 保持现状（全出该组 + 对子数检查）；0<len(pool)<expected 要求打出的牌包含 pool 全部牌、其余任意副牌补足、对子要求按手里该组实际能凑出的算；not pool 保持缺门垫牌/毙牌逻辑。
+3. enumerateFollows()：0<len(pool)<expected 时 source 不能只取 pool，改为「全部 pool 牌 + 从 hand-pool 取 expected-len(pool) 张」组合；确保 _minimalFollow 构造的「2 方片+2 副牌」能通过 validateFollow 并出现在 options；必要时给 partial-follow 生成若干可选组合。
+4. 不改 engine.py legal_actions 与 trick.py beats（比较逻辑对 mixed 垫牌判最小已正确）。
+5. 补测试：test_shuangkou_follow.py 新增「领 ♦7♦7♦8♦8、跟家 2 方片 + 2 副牌合法且出现在 legal」「2 方片却出 4 张全副牌非法」；test_shuangkou_patterns.py 新增 ♦7♦7♦8♦8 在级牌非 7 为 TRACTOR、级牌=7 且有主为 MIXED。跑全量 pytest。
+
+## 验收清单
+- [ ] 07 §1.6 已补部分缺门口径并升版本。
+- [ ] 领 4 张方片 7788、跟家 2 方片 + 2 副牌时，legal.actions 含对应 play 动作、界面出现「出牌」按钮。
+- [ ] 只出 2 方片（张数不足）与出 4 张全副牌（弃方片）均非法。
+- [ ] 该垫牌组合参与比较时判为最小，不误赢墩。
+- [ ] 完全缺门的垫牌/毙牌行为未回归。
+- [ ] pytest -q 全绿。
+
+## 硬约束
+- 规则语义先改 07 再改代码；不动计分与比较口径。
+- 前端不改，仍只消费 legal.actions。
+- 保持现有金用例全绿，不放松其他跟牌约束。
+- 一个 commit：`fix(I4): shuangkou partial-void follow with side cards`。
+
+## 完成后必须输出
+1. 文件清单（07/follow.py/两个测试）。
+2. 验收结果（复现脚本或走局 + pytest 摘要）。
+3. 遗留问题（是否需要给跟牌侧加强制改小兜底等）。
+````
+
+---
+
+## I5 · 升级亮主「不亮」体验确认
+
+> **什么时候做**：I4 通过后。功能是核实已实现，本步以确认为主、增强为辅。
+
+````text
+【好友扑克 · I5 · 升级亮主「不亮」体验确认】
+
+## 目标
+确认升级(双扣)亮主阶段「不亮」按钮实测可见可点、能推进到出牌；若不可见或体验不佳再做最小增强。对应 plan/改正错误.md 第 11 条。
+
+## 前置
+I4 通过；先按 plan/改正错误.md 第 11 条核对。已核实功能已实现（bidding.py skipOption + engine.py legal_actions 追加），本步不得直接当成「缺功能」重写。
+
+## 必须先读
+- plan/改正错误.md 第 11 条（含与第 7 条的语义差异）
+- plan/07-规则细则.md §1.3 第 150 行（无人亮主翻底定主）
+- code/backend/src/game/families/shuangkou/bidding.py skipOption 148-150、apply 154-200、flipTrump 225-265
+- shuangkou/engine.py legal_actions 419-424、_applyBid 484-518、_advanceBid 526-544、_closeBid 546-606、_applyBury 624-669
+- ActionBar.vue bids 渲染 57-59/148-157、提示文案 100-102
+- stores/game.ts bid 872-876、RoomView.vue act 145-169
+- plan/README.md 第 85 行冻结动作 id
+
+## 任务
+1. 实测一局：轮到亮主时确认动作条出现「不亮」按钮；有可亮牌与无可亮牌两种情况都点一次，确认都能推进 bid_turn，四家表态后进入扣底与出牌；无人亮主时翻底定主生效。
+2. 若实测正常：不改代码，只回写 plan/改正错误.md 第 11 条状态为「已确认无需改」并在输出说明。
+3. 若「不亮」看不到/点不到：排查可见性与样式（btn-ghost 次级、混在一排亮主按钮里），做最小增强让它更醒目；动作 id 复用 reveal_trump+空牌保持不变。
+4. 仅当用户明确要求「不亮」成为独立动作时：新增 skip_bid id，改 bidding.py/engine.py、plan/README.md 第 85 行与 plan/04-协议设计.md、ActionBar.vue、stores/game.ts、types.ts，并补测试；否则不做。
+5. 跑 pytest 与 npm run build。
+
+## 验收清单
+- [ ] 亮主阶段「不亮」按钮实测可见可点，有/无可亮牌都能提交并推进。
+- [ ] 四家表态后进入扣底与出牌，无人亮主时翻底定主，无卡死。
+- [ ] 与拱猪第 7 条「不亮分牌」语义区分清楚，未误改拱猪逻辑。
+- [ ] 改正错误.md 第 11 条状态按实测回写。
+- [ ] pytest -q 与 npm run build 通过（若有代码改动）。
+
+## 硬约束
+- 功能已实现，优先确认与最小增强，禁止无依据重写亮主流程。
+- 改独立动作 id 必须先改冻结协议文档（README/04）。
+- 不改翻底定主与坐庄规则。
+- 一个 commit（仅当有改动）：`fix(I5): make no-bid option discoverable`。
+
+## 完成后必须输出
+1. 改动文件清单（可能为空）。
+2. 验收结果（实测走局记录、是否需增强的结论）。
+3. 遗留问题（独立动作 id 是否留作后续）。
+````
+
+---
+
+## I6 · 验收与回归
+
+> **什么时候做**：I0–I5 全部通过后，作为修正批次收尾。
+
+````text
+【好友扑克 · I6 · 验收与回归】
+
+## 目标
+对 plan/改正错误.md 全部 11 条逐条回归验收，三族各走一局并检查回放，确认修正无回归、文档口径一致。
+
+## 前置
+I0–I5 均通过且状态已回写；全部代码改动已提交为各自可回退 commit。
+
+## 必须先读
+- plan/改正错误.md 全文（11 条 + 关联与待确认汇总）
+- plan/step-prompts.md 当前状态表与附录 A（I0–I6 行）
+- plan/README.md 变更记录
+- docs/开发指南.md（发版前自检）
+
+## 任务
+1. 后端全量：`cd code/backend/src && pytest -q`，要求全绿、无新增 skip。
+2. 前端：`cd code/frontend && npm run build`（含 vue-tsc 类型检查）通过。
+3. 三族各走完整一局并回放，逐条核对改正现象：拱猪核对第 1/3/4/7 条，升级核对第 8/10/11 条，三族共同核对第 5/6/9 条，拱猪分牌核对第 2 条。
+4. 核对规则/协议文档口径：07 §1.3/§1.6/§2.5/§2.11、05 摊牌区、README 冻结 id 与代码一致。
+5. 回写 plan/step-prompts.md 状态表 I0–I6 为已完成日期、plan/改正错误.md 各条状态、plan/README.md 变更记录与文档状态；写发布记录（如 plan/v0.2.x-修正批次.md）。
+6. 更新版本号三处（config/basicSettings.py VERSION、package.json、登录页 __APP_VERSION__）。
+
+## 验收清单
+- [ ] 11 条改正逐条有验收结论（通过/遗留），与台账状态一致。
+- [ ] pytest -q 全绿、npm run build 通过。
+- [ ] 三族各一局可打完并回放，无卡死、无规则回归。
+- [ ] 文档口径（07/05/README）与代码一致，版本号三处一致。
+- [ ] 状态表、变更记录、发布记录均已回写。
+
+## 硬约束
+- 发版前必须有可回滚备份点；不删除台账中未解决的问题，只改状态。
+- 任一金用例不通即不验收，先修再发。
+- 一个 commit：`release(I6): fix batch v0.2.x trial acceptance`。
+
+## 完成后必须输出
+1. 文件清单（台账/状态表/变更记录/发布记录/版本三处）。
+2. 验收结果（11 条逐条结论 + pytest/build + 三族走局摘要）。
+3. 遗留问题（未修体验项与下一版计划）。
 ````
 
 ---
@@ -1003,7 +1444,15 @@ S14 通过；至少 1 个群、4 名真实玩家、1 台手机 + 1 台桌面。
 | S12 | M4 | 战绩、排行、回放 |
 | S13 | M4 | 内置皮肤托管 |
 | S14 | M5 前 | 部署、发版、回滚 |
+| S14A | M5 前 | 音效系统（自制 CC0 合成音 + 前端模块 + 偏好 UI + 缓存） |
 | S15 | M5 | 群内试玩与发布 |
+| I0 | M6 · 修正批次 | 拱猪计分与赢家口径修正（改正 #4） |
+| I1 | M6 · 修正批次 | 牌面文字与手牌整理（改正 #6/#8/#9） |
+| I2 | M6 · 修正批次 | 拱猪亮牌阶段「不亮牌」选项（改正 #7） |
+| I3 | M6 · 修正批次 | 桌面摊牌展示（改正 #1/#2/#3/#5） |
+| I4 | M6 · 修正批次 | 升级跟牌部分缺门无出牌按键（改正 #10） |
+| I5 | M6 · 修正批次 | 升级亮主「不亮」体验确认（改正 #11） |
+| I6 | M6 · 修正批次 | 验收与回归（覆盖全部 11 条） |
 
 ## 附录 B · 每步固定输出格式
 
@@ -1028,6 +1477,7 @@ S14 通过；至少 1 个群、4 名真实玩家、1 台手机 + 1 台桌面。
 | 抄底 / 甩牌罚分 / 6 人 3 副 | 不启用，仅保留文档说明 |
 | 拱猪一副牌 ×12 | 不做，单局分 ×1；跨副数平衡用不同模板 targetScore |
 | 自定义皮肤上传 | 一期不做（05 §5.5），表与占位已留 |
-| 音效 / 语音 / AI 托管 | 不在本项目范围 |
+| 音效 | S14A 实施；自制 CC0 合成音，协议零改动，详见 08-音效规划.md |
+| 报牌人声 / AI 托管 | 不在本项目范围 |
 | 观战名单 / 观战历史 | 不做；只展示每座人数，关系只存内存 |
 | 多进程 / 横向扩容 | 不做；单进程房态在内存 |
