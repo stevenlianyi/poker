@@ -3,13 +3,15 @@ import { computed, ref } from 'vue'
 import { Check, Copy, LogOut, MessageSquare, Power, Wifi, WifiOff } from 'lucide-vue-next'
 
 import ModalShell from '../common/ModalShell.vue'
-import type { MatchView, RoomBrief, SeatView, ViewerCapability } from '../../types'
+import type { MatchView, RoomBrief, ScoreView, SeatView, TrumpView, ViewerCapability } from '../../types'
 
 /**
  * 桌头（05 §4.5.1）。
  *
  * 房名 · 邀请码 · 玩法族/模板 · 庄家（拱猪为首引）· 副数 · 连接；
- * 拱猪额外常驻累计分与已亮牌数（05 §4.5.2）。收桌要二次确认并写明操作人身份。
+ * 拱猪额外常驻累计分与已亮牌数（05 §4.5.2）；
+ * 升级(双扣) 常驻级牌、主花色/无主、庄家、本局闲家分与抠底提示位（05 §4.5.2）。
+ * 收桌要二次确认并写明操作人身份。
  */
 const props = withDefaults(
   defineProps<{
@@ -24,6 +26,9 @@ const props = withDefaults(
     match?: MatchView | null
     viewer?: ViewerCapability | null
     chatOpen?: boolean
+    /** 升级(双扣)：主牌口径与记分口径（服务端 `trump` / `score` 段） */
+    trump?: TrumpView | null
+    score?: ScoreView | null
   }>(),
   {
     status: 'waiting',
@@ -35,7 +40,9 @@ const props = withDefaults(
     roundNo: 0,
     match: null,
     viewer: null,
-    chatOpen: false
+    chatOpen: false,
+    trump: null,
+    score: null
   }
 )
 
@@ -49,11 +56,45 @@ const copied = ref(false)
 const confirmOpen = ref(false)
 
 const isGongzhu = computed(() => props.room?.rule_family_code === 'gongzhu')
-const dealerSeat = computed(() => props.firstLeadSeat)
+const isShuangkou = computed(() => props.room?.rule_family_code === 'shuangkou')
+const dealerSeat = computed(() => {
+  if (isShuangkou.value) {
+    const value = props.score?.dealer_seat ?? props.match?.dealer_seat
+    return typeof value === 'number' ? value : null
+  }
+  return props.firstLeadSeat
+})
 const dealerName = computed(() => {
   if (dealerSeat.value === null || dealerSeat.value === undefined) return '—'
   return props.seats[dealerSeat.value]?.display_name || `座位${dealerSeat.value + 1}`
 })
+const levelLabel = computed(() => {
+  if (props.trump?.level_label) return props.trump.level_label
+  const value = props.score?.level_no ?? props.match?.level_no
+  return value ? String(value) : '—'
+})
+const trumpLabel = computed(() => {
+  const view = props.trump
+  if (!view) return '—'
+  if (view.no_trump) return '无主'
+  const glyph = view.suit_glyph || ''
+  const name = view.suit_name || view.suit || ''
+  return `${glyph} ${name}`.trim()
+})
+const defenderPoints = computed(() => Number(props.score?.defender_points || 0))
+const squeezeText = computed(() => {
+  const value = props.score?.squeeze
+  if (!value) return '—'
+  return value.triggered ? `抠底 ${value.score}` : '保底 0'
+})
+const levelStrip = computed(() =>
+  props.seats.map((seat, index) => ({
+    seat: index,
+    name: seat.display_name || `座位${index + 1}`,
+    level: seat.total_score || 0,
+    occupied: Boolean(seat.login_id)
+  }))
+)
 const canEnd = computed(() => Boolean(props.viewer?.can_end_game))
 const operatorRole = computed(() => {
   if (props.viewer?.is_host) return '房主'
@@ -156,7 +197,7 @@ function confirmEnd(): void {
       <Copy v-else class="h-3 w-3 text-ink-300/50" />
     </button>
 
-    <dl class="score-stats">
+    <dl class="score-stats flex-wrap">
       <div>
         <dt>副数</dt>
         <dd>{{ deckCount }}</dd>
@@ -169,7 +210,30 @@ function confirmEnd(): void {
         <dt>{{ isGongzhu ? '首引' : '庄家' }}</dt>
         <dd class="max-w-[72px] truncate">{{ dealerName }}</dd>
       </div>
-      <div v-if="isGongzhu">
+      <template v-if="isShuangkou">
+        <div>
+          <dt>打</dt>
+          <dd class="text-gold-300">{{ levelLabel }}</dd>
+        </div>
+        <div>
+          <dt>主</dt>
+          <dd>
+            <span v-if="trump?.no_trump" class="badge-trump">无主 · 仅大小王</span>
+            <span v-else class="text-gold-300">{{ trumpLabel }}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>闲家分</dt>
+          <dd class="font-num">{{ defenderPoints }}</dd>
+        </div>
+        <div>
+          <dt>抠底</dt>
+          <dd class="font-num" :class="score?.squeeze?.triggered ? 'text-vermilion-400' : 'text-ink-300/70'">
+            {{ squeezeText }}
+          </dd>
+        </div>
+      </template>
+      <div v-else-if="isGongzhu">
         <dt>已亮</dt>
         <dd>
           <span class="text-gold-300">{{ brightTotal }}</span>
@@ -237,6 +301,19 @@ function confirmEnd(): void {
         >
           {{ item.total > 0 ? '+' : '' }}{{ item.total }}
         </span>
+      </span>
+    </div>
+
+    <!-- 级别条：升级(双扣) 桌头常驻两队当前级别（05 §4.5.2） -->
+    <div v-if="isShuangkou" class="score-strip">
+      <span
+        v-for="item in levelStrip"
+        :key="`level-${item.seat}`"
+        class="score-strip-item"
+        :class="item.occupied ? '' : 'opacity-45'"
+      >
+        <span class="max-w-[64px] truncate text-ink-300/65">{{ item.name }}</span>
+        <span class="font-num text-gold-300">打 {{ item.level || '—' }}</span>
       </span>
     </div>
 

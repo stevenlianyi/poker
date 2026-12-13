@@ -53,8 +53,19 @@ function sameSet(left: string[], right: string[]): boolean {
 
 const reveals = computed(() => props.legal.filter((item) => item.action === 'reveal'))
 const plays = computed(() => props.legal.filter((item) => item.action === 'play'))
+/** 升级(双扣)：亮主 / 反主，每个候选一个按钮（服务端已按可亮性枚举） */
+const bids = computed(() =>
+  props.legal.filter((item) => item.action === 'reveal_trump' || item.action === 'counter_trump')
+)
+/** 升级(双扣)：扣底，必须先选中 `count` 张 */
+const buries = computed(() => props.legal.filter((item) => item.action === 'bury_bottom'))
+const buryNeed = computed(() => Number(buries.value[0]?.count || 0))
+const buryReady = computed(() => buryNeed.value > 0 && props.selected.length === buryNeed.value)
 const others = computed(() =>
-  props.legal.filter((item) => item.action !== 'reveal' && item.action !== 'play')
+  props.legal.filter(
+    (item) =>
+      !['reveal', 'play', 'reveal_trump', 'counter_trump', 'bury_bottom'].includes(item.action)
+  )
 )
 
 const matched = computed(
@@ -75,6 +86,12 @@ const reasonLine = computed(() => {
   if (props.phase === 'reveal' && reveals.value.length) {
     return '亮牌阶段：可以亮牌，也可以直接等首引'
   }
+  if (props.phase === 'bid' && bids.value.length) {
+    return '亮主阶段：可以亮主/反主，也可以不亮'
+  }
+  if (buries.value.length) {
+    return `扣底：选 ${buryNeed.value} 张底牌，已选 ${props.selected.length} 张`
+  }
   if (props.interactive && plays.value.length) {
     if (!props.selected.length) return '轮到你出牌：点牌选择，再按「出牌」'
     if (!matched.value) return '这组牌不在服务端给出的可出范围，换一张试试'
@@ -83,13 +100,17 @@ const reasonLine = computed(() => {
   return '等待其他玩家'
 })
 
-const showPlayButton = computed(
-  () => props.interactive || plays.value.length > 0 || props.selected.length > 0
-)
+const showPlayButton = computed(() => plays.value.length > 0)
 
 function isRevealSelected(item: LegalAction): boolean {
   const card = item.cards?.[0]
   return Boolean(card) && props.selected.includes(card as string)
+}
+
+/** 扣底按钮把当前选中带上，服务端仍会自己校验张数与归属 */
+function actBury(item: LegalAction): void {
+  if (!buryReady.value) return
+  emit('act', { ...item, cards: [...props.selected] })
 }
 </script>
 
@@ -107,6 +128,30 @@ function isRevealSelected(item: LegalAction): boolean {
     </div>
 
     <div class="flex flex-wrap items-center justify-end gap-2">
+      <button
+        v-for="item in bids"
+        :key="`bid-${item.action}-${(item.cards || []).join('-')}`"
+        type="button"
+        class="btn-ghost rounded-xl px-3 py-2 text-[13px] font-medium"
+        :disabled="disabled"
+        @click="emit('act', item)"
+      >
+        {{ item.label }}
+      </button>
+
+      <button
+        v-for="item in buries"
+        :key="`bury-${item.label}`"
+        type="button"
+        class="btn-gold flex items-center gap-1.5 rounded-xl px-4 py-2 text-base font-semibold"
+        :disabled="disabled || !buryReady"
+        :title="buryReady ? item.label : `先选中 ${buryNeed} 张底牌`"
+        @click="actBury(item)"
+      >
+        <Send class="h-4 w-4" />
+        {{ buryReady ? item.label : `扣底（${selected.length}/${buryNeed}）` }}
+      </button>
+
       <button
         v-for="item in reveals"
         :key="`reveal-${item.mode}-${(item.cards || []).join('-')}`"

@@ -728,7 +728,8 @@ def test_guest_room_denied_when_guest_allow_false(api, store):
 
 
 def test_five_people_join_and_fifth_becomes_spectator(api, store):
-    room = _createRoomFor(api, store)
+    # 用掼蛋模板：它的引擎要到 S11 才接入，这里验证的是「引擎未就绪时不落场次」
+    room = _createRoomFor(api, store, template_id=store.presetID("guandan_standard"))
     code = room["room_code"]
     tokens = {loginID: create_access_token(loginID, "member") for loginID in (ALICE, BOB, CAROL, DAVE, EVE)}
 
@@ -1038,7 +1039,20 @@ async def _invalid_timeout(actor: RoomActor) -> None:
 
 
 def test_game_start_records_turn_timeout_in_memory_only():
-    actor = buildActor()
+    # 掼蛋引擎 S11 才接入：这里要的是「引擎未就绪 → 房间保持 waiting、不落场次」
+    actor = buildActor(
+        rule_family_code="guandan",
+        rule_family_name="掼蛋",
+        template_name="掼蛋·标准 2 副",
+        rule_snapshot={
+            "snapshotVersion": 1,
+            "ruleFamilyCode": "guandan",
+            "templateID": 1,
+            "templateName": "掼蛋·标准 2 副",
+            "params": {"decks": 2, "turn_timeout": {"enabled": False, "seconds": 0}},
+            "frozenAt": "20261212120000",
+        },
+    )
     try:
         asyncio.run(_start_with_timeout(actor))
     finally:

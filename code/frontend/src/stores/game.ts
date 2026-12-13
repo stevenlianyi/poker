@@ -17,9 +17,11 @@ import type {
   MatchView,
   RevealCount,
   RoundResult,
+  ScoreView,
   SeatView,
   Snapshot,
-  TrickView
+  TrickView,
+  TrumpView
 } from '../types'
 
 /**
@@ -196,6 +198,12 @@ export const useGameStore = defineStore('game', () => {
   const legal = computed<LegalAction[]>(() => snapshot.value?.legal?.actions || [])
   const legalPlays = computed(() => legal.value.filter((item) => item.action === 'play'))
   const legalReveals = computed(() => legal.value.filter((item) => item.action === 'reveal'))
+  /** 升级(双扣)：亮主 / 反主候选（服务端已按可亮性枚举） */
+  const legalBids = computed(() =>
+    legal.value.filter((item) => item.action === 'reveal_trump' || item.action === 'counter_trump')
+  )
+  /** 升级(双扣)：扣底动作（只给庄家，`count` 是必须扣回的张数） */
+  const legalBury = computed(() => legal.value.filter((item) => item.action === 'bury_bottom'))
   const trick = computed<TrickView | null>(() => snapshot.value?.trick || null)
   const reveal = computed(() => snapshot.value?.reveal || null)
   const result = computed<RoundResult | null>(() => snapshot.value?.result || null)
@@ -204,6 +212,20 @@ export const useGameStore = defineStore('game', () => {
   const deckCount = computed(() => Number(room.value?.rule_brief?.decks || 2))
   const turnTimeout = computed(() => room.value?.rule_brief?.turn_timeout || { enabled: false, seconds: 0 })
   const roundNo = computed(() => Number(snapshot.value?.round_no || match.value?.round_no || 0))
+  /** 升级(双扣) 桌头口径（05 §4.5.2）：主牌、庄家、本局分、抠底位 */
+  const isShuangkou = computed(() => room.value?.rule_family_code === 'shuangkou')
+  const trump = computed<TrumpView | null>(() => snapshot.value?.trump || null)
+  const scoreView = computed<ScoreView | null>(() => snapshot.value?.score || null)
+  const levelNo = computed(() => Number(snapshot.value?.level_no ?? scoreView.value?.level_no ?? 0))
+  const trumpSuit = computed(() => snapshot.value?.trump_suit ?? scoreView.value?.trump_suit ?? null)
+  const dealerSeat = computed(() => {
+    const value = scoreView.value?.dealer_seat ?? match.value?.dealer_seat
+    return typeof value === 'number' ? value : null
+  })
+  const teams = computed(() => snapshot.value?.teams || match.value?.teams || [])
+  const defenderPoints = computed(() => Number(scoreView.value?.defender_points || 0))
+  const bottomInfo = computed(() => snapshot.value?.bottom || null)
+  const squeeze = computed(() => scoreView.value?.squeeze || null)
   const viewer = computed(
     () => snapshot.value?.viewer || { is_host: false, is_guest: false, member_role: '', can_end_game: false }
   )
@@ -436,6 +458,10 @@ export const useGameStore = defineStore('game', () => {
           }
           const target = view.seats[seatNo]
           if (target && data.hand_count !== undefined) target.hand_count = Number(data.hand_count || 0)
+          // 甩牌被管住：服务端已改出最小合法组合，前端只播报原因（05 §4.5.2）
+          if (data.corrected && !silent) {
+            flash(String(data.note || '甩牌被管住，已按规则改出最小组合'), 'warn')
+          }
         }
         requestRefresh()
         break
@@ -513,12 +539,45 @@ export const useGameStore = defineStore('game', () => {
         requestRefresh()
         break
       }
-      /* ---- 待三族接入的扩展位（S10/S11）：只播报 + 取快照，不推断规则 ---- */
-      case 'event.bid_opened':
-      case 'event.trump_declared':
-      case 'event.bottom_buried':
-      case 'event.bottom_revealed':
-      case 'event.dealer_changed':
+      /* ---- 升级(双扣)：亮主 / 扣底 / 抠底播报（只读服务端字段，不推断规则） ---- */
+      case 'event.bid_opened': {
+        if (!silent) flash(`亮主开始 · 打 ${Number(data.level_no || 0)}`, 'action')
+        requestRefresh()
+        break
+      }
+      case 'event.trump_declared': {
+        if (!silent) {
+          const label = String(data.label || '已定主')
+          flash(seatNo === null ? label : `${seatName(seatNo)} ${label}`, 'action')
+        }
+        requestRefresh()
+        break
+      }
+      case 'event.bottom_buried': {
+        if (!silent) flash(`${seatName(seatNo)} 已扣底`, 'info')
+        requestRefresh()
+        break
+      }
+      case 'event.bottom_revealed': {
+        if (!silent) {
+          const triggered = Boolean(data.squeeze_triggered)
+          const score = Number(data.squeeze_score || 0)
+          flash(
+            triggered ? `闲家抠底 ${score} 分（底分 ${Number(data.bottom_score || 0)}）` : '庄家保底，抠底 0',
+            triggered ? 'win' : 'info'
+          )
+        }
+        requestRefresh()
+        break
+      }
+      case 'event.dealer_changed': {
+        if (!silent && seatNo !== null && view.status === 'playing') {
+          flash(`庄家：${seatName(seatNo)}`, 'info')
+        }
+        requestRefresh()
+        break
+      }
+      /* ---- 待三族接入的扩展位（S11）：只播报 + 取快照，不推断规则 ---- */
       case 'event.tribute_opened':
       case 'event.tributed':
       case 'event.returned':
@@ -735,6 +794,24 @@ export const useGameStore = defineStore('game', () => {
     return send('game.action', { action: 'pass' })
   }
 
+  /** 升级(双扣)：亮主 / 反主（牌与动作一律取服务端 `legal`） */
+  function bid(action: LegalAction): boolean {
+    actionError.value = ''
+    return send('game.action', { action: action.action, cards: action.cards || [] })
+  }
+
+  /** 升级(双扣)：扣底——必须先选中服务端要求的张数 */
+  function bury(cards: string[]): boolean {
+    const need = Number(legalBury.value[0]?.count || 0)
+    if (!need) return false
+    if (cards.length !== need) {
+      actionError.value = `必须扣回 ${need} 张底牌（已选 ${cards.length} 张）`
+      return false
+    }
+    actionError.value = ''
+    return send('game.action', { action: 'bury_bottom', cards: [...cards] })
+  }
+
   function sendChat(content: string): boolean {
     const text = content.trim()
     if (!text) return false
@@ -788,6 +865,8 @@ export const useGameStore = defineStore('game', () => {
     legal,
     legalPlays,
     legalReveals,
+    legalBids,
+    legalBury,
     trick,
     reveal,
     result,
@@ -796,6 +875,16 @@ export const useGameStore = defineStore('game', () => {
     deckCount,
     turnTimeout,
     roundNo,
+    isShuangkou,
+    trump,
+    scoreView,
+    levelNo,
+    trumpSuit,
+    dealerSeat,
+    teams,
+    defenderPoints,
+    bottomInfo,
+    squeeze,
     viewer,
     isHost,
     canEndGame,
@@ -817,6 +906,8 @@ export const useGameStore = defineStore('game', () => {
     nextRound,
     play,
     revealCard,
+    bid,
+    bury,
     pass,
     sendChat,
     followSeat,

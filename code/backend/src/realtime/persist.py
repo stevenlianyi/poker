@@ -191,12 +191,15 @@ def save_round(
 
     `settlement` 是 03 §5.3 的 `RoundSettlement`：`score_delta → scoreDeltaJson`、
     `detail → detailJson`、`winner_team_no/winner_seat` 原样落列。
+    `levelNo` / `trumpSuit` 取自 `detail`（升级(双扣) 的级牌与主花色，无主局 `trumpSuit`
+    为 null，02 §3 冻结列名；其余玩法没有这两个概念，落 0 / null）。
     """
     roundNo = mysqlCommon.toIntSafe((settlement or {}).get("round_no"))
     if mysqlCommon.toIntSafe(gameID) <= 0 or roundNo <= 0:
         raise _writeFailed("局结算")
     now = misc.getTime()
     detail = dict((settlement or {}).get("detail") or {})
+    trumpSuit = detail.get("trump_suit")
     recID = mysqlCommon.insert_pk_game_round(
         mysqlCommon.PK_GAME_ROUND_TABLE,
         {
@@ -205,8 +208,8 @@ def save_round(
             "groupID": mysqlCommon.toIntSafe(groupID),
             "roundNo": roundNo,
             "dealerSeat": mysqlCommon.toIntSafe(detail.get("dealer_seat")),
-            "levelNo": 0,
-            "trumpSuit": None,
+            "levelNo": mysqlCommon.toIntSafe(detail.get("level_no")),
+            "trumpSuit": str(trumpSuit) if trumpSuit else None,
             "winnerTeamNo": mysqlCommon.toIntSafe((settlement or {}).get("winner_team_no")),
             "winnerSeat": mysqlCommon.toIntSafe((settlement or {}).get("winner_seat")),
             "scoreDeltaJson": (settlement or {}).get("score_delta") or [],

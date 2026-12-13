@@ -949,6 +949,17 @@ class RoomActor:
             self.status = STATUS_SETTLED
             await self.pushAll()
 
+    def _teamOfSeat(self, seat: int) -> int:
+        """座位阵营：升级(双扣) 由 session 给（0/2 一队、1/3 一队），其余族暂无阵营概念。"""
+        session = getattr(self.engine, "session", None) if self.engine is not None else None
+        resolver = getattr(session, "teamOf", None)
+        if callable(resolver):
+            try:
+                return int(resolver(int(seat)))
+            except (TypeError, ValueError):
+                return 0
+        return 0
+
     def _playerRows(self) -> list[dict]:
         """`pk_game_player` 的累计行（座位幂等键在 persist 层拼）。"""
         session = self.engine.session
@@ -963,7 +974,7 @@ class RoomActor:
                     "seat": seat,
                     "login_id": slot.login_id,
                     "display_name": slot.display_name,
-                    "team_no": 0,
+                    "team_no": self._teamOfSeat(seat),
                     "guest_flag": bool(slot.is_guest),
                     "total_score": session.totals[seat],
                     "win_count": wins[seat],
@@ -988,7 +999,7 @@ class RoomActor:
                         "name": self.displayNameOf(self.slots[item["seat"]].login_id)
                         if self.slots[item["seat"]] is not None
                         else "",
-                        "team_no": 0,
+                        "team_no": self._teamOfSeat(item["seat"]),
                         "total": item["total"],
                         "rank": item["rank"],
                     }

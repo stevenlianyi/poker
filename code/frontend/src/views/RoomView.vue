@@ -42,6 +42,10 @@ const resultOpen = ref(false)
 const timeoutChoice = ref(0)
 
 const isGongzhu = computed(() => game.room?.rule_family_code === 'gongzhu')
+const isShuangkou = computed(() => game.room?.rule_family_code === 'shuangkou')
+/** 庄家：拱猪是首引位，升级(双扣) 是服务端定的庄家座位 */
+const dealerSeat = computed(() => (isShuangkou.value ? game.dealerSeat : game.firstLeadSeat))
+const dealerLabel = computed(() => (isGongzhu.value ? '引' : '庄'))
 const anchorSeat = computed(() => game.lookSeat ?? 0)
 const topSeat = computed(() => game.seats[(anchorSeat.value + 2) % 4])
 const rightSeat = computed(() => game.seats[(anchorSeat.value + 1) % 4])
@@ -119,6 +123,11 @@ function startGame(): void {
 
 function submitPlay(): void {
   if (!selected.value.length) return
+  // 扣底阶段：Enter 等同「扣底」（张数仍由服务端校验）
+  if (game.legalBury.length) {
+    if (game.bury(selected.value)) selected.value = []
+    return
+  }
   if (game.play(selected.value)) selected.value = []
 }
 
@@ -130,6 +139,15 @@ function act(action: LegalAction): void {
   }
   if (action.action === 'play') {
     game.play(action.cards || [])
+    return
+  }
+  // 升级(双扣)：扣底按钮已把选中的牌带上，服务端仍会自己校验张数与归属
+  if (action.action === 'bury_bottom') {
+    if (game.bury(action.cards || [])) selected.value = []
+    return
+  }
+  if (action.action === 'reveal_trump' || action.action === 'counter_trump') {
+    game.bid(action)
     return
   }
   game.send('game.action', {
@@ -222,6 +240,8 @@ onBeforeUnmount(() => {
       :round-no="game.roundNo"
       :match="game.match"
       :viewer="game.viewer"
+      :trump="game.trump"
+      :score="game.scoreView"
       :chat-open="chatOpen"
       @leave="leaveRoom"
       @end="endGame"
@@ -250,8 +270,8 @@ onBeforeUnmount(() => {
             compact
             :is-turn="seatIsTurn(topSeat.seat)"
             :seconds-left="countdownOf(topSeat.seat)"
-            :is-dealer="game.firstLeadSeat === topSeat.seat"
-            :dealer-label="isGongzhu ? '引' : '庄'"
+            :is-dealer="dealerSeat === topSeat.seat"
+            :dealer-label="dealerLabel"
             :is-group-owner="false"
             :clickable="isSpectator && !spectating"
             @pick="followSeat(topSeat.seat)"
@@ -265,8 +285,8 @@ onBeforeUnmount(() => {
             compact
             :is-turn="seatIsTurn(leftSeat.seat)"
             :seconds-left="countdownOf(leftSeat.seat)"
-            :is-dealer="game.firstLeadSeat === leftSeat.seat"
-            :dealer-label="isGongzhu ? '引' : '庄'"
+            :is-dealer="dealerSeat === leftSeat.seat"
+            :dealer-label="dealerLabel"
             :clickable="isSpectator && !spectating"
             @pick="followSeat(leftSeat.seat)"
           />
@@ -292,8 +312,8 @@ onBeforeUnmount(() => {
             compact
             :is-turn="seatIsTurn(rightSeat.seat)"
             :seconds-left="countdownOf(rightSeat.seat)"
-            :is-dealer="game.firstLeadSeat === rightSeat.seat"
-            :dealer-label="isGongzhu ? '引' : '庄'"
+            :is-dealer="dealerSeat === rightSeat.seat"
+            :dealer-label="dealerLabel"
             :clickable="isSpectator && !spectating"
             @pick="followSeat(rightSeat.seat)"
           />
@@ -305,8 +325,8 @@ onBeforeUnmount(() => {
             position="self"
             :is-turn="seatIsTurn(selfSeatView.seat)"
             :seconds-left="countdownOf(selfSeatView.seat)"
-            :is-dealer="game.firstLeadSeat === selfSeatView.seat"
-            :dealer-label="isGongzhu ? '引' : '庄'"
+            :is-dealer="dealerSeat === selfSeatView.seat"
+            :dealer-label="dealerLabel"
             :is-group-owner="game.selfSeat === selfSeatView.seat && isGroupOwner"
             :compact="!isWaiting"
           />
@@ -392,6 +412,7 @@ onBeforeUnmount(() => {
             :interactive="!isSpectator"
             :dealing="game.dealing"
             :deal-token="game.dealToken"
+            :trump="game.trump"
             @update:sort-mode="sortMode = $event"
             @update:selected="selected = $event"
             @submit="submitPlay"
@@ -426,6 +447,7 @@ onBeforeUnmount(() => {
       :match="game.match"
       :seats="game.seats"
       :family-name="game.room?.rule_family_name || ''"
+      :family-code="game.room?.rule_family_code || ''"
       :is-host="game.isHost"
       :aborted="game.aborted"
       @close="resultOpen = false"

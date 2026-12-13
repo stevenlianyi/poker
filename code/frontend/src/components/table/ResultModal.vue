@@ -34,12 +34,15 @@ const props = withDefaults(
     match?: MatchView | null
     seats: SeatView[]
     familyName?: string
+    /** 玩法族代码：升级(双扣) 的抠底/级别口径按它切换（05 §4.5.2） */
+    familyCode?: string
     isHost?: boolean
     aborted?: boolean
   }>(),
   {
     match: null,
     familyName: '',
+    familyCode: '',
     isHost: false,
     aborted: false
   }
@@ -86,6 +89,26 @@ const rows = computed(() =>
 )
 
 const matchOver = computed(() => Boolean(props.result?.match_over))
+const isShuangkou = computed(() => props.familyCode === 'shuangkou')
+/** 升级(双扣) 本局摘要：只读 `detail`（抠底、合计、升级数、下一局庄家） */
+const shuangkouDetail = computed(() => {
+  const detail = (props.result?.detail || {}) as Record<string, unknown>
+  const squeeze = (detail.squeeze || {}) as Record<string, unknown>
+  return {
+    level: Number(detail.level_no || 0),
+    noTrump: Boolean(detail.no_trump),
+    defenderPoints: Number(detail.defender_points || 0),
+    squeezeTriggered: Boolean(squeeze.triggered),
+    squeezeScore: Number(squeeze.score || 0),
+    squeezeCount: Number(squeeze.count || 0),
+    bottomScore: Number(squeeze.bottom_score || 0),
+    total: Number(detail.total || 0),
+    promote: Number(detail.promote || 0),
+    side: String(detail.side || ''),
+    nextDealer: detail.next_dealer_seat === undefined ? null : Number(detail.next_dealer_seat),
+    bottomCount: Number((detail.bottom as Record<string, unknown> | undefined)?.count || 0)
+  }
+})
 const ranked = computed(() =>
   [...rows.value].sort((left, right) => {
     const leftRank = left.rank ?? 99
@@ -135,6 +158,40 @@ function brightList(seat: number): string {
       本场提前结束，已完成的局保留，未结算的这一局作废。
     </div>
 
+    <!-- 升级(双扣)：抠底与升级摘要（服务端 detail，前端不推算） -->
+    <div
+      v-if="isShuangkou && !showTotals"
+      class="mb-3 rounded-xl border border-gold-400/35 bg-gold-400/[0.06] px-3 py-2 text-[12px] text-ink-300/80"
+    >
+      <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>打 <span class="text-gold-300">{{ shuangkouDetail.level }}</span></span>
+        <span>{{ shuangkouDetail.noTrump ? '无主' : '有主' }}</span>
+        <span>闲家抓分 <span class="font-num text-cream-100">{{ shuangkouDetail.defenderPoints }}</span></span>
+        <span>
+          抠底
+          <span class="font-num" :class="shuangkouDetail.squeezeTriggered ? 'text-vermilion-400' : 'text-ink-300/60'">
+            {{ shuangkouDetail.squeezeTriggered ? shuangkouDetail.squeezeScore : 0 }}
+          </span>
+          <span v-if="shuangkouDetail.squeezeTriggered" class="text-ink-300/50">
+            （底分 {{ shuangkouDetail.bottomScore }} × {{ shuangkouDetail.squeezeCount }} 张）
+          </span>
+          <span v-else class="text-ink-300/50">（庄家保底）</span>
+        </span>
+        <span>合计 <span class="font-num text-cream-100">{{ shuangkouDetail.total }}</span></span>
+      </p>
+      <p class="mt-1">
+        <span v-if="shuangkouDetail.side === 'dealer'" class="text-gold-300">
+          庄家方升 {{ shuangkouDetail.promote }} 级
+        </span>
+        <span v-else class="text-jade-400">
+          闲家上台<template v-if="shuangkouDetail.promote > 0">并升 {{ shuangkouDetail.promote }} 级</template>
+        </span>
+        <span v-if="shuangkouDetail.nextDealer !== null" class="ml-2 text-ink-300/55">
+          下一局庄家：座位 {{ shuangkouDetail.nextDealer + 1 }}
+        </span>
+      </p>
+    </div>
+
     <div v-if="!showTotals" class="space-y-2">
       <div
         v-for="row in rows"
@@ -164,10 +221,10 @@ function brightList(seat: number): string {
     <!-- 总账：只读服务端 match.ranking / totals -->
     <div v-else class="space-y-2">
       <div class="flex items-center justify-between text-[11px] text-ink-300/60">
-        <span>累计总账（分低者优）</span>
+        <span>{{ isShuangkou ? '级别总账（级别高者优）' : '累计总账（分低者优）' }}</span>
         <span v-if="match">
           打满 {{ match.round_limit > 0 ? `${match.round_no}/${match.round_limit}` : `${match.round_no} 局` }}
-          <template v-if="match.target_score > 0"> · 目标 {{ match.target_score }}</template>
+          <template v-if="match.target_score && !isShuangkou"> · 目标 {{ match.target_score }}</template>
         </span>
       </div>
       <div
@@ -179,10 +236,19 @@ function brightList(seat: number): string {
           {{ row.rank ?? '—' }}
         </span>
         <span class="min-w-0 flex-1 truncate text-[13px] text-cream-100">{{ row.name }}</span>
-        <span class="font-num text-[15px]" :class="tone(row.total)">{{ signed(row.total) }}</span>
+        <span v-if="isShuangkou" class="font-num text-[15px] text-gold-300">打 {{ row.total }}</span>
+        <span v-else class="font-num text-[15px]" :class="tone(row.total)">{{ signed(row.total) }}</span>
       </div>
       <p v-if="match?.end_reason" class="text-[11px] text-ink-300/55">
-        结束原因：{{ match.end_reason === 'target_score' ? '累计分达标' : match.end_reason === 'round_limit' ? '打满局数' : match.end_reason }}
+        结束原因：{{
+          match.end_reason === 'target_score'
+            ? '累计分达标'
+            : match.end_reason === 'round_limit'
+              ? '打满局数'
+              : match.end_reason === 'pass_ace'
+                ? '过 A'
+                : match.end_reason
+        }}
       </p>
     </div>
 

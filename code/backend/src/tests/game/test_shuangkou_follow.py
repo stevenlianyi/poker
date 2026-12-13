@@ -1,0 +1,255 @@
+"""升级(双扣) 跟牌 / 毙牌 / 甩牌校验（07 §1.6；07 §5.4 用例 2、3、4、34、35）。
+
+- 有牌必跟、对子必跟对、拖拉机按总张数对齐；
+- 毙牌：全主牌 + 张数不少于领出 + **对子数不少于领出**；
+- 无主局只能用王毙（同一套判定的自然结果）；
+- 甩牌被管住按 strict 强制改出最小一组合法牌。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from game.base import EngineError
+from game.families.shuangkou.follow import (
+    enumerateFollows,
+    enumerateLeads,
+    leadOf,
+    validateFollow,
+    validateLead,
+)
+from game.families.shuangkou.patterns import patternOf
+from game.families.shuangkou.trick import beats
+from tests.game.shuangkouFixture import cards, trumpOf
+
+
+def _lead(cardList, trump) -> dict:
+    return leadOf(cardList, trump)
+
+
+def _ids(cardList) -> list[str]:
+    return sorted(card.id for card in cardList)
+
+
+# ---------------------------------------------------------------- 毙牌
+
+
+def test_ruff_with_two_pairs_is_legal():
+    """打 10、主 ♠：副牌 2 对，用主牌 2 对毙 → 合法（07 §5.4 用例 2）。"""
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0", "H6#1", "H7#0", "H7#1"), trump)
+    hand = cards("S2#0", "S2#1", "S3#0", "S3#1", "SA#0")
+    validateFollow(hand, cards("S2#0", "S2#1", "S3#0", "S3#1"), lead, trump)
+
+
+def test_ruff_without_pairs_is_illegal():
+    """同样 2 对，用 4 张互不成对的主牌毙 → 非法（0 对 < 2 对，07 §5.4 用例 3）。"""
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0", "H6#1", "H7#0", "H7#1"), trump)
+    hand = cards("S2#0", "S3#0", "S4#0", "S5#0")
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, cards("S2#0", "S3#0", "S4#0", "S5#0"), lead, trump)
+    assert error.value.code == "ILLEGAL_PLAY"
+    assert "毙牌结构不足" in error.value.message
+
+
+def test_no_trump_can_only_ruff_with_jokers():
+    """无主局没有主花色牌，只能用王毙（07 §1.6 表）：非王牌只能垫、赢不了。"""
+    trump = trumpOf(7, None)
+    lead = _lead(cards("H6#0", "H6#1"), trump)
+    # 手里没有 ♥，出 ♠2♠2 只是垫牌：合法，但压不过领出
+    discard = cards("S2#0", "S2#1")
+    validateFollow(discard, discard, lead, trump)
+    assert beats(
+        {"cards": discard, "pattern": patternOf(discard, trump)},
+        {"cards": lead["cards"], "pattern": lead["pattern"]},
+        lead,
+        trump,
+    ) is False
+    # 一对王既能毙、也能赢
+    ruff = cards("JOKER_BIG#0", "JOKER_BIG#1")
+    validateFollow(ruff, ruff, lead, trump)
+    assert beats(
+        {"cards": ruff, "pattern": patternOf(ruff, trump)},
+        {"cards": lead["cards"], "pattern": lead["pattern"]},
+        lead,
+        trump,
+    ) is True
+
+
+def test_ruff_must_not_be_shorter_than_lead():
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0", "H6#1", "H7#0", "H7#1"), trump)
+    hand = cards("S2#0", "S2#1", "S3#0", "S3#1")
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, cards("S2#0", "S2#1"), lead, trump)
+    assert error.value.code == "WRONG_CARD_COUNT"
+
+
+# ---------------------------------------------------------------- 跟牌结构
+
+
+def test_follow_must_use_lead_suit_when_available():
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0"), trump)
+    hand = cards("H9#0", "S3#0")
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, cards("S3#0"), lead, trump)
+    assert error.value.code == "ILLEGAL_PLAY"
+    validateFollow(hand, cards("H9#0"), lead, trump)
+
+
+def test_follow_tractor_by_total_count_only():
+    """领 4 张 主7对+副7对，下家持 AA+KK 必须跟（结构不必相同，07 §5.4 用例 34）。"""
+    trump = trumpOf(7, "S")
+    lead = _lead(cards("S7#0", "S7#1", "H7#0", "H7#1"), trump)
+    hand = cards("SA#0", "SA#1", "SK#0", "SK#1")
+    validateFollow(hand, cards("SA#0", "SA#1", "SK#0", "SK#1"), lead, trump)
+
+
+def test_follow_tractor_without_pairs_falls_back_to_singles():
+    """手里一个对子都没有 → 只能跟单（07 §1.6：无对再跟单，视为最小）。"""
+    trump = trumpOf(7, "S")
+    lead = _lead(cards("S7#0", "S7#1", "H7#0", "H7#1"), trump)
+    hand = cards("SA#0", "SK#0", "SQ#0", "SJ#0")
+    validateFollow(hand, cards("SA#0", "SK#0", "SQ#0", "SJ#0"), lead, trump)
+
+
+def test_follow_tractor_must_use_pairs_when_available():
+    """手里有 2 个对子却全出单张 → 对子不足，非法（07 §1.6 第 2、3 条）。"""
+    trump = trumpOf(7, "S")
+    lead = _lead(cards("S7#0", "S7#1", "H7#0", "H7#1"), trump)
+    hand = cards("SA#0", "SA#1", "SK#0", "SK#1", "SQ#0", "SJ#0")
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, cards("SA#0", "SK#0", "SQ#0", "SJ#0"), lead, trump)
+    assert error.value.code == "ILLEGAL_PLAY"
+    validateFollow(hand, cards("SA#0", "SA#1", "SK#0", "SK#1"), lead, trump)
+
+
+def test_follow_eight_card_tractor_must_fill_all_cards():
+    """领 8 张 4 组对子，跟家必须出满 8 张，不能只出 4 张（07 §5.4 用例 35）。"""
+    trump = trumpOf(2, "H")  # 主 ♥，黑桃是副牌
+    lead = _lead(
+        cards("SA#0", "SA#1", "SK#0", "SK#1", "SQ#0", "SQ#1", "SJ#0", "SJ#1"),
+        trump,
+    )
+    hand = cards(
+        "S9#0", "S9#1", "S8#0", "S8#1", "S6#0", "S6#1", "S7#0", "S7#1", "S5#0", "S4#0"
+    )
+    # 只出 66+77（4 张）→ 张数不符
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, cards("S6#0", "S6#1", "S7#0", "S7#1"), lead, trump)
+    assert error.value.code == "WRONG_CARD_COUNT"
+    # 出满 8 张但只有 2 个对子 → 对子不足
+    weak = cards("S9#0", "S9#1", "S8#0", "S8#1", "S5#0", "S4#0", "S6#0", "S7#0")
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, weak, lead, trump)
+    assert error.value.code == "ILLEGAL_PLAY"
+    # 出满 8 张且 4 个对子 → 合法
+    strong = cards("S9#0", "S9#1", "S8#0", "S8#1", "S6#0", "S6#1", "S7#0", "S7#1")
+    validateFollow(hand, strong, lead, trump)
+
+
+def test_follow_count_must_match_lead():
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0", "H6#1"), trump)
+    hand = cards("H9#0", "H9#1", "H8#0")
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, cards("H9#0"), lead, trump)
+    assert error.value.code == "WRONG_CARD_COUNT"
+
+
+def test_follow_pair_when_lead_is_pair():
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0", "H6#1"), trump)
+    hand = cards("H9#0", "H8#0", "H9#1")
+    # 手里有 ♥9 对子，必须跟对子
+    validateFollow(hand, cards("H9#0", "H9#1"), lead, trump)
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, cards("H9#0", "H8#0"), lead, trump)
+    assert error.value.code == "ILLEGAL_PLAY"
+
+
+# ---------------------------------------------------------------- 甩牌
+
+
+def test_throw_beaten_is_forced_to_smallest_component():
+    """甩牌 ♠A♠K♠Q，下家持 ♠A → 强制改出 ♠Q（07 §5.4 用例 4）。"""
+    trump = trumpOf(2, "H")
+    hand = cards("SA#0", "SK#0", "SQ#0", "D3#0")
+    others = [cards("SA#1", "D4#0"), cards("C3#0"), cards("C4#0")]
+    result = validateLead(hand, cards("SA#0", "SK#0", "SQ#0"), trump, others, True)
+    assert result["corrected"] is True
+    assert [card.key for card in result["cards"]] == ["SQ"]
+    assert "甩牌被管住" in result["reason"]
+
+
+def test_throw_not_beaten_plays_all_cards():
+    trump = trumpOf(2, "H")
+    hand = cards("SA#0", "SK#0", "SQ#0", "D3#0")
+    others = [cards("S9#0"), cards("C3#0"), cards("C4#0")]
+    result = validateLead(hand, cards("SA#0", "SK#0", "SQ#0"), trump, others, True)
+    assert result["corrected"] is False
+    assert len(result["cards"]) == 3
+
+
+def test_throw_beaten_by_ruff_is_corrected():
+    """甩的是副牌、对手缺门且主牌够 → 也算被管住（07 §1.6「其余三家都管不住」）。"""
+    trump = trumpOf(2, "H")
+    hand = cards("SA#0", "SK#0", "SQ#0", "D3#0")
+    others = [cards("H5#0", "H6#0", "H7#0"), cards("C3#0"), cards("C4#0")]
+    result = validateLead(hand, cards("SA#0", "SK#0", "SQ#0"), trump, others, True)
+    assert result["corrected"] is True
+
+
+def test_throw_beaten_raises_when_strict_disabled():
+    trump = trumpOf(2, "H")
+    hand = cards("SA#0", "SK#0", "SQ#0")
+    others = [cards("SA#1"), cards("C3#0"), cards("C4#0")]
+    with pytest.raises(EngineError) as error:
+        validateLead(hand, cards("SA#0", "SK#0", "SQ#0"), trump, others, False)
+    assert error.value.code == "ILLEGAL_PLAY"
+
+
+# ---------------------------------------------------------------- 合法动作枚举
+
+
+def test_enumerate_leads_contains_singles_pairs_and_tractors():
+    trump = trumpOf(2, "H")
+    hand = cards("SA#0", "SA#1", "SK#0", "SK#1", "H5#0")
+    options = enumerateLeads(hand, trump)
+    kinds = {option["kind"] for option in options}
+    assert "single" in kinds
+    assert "pair" in kinds
+    assert "tractor" in kinds
+
+
+def test_enumerate_follows_returns_only_legal_options():
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0", "H6#1"), trump)
+    hand = cards("H9#0", "H8#0", "H9#1", "S3#0")
+    options = enumerateFollows(hand, lead, trump)
+    assert options
+    for option in options:
+        validateFollow(hand, option["cards"], lead, trump)
+        assert len(option["cards"]) == 2
+        assert all(card.suit == "H" for card in option["cards"])
+
+
+def test_enumerate_follows_minimal_first():
+    """枚举第一条是最小合法跟牌（超时自动出牌用的就是它）。"""
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0", "H6#1"), trump)
+    hand = cards("H9#0", "H9#1", "H8#0", "H8#1")
+    options = enumerateFollows(hand, lead, trump)
+    first = options[0]["cards"]
+    assert patternOf(first, trump).kind == "pair"
+    assert min(card.order for card in first) <= 9
+
+
+def test_enumerate_follows_includes_ruff_when_void():
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0", "H6#1"), trump)
+    hand = cards("S2#0", "S2#1", "D3#0")
+    options = enumerateFollows(hand, lead, trump)
+    assert any(option["kind"] == "ruff" for option in options)

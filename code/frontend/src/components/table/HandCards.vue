@@ -4,12 +4,14 @@ import { computed, ref } from 'vue'
 import CardBadge from './CardBadge.vue'
 import CardFace from '../CardFace.vue'
 import { cardInfo, rankOf, splitCardKey, suitOrderOf } from '../../utils/cards'
+import type { TrumpView } from '../../types'
 
 /**
  * 手牌（05 §4.5.4、§5.3）。
  *
  * - 默认点数降序 + 花色 `♠♥♣♦`；可切「按花色」；排序只改显示，不改牌 ID；
  * - 同一 `card_key` 折叠为一张 + `×n`，点角标展开；**任何情况下都保留数量**；
+ * - 升级(双扣)：主牌 / 级牌金框，无主局王牌金框（05 §4.5.2）；
  * - 选中 `translateY(-10px)` + `shadow-gold`；不可用牌 `opacity-45`；
  * - ←→ 移动焦点，Enter 提交、Space 选中/取消、Esc 清空。
  */
@@ -30,6 +32,8 @@ const props = withDefaults(
     interactive?: boolean
     dealing?: boolean
     dealToken?: number
+    /** 升级(双扣)：主牌口径（服务端 `trump` 段），只用于金框显示 */
+    trump?: TrumpView | null
   }>(),
   {
     sortMode: 'rank',
@@ -39,7 +43,8 @@ const props = withDefaults(
     playable: () => [],
     interactive: true,
     dealing: false,
-    dealToken: 0
+    dealToken: 0,
+    trump: null
   }
 )
 
@@ -54,6 +59,28 @@ const container = ref<HTMLElement | null>(null)
 
 const playableSet = computed(() => new Set(props.playable))
 const dimEnabled = computed(() => props.interactive && playableSet.value.size > 0)
+
+/** 主牌 / 级牌金框（05 §4.5.2）：有主局看主花色与级牌，无主局只看王 */
+const goldKeys = computed(() => {
+  const view = props.trump
+  const result = new Set<string>()
+  if (!view) return result
+  const level = Number(view.level || 0)
+  for (const id of props.cards) {
+    const info = cardInfo(id)
+    if (info.isJoker) {
+      result.add(info.key)
+      continue
+    }
+    if (view.no_trump) continue
+    if (info.suit === view.suit || (level > 0 && info.rank === level)) result.add(info.key)
+  }
+  return result
+})
+
+function isGold(key: string): boolean {
+  return goldKeys.value.has(key)
+}
 
 const groups = computed<CardGroup[]>(() => {
   const map = new Map<string, string[]>()
@@ -258,6 +285,7 @@ function onKeydown(event: KeyboardEvent): void {
               :card-key="group.ids[0]"
               :selected="groupSelected(group)"
               :dim="isDimmed(group)"
+              :gold="isGold(group.key)"
               eager
             >
               <span class="absolute right-0 top-0 flex flex-col items-end gap-0.5 p-0.5">
@@ -304,7 +332,13 @@ function onKeydown(event: KeyboardEvent): void {
             :aria-label="cardButtonLabel(id, group.ids.length)"
             @click="toggleCard(id)"
           >
-            <CardFace :card-key="id" :selected="isSelected(id)" :dim="isDimmed(group)" eager>
+            <CardFace
+              :card-key="id"
+              :selected="isSelected(id)"
+              :dim="isDimmed(group)"
+              :gold="isGold(group.key)"
+              eager
+            >
               <span class="absolute right-0 top-0 flex flex-col items-end gap-0.5 p-0.5">
                 <CardBadge
                   v-if="brightCards.includes(id)"

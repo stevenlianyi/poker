@@ -16,7 +16,9 @@ from __future__ import annotations
 __all__ = ["SNAPSHOT_SCHEMA_VERSION", "buildSnapshot", "roomView", "seatView", "welcomePayload"]
 
 # 快照结构版本（03 §6.1）：字段增减都要 +1
-SNAPSHOT_SCHEMA_VERSION = 1
+# v2（S10）：新增 `trump` / `score`，并把 `level_no` / `trump_mode` / `trump_suit` /
+# `teams` / `bottom` 接到引擎的 TRUMP 上下文（升级(双扣) 无主局 `trump_suit=null`）
+SNAPSHOT_SCHEMA_VERSION = 2
 
 
 def _ruleBrief(actor) -> dict:
@@ -139,14 +141,17 @@ def buildSnapshot(actor, viewerSeat: int | None, viewerLoginID: str = "") -> dic
         or ("waiting" if actor.status == "waiting" else actor.status),
         "sub_phase": (engineState or {}).get("sub_phase"),
         "turn": (engineState or {}).get("turn"),
-        "level_no": 0,
-        "trump_mode": None,
-        "trump_suit": None,
-        "teams": [],
+        # 升级(双扣) 的 TRUMP 上下文：`trump_suit` 为 null 即无主局（07 §1.2、04 §9.6）
+        "level_no": int((engineState or {}).get("level_no") or 0),
+        "trump_mode": (engineState or {}).get("trump_mode"),
+        "trump_suit": (engineState or {}).get("trump_suit"),
+        "trump": (engineState or {}).get("trump"),
+        "teams": list((engineState or {}).get("teams") or []),
         "hand": list((engineState or {}).get("hand") or []),
         "legal": legal,
         "trick": (engineState or {}).get("trick"),
-        "bottom": None,
+        "bottom": (engineState or {}).get("bottom"),
+        "score": (engineState or {}).get("score"),
         "tribute": None,
         "reveal": (engineState or {}).get("reveal"),
         "deadline": actor.currentDeadline(),

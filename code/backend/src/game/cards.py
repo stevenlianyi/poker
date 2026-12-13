@@ -104,7 +104,13 @@ def orderRank(rank: int) -> int:
 
 
 def cardKey(suit: str, rank: int) -> str:
-    """不含副序号的牌键（`SQ` / `S10` / `D2`）。"""
+    """不含副序号的牌键（`SQ` / `S10` / `D2` / `JOKER_BIG`）。
+
+    王的键按 05 §5.1 的 56 个 `card_key` 固定为 `JOKER_SMALL` / `JOKER_BIG`
+    （**名称按颜色、规则按大小**，不得互换），因此不能走「花色 + 点数标签」的拼法。
+    """
+    if suit == SUIT_JOKER:
+        return "JOKER_BIG" if int(rank) == RANK_JOKER_BIG else "JOKER_SMALL"
     return f"{suit}{rankLabel(rank)}"
 
 

@@ -25,6 +25,8 @@ const props = withDefaults(
     selected?: boolean
     /** 最后出牌/可跟牌高亮 */
     highlight?: boolean
+    /** 主牌 / 级牌金框（05 §4.5.2，升级(双扣)） */
+    gold?: boolean
     /** 首屏手牌用 eager */
     eager?: boolean
   }>(),
@@ -35,6 +37,7 @@ const props = withDefaults(
     dim: false,
     selected: false,
     highlight: false,
+    gold: false,
     eager: false
   }
 )
@@ -61,6 +64,7 @@ const shellClass = computed(() => [
   props.widthClass,
   props.selected ? '-translate-y-2.5 shadow-gold' : 'shadow-card',
   props.highlight ? 'ring-1 ring-gold-300' : '',
+  props.gold && !props.highlight ? 'ring-1 ring-gold-400/80' : '',
   props.dim ? 'opacity-45' : ''
 ])
 </script>

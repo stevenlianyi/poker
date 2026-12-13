@@ -209,6 +209,43 @@ export interface RevealCount {
   dim: number
 }
 
+/** 升级(双扣) 主牌口径（05 §4.5.2）：有主局给花色字形 + 中文名，无主局给胶囊 */
+export interface TrumpView {
+  mode: 'suit' | 'noTrump' | string
+  no_trump: boolean
+  level: number
+  level_label: string
+  suit: string | null
+  suit_name: string
+  suit_glyph: string
+  level_as_trump: boolean
+  trump_count: number
+}
+
+/** 升级(双扣) 抠底（07 §1.8）：只有闲家赢末轮才触发 */
+export interface SqueezeView {
+  triggered: boolean
+  score: number
+  count: number
+  bottom_score: number
+  reason: string
+}
+
+/** 升级(双扣) 本局记分口径（服务端 `score` 段，前端只展示） */
+export interface ScoreView {
+  dealer_seat: number
+  dealer_team: number
+  level_no: number
+  trump_suit: string | null
+  trump_mode: string | null
+  defender_points: number
+  bottom_score: number | null
+  squeeze: SqueezeView | null
+  total: number | null
+  threshold: number
+  turn_timeout: TurnTimeoutView
+}
+
 export interface SeatView {
   seat: number
   occupied?: boolean
@@ -278,6 +315,11 @@ export interface MatchView {
   ranking: MatchRank[]
   over: boolean
   end_reason: string | null
+  /** 升级(双扣)：两队级别 / 当前庄家 / 本局级别（服务端 `session.asDict()` 透传） */
+  levels?: number[]
+  teams?: Array<{ team_no: number; level_no: number }>
+  dealer_seat?: number
+  level_no?: number
 }
 
 export interface RoundResult {
@@ -336,10 +378,14 @@ export interface Snapshot {
   trump_mode?: string | null
   trump_suit?: string | null
   teams?: Array<{ team_no: number; level_no: number }>
+  /** 升级(双扣)：主牌口径（级牌 + 主花色 / 无主胶囊） */
+  trump?: TrumpView | null
+  /** 升级(双扣)：本局记分口径（庄家、闲家抓分、抠底、底分） */
+  score?: ScoreView | null
   hand: string[]
   legal: { actions: LegalAction[] }
   trick: TrickView | null
-  bottom?: { count: number; buried: boolean } | null
+  bottom?: { count: number; buried: boolean; score?: number | null } | null
   tribute?: Record<string, unknown> | null
   reveal: RevealView | null
   /** epoch 秒；限时关闭时恒 null（04 §9.6） */
