@@ -122,3 +122,45 @@ export const api = {
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   del: <T>(path: string) => request<T>('DELETE', path)
 }
+
+export interface ETagResult<T> {
+  /** 304 时为 null（响应体为空），调用方用本地缓存 */
+  data: T | null
+  etag: string
+  notModified: boolean
+}
+
+/**
+ * 带 `If-None-Match` 的 GET（04 §8 皮肤清单 / manifest）。
+ *
+ * 304 不是错误：返回 `notModified=true` 且不抛异常。401/错误口径与 `request()` 一致，
+ * 避免皮肤页在会话过期时表现与其他页面不同。
+ */
+export async function getWithEtag<T>(path: string, etag = ''): Promise<ETagResult<T>> {
+  const headers: Record<string, string> = {}
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (etag) headers['If-None-Match'] = etag
+
+  const response = await fetch(`${BASE}${path}`, { headers })
+  const nextEtag = response.headers.get('ETag') || ''
+
+  if (response.status === 304) {
+    return { data: null, etag: nextEtag || etag, notModified: true }
+  }
+
+  const text = await response.text()
+  const payload = text ? safeParse(text) : null
+  const code = typeof payload?.code === 'string' ? payload.code : ''
+
+  if (response.status === 401 && code === 'UNAUTHORIZED') {
+    handleUnauthorized()
+    throw new ApiError(401, '登录已失效，请重新登录', 'UNAUTHORIZED')
+  }
+
+  if (!response.ok) {
+    throw new ApiError(response.status, userMessage(payload, '请求失败，请稍后再试'), code)
+  }
+
+  return { data: payload as T, etag: nextEtag, notModified: false }
+}

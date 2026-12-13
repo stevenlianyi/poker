@@ -31,6 +31,23 @@ const RANK_BY_FACE: Record<string, number> = {
 
 export const JOKER_KEYS = { small: 'JOKER_SMALL', big: 'JOKER_BIG' } as const
 
+/** 05 §5.1 的牌面字面值顺序：2…10、J、Q、K、A（A 在 K 之后） */
+const CARD_RANK_FACES = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'] as const
+
+/**
+ * 56 个 card_key，按 05 §5.1 分组。
+ *
+ * 只用于管理页的「56 槽位」展示与清单缺键时的兜底；
+ * 牌桌渲染仍以服务端下发的牌实例为准，不在前端判规则。
+ */
+export const CARD_KEY_GROUPS: Array<{ name: string; keys: string[] }> = [
+  ...SUIT_ORDER.map((suit) => ({
+    name: SUIT_NAMES[suit],
+    keys: CARD_RANK_FACES.map((face) => `${suit}${face}`)
+  })),
+  { name: '王与牌背', keys: [JOKER_KEYS.small, JOKER_KEYS.big, 'BACK_BLUE', 'BACK_RED'] }
+]
+
 export interface CardKeyParts {
   /** 不带 `#deck_index` 的资源键，如 `S7`、`JOKER_BIG` */
   key: string

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { cardAssetUrl, cardInfo } from '../utils/cards'
+import { FALLBACK_SKIN_CODE, cardAssetUrl, cardInfo } from '../utils/cards'
 
 /**
  * 牌面（05 §5.2、§5.3）。
  *
  * - 只用 `<img>` 显示 SVG；缺图时 `onerror` 切到 CSS 牌面（白底圆角 + 花色字形 + 点数），
  *   不抛异常、不阻塞页面（浏览器仍会在网络面板记一条 404，这是资源缺失的必然结果）；
+ * - 整皮肤不可用（自定义皮肤任意一张 404）先回退 `cc0-classic` 再加载一次，
+ *   回退后仍失败才走 CSS 牌面（05 §5.5）；内置皮肤本身就是兜底，不重复请求；
  * - 角标走默认插槽，是独立 DOM 节点，不参与缺图分支（05 §5.3 硬约束）；
  * - 宽度不小于 44px，横屏 667×375 也不压缩（05 §7）。
  */
@@ -43,16 +45,37 @@ const props = withDefaults(
 )
 
 const failed = ref(false)
+/** 自定义皮肤加载失败后，是否已切到内置牌组再试一次（05 §5.5） */
+const useFallbackSkin = ref(false)
 
 watch(
   () => [props.cardKey, props.skinCode],
   () => {
     failed.value = false
+    useFallbackSkin.value = false
   }
 )
 
 const info = computed(() => cardInfo(props.cardKey))
-const src = computed(() => cardAssetUrl(props.cardKey, props.skinCode))
+const effectiveSkin = computed(() =>
+  useFallbackSkin.value ? FALLBACK_SKIN_CODE : props.skinCode || FALLBACK_SKIN_CODE
+)
+const src = computed(() => cardAssetUrl(props.cardKey, effectiveSkin.value))
+const usingFallback = computed(
+  () =>
+    !useFallbackSkin.value &&
+    Boolean(props.skinCode) &&
+    props.skinCode !== FALLBACK_SKIN_CODE
+)
+
+/** 缺图两级回退：自定义皮肤 → 内置牌组 → CSS 牌面 */
+function onImageError(): void {
+  if (usingFallback.value) {
+    useFallbackSkin.value = true
+    return
+  }
+  failed.value = true
+}
 
 const sizeStyle = computed(() =>
   props.width > 0 ? { width: `${Math.max(44, props.width)}px` } : undefined
@@ -113,7 +136,7 @@ const shellClass = computed(() => [
         :loading="eager ? 'eager' : 'lazy'"
         decoding="async"
         draggable="false"
-        @error="failed = true"
+        @error="onImageError"
       />
     </div>
 

@@ -4882,4 +4882,60 @@ def query_pk_group_ranking(groupID, ruleFamilyCode, orderMode = "winrate", limit
     return _queryRows(sqlStr, tuple(values))
 
 
-#===== 手写查询区（S12）end =====
+#===== 手写查询区（S13）：皮肤与牌面资源 =====
+#纪律同 S4/S12：按 groupID 过滤、列表带 LIMIT、软删在本区统一过滤。
+#一期只有内置皮肤（groupID=0），群自定义列结构已留好但不开放上传（05 §5.5）。
+
+_SKIN_COLUMNS = (
+    "recID,skinCode,skinName,groupID,previewFileID,cardAspect,defaultFlag,"
+    "skinStatus,sortOrder,ownerLoginID,modifyYMDHMS"
+)
+_SKIN_ASSET_COLUMNS = (
+    "recID,skinID,groupID,cardKey,fileID,width,height,fileSize,sortOrder"
+)
+
+
+def query_pk_skin_by_code(skinCode, includeDeleted = False):
+    """按 skinCode 取皮肤（幂等键）；不存在返回 {}。"""
+    code = str(skinCode or "").strip()
+    if not code:
+        return {}
+    rows = queryTableGeneral(
+        PK_SKIN_TABLE,
+        condList = [["skinCode", "=", code]],
+        order = "create",
+        limitNum = 1,
+        delFlag = "" if includeDeleted else "0",
+    )
+    return rows[0] if rows else {}
+
+
+def query_pk_skin_list(groupID, limitNum = _DEF_QUERY_LIMIT_MAX):
+    """本群可见皮肤：全局内置（groupID=0）+ 本群自定义，只列 ENABLED（02 §4）。"""
+    sqlStr = (
+        "SELECT %s FROM %s WHERE groupID IN (0, %%s) AND skinStatus = 'ENABLED' AND delFlag = '0' "
+        "ORDER BY groupID ASC, sortOrder ASC, recID ASC LIMIT %%s"
+    ) % (_SKIN_COLUMNS, PK_SKIN_TABLE)
+    return _queryRows(
+        sqlStr,
+        (toIntSafe(groupID), clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX)),
+    )
+
+
+def query_pk_skin_asset_list(skinID, limitNum = _DEF_QUERY_LIMIT_MAX):
+    """按皮肤取资源行（delFlag='0'），按 sortOrder 排序（02 §4）。"""
+    skinID = toIntSafe(skinID)
+    if skinID <= 0:
+        # 同 query_pk_group_by_id：入口挡住 0，避免退化成「取全部皮肤的资源」
+        return []
+    sqlStr = (
+        "SELECT %s FROM %s WHERE skinID = %%s AND delFlag = '0' "
+        "ORDER BY sortOrder ASC, recID ASC LIMIT %%s"
+    ) % (_SKIN_ASSET_COLUMNS, PK_SKIN_ASSET_TABLE)
+    return _queryRows(
+        sqlStr,
+        (skinID, clampLimit(limitNum, maxNum = _DEF_QUERY_LIMIT_MAX)),
+    )
+
+
+#===== 手写查询区（S13）end =====

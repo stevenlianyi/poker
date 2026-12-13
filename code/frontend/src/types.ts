@@ -605,3 +605,30 @@ export interface GameFinished {
   scores: FinishedScore[]
   reason: string | null
 }
+
+/** 04 §8 #38：皮肤摘要 + `card_key -> url`（`assets` 恒 56 条，05 §5.1） */
+export interface SkinInfo {
+  skin_code: string
+  skin_name: string
+  group_id: number
+  builtin: boolean
+  card_aspect: number
+  is_default: boolean
+  asset_count: number
+  preview_url: string
+  assets: Record<string, string>
+}
+
+export interface SkinList {
+  skins: SkinInfo[]
+  /** 整皮肤不可用时统一回退的编码（05 §5.5） */
+  fallback: string
+}
+
+/** 04 §8 #39：单皮肤资源清单（带 ETag） */
+export interface SkinManifest {
+  skin_code: string
+  card_aspect: number
+  fallback: string
+  assets: Record<string, string>
+}
