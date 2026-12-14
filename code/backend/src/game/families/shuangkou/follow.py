@@ -2,7 +2,8 @@
 
 五条硬规则（全部落在本模块，引擎只调用）：
 
-1. **有牌必跟**：领出组 G（花色或主牌组），手里有 G 必须跟 G。
+1. **有牌必跟**：领出组 G（花色或主牌组），手里有 G 必须跟 G；若 G 不足应出张数
+   （部分缺门），先跟完手中全部 G，不足部分用任意副牌垫足（垫牌视为最小）。
 2. **对子必跟对**：领出含 `k` 个对子时，跟牌至少凑出 `min(k, 手里 G 的对子数, 张数/2)` 个对子
    （07 §5.4 用例 35：8 张 `AAAA+KKKK` 必须出满 8 张，不能只出 4 张的 `66+77`）。
 3. **拖拉机按总张数对齐**：只要求总张数一致，不要求每组张数一致
@@ -182,23 +183,41 @@ def validateFollow(hand, cards, lead: dict, trump) -> None:
     played = patternOf(cards, trump)
 
     if pool:
-        # ① 有牌必跟：必须全部是领出组的牌
-        if any(trump.group(card) != group for card in cards):
-            raise EngineError("ILLEGAL_PLAY", f"手里有{_groupName(group, trump)}，必须跟同组牌")
         if len(pool) >= expected:
+            # ① 有牌必跟：必须全部是领出组的牌
+            if any(trump.group(card) != group for card in cards):
+                raise EngineError(
+                    "ILLEGAL_PLAY",
+                    f"手里有{_groupName(group, trump)}，必须跟同组牌",
+                )
             need = _requiredPairs(leadPattern.pairs, len(_pairUnits(pool, trump)), expected)
             if played.pairs < need:
                 raise EngineError(
                     "ILLEGAL_PLAY",
                     f"领出有 {leadPattern.pairs} 个对子，至少跟出 {need} 个对子",
                 )
+            return
+        # ② 部分缺门：先跟出手中全部该组牌，其余用任意副牌补足（垫牌视为最小）
+        playedIDs = {card.id for card in cards}
+        if any(card.id not in playedIDs for card in pool):
+            raise EngineError(
+                "ILLEGAL_PLAY",
+                f"手里有{_groupName(group, trump)}，必须先跟出全部该组牌",
+            )
+        need = _requiredPairs(leadPattern.pairs, len(_pairUnits(pool, trump)), expected)
+        groupPlayed = [card for card in cards if trump.group(card) == group]
+        if len(_pairUnits(groupPlayed, trump)) < need:
+            raise EngineError(
+                "ILLEGAL_PLAY",
+                f"领出有 {leadPattern.pairs} 个对子，至少跟出 {need} 个对子",
+            )
         return
 
-    # ② 缺门：垫牌或毙牌
+    # ③ 完全缺门：垫牌或毙牌
     if not played.is_trump:
         # 垫牌：任意张数对齐即可（不能赢，07 §1.7）
         return
-    # ③ 毙牌：全主牌 + 张数不少于领出 + 对子数不少于领出（07 §1.6）
+    # ④ 毙牌：全主牌 + 张数不少于领出 + 对子数不少于领出（07 §1.6）
     if played.count < leadPattern.count:
         raise EngineError("ILLEGAL_PLAY", "毙牌张数不能少于领出")
     if played.pairs < leadPattern.pairs:
@@ -362,24 +381,39 @@ def enumerateFollows(hand, lead: dict, trump, limit: int = LEGAL_LIMIT) -> list[
         return []
     group = leadPattern.group
     pool = _groupCards(hand, group, trump)
+    partial = bool(pool) and len(pool) < expected
     need = 0
-    if pool and len(pool) >= expected:
+    if pool:
         need = _requiredPairs(leadPattern.pairs, len(_pairUnits(pool, trump)), expected)
 
     raw: list[list] = []
-    source = pool if pool else list(hand)
-    minimal = _minimalFollow(hand, source, expected, need, trump)
-    if minimal:
-        raw.append(minimal)
-    if not pool:
-        ruff = _minimalRuff(hand, expected, leadPattern.pairs, trump)
-        if ruff:
-            raw.append(ruff)
-    ordered = _sortByPower(source, trump)
-    for index, combo in enumerate(combinations(ordered, expected)):
-        if index >= _COMBO_LIMIT:
-            break
-        raw.append(list(combo))
+    if partial:
+        # 部分缺门：必须先出全部该组牌，再从未含该组的手牌里补足张数
+        minimal = _minimalFollow(hand, pool, expected, need, trump)
+        if minimal:
+            raw.append(minimal)
+        poolIDs = {card.id for card in pool}
+        rest = [card for card in hand if card.id not in poolIDs]
+        for index, combo in enumerate(
+            combinations(_sortByPower(rest, trump), expected - len(pool))
+        ):
+            if index >= _COMBO_LIMIT:
+                break
+            raw.append(list(pool) + list(combo))
+    else:
+        source = pool if pool else list(hand)
+        minimal = _minimalFollow(hand, source, expected, need, trump)
+        if minimal:
+            raw.append(minimal)
+        if not pool:
+            ruff = _minimalRuff(hand, expected, leadPattern.pairs, trump)
+            if ruff:
+                raw.append(ruff)
+        ordered = _sortByPower(source, trump)
+        for index, combo in enumerate(combinations(ordered, expected)):
+            if index >= _COMBO_LIMIT:
+                break
+            raw.append(list(combo))
 
     result: list[dict] = []
     seen: set[tuple[str, ...]] = set()

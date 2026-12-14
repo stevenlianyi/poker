@@ -44,6 +44,15 @@ def test_tractor_requires_consecutive_ranks():
     assert patternOf(gap, trump).kind != PATTERN_TRACTOR
 
 
+def test_level_cards_break_tractor_when_level_is_seven():
+    """♦7♦7♦8♦8：级牌非 7 时是方片拖拉机；级牌 = 7 且有主时 ♦7 是主牌，混组为 MIXED。"""
+    normal = trumpOf(2, "S")
+    assert patternOf(cards("D7#0", "D7#1", "D8#0", "D8#1"), normal).kind == PATTERN_TRACTOR
+
+    levelSeven = trumpOf(7, "S")
+    assert patternOf(cards("D7#0", "D7#1", "D8#0", "D8#1"), levelSeven).kind == PATTERN_MIXED
+
+
 def test_multi_pair_per_rank_in_four_decks():
     """4 副牌同一级别可有多组对子：AAAA+KKKK = 4 组对子 = 8 张拖拉机。"""
     trump = trumpOf(7, "S", decks=4)

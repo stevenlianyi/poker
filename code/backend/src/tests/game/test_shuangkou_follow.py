@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from game.base import EngineError
+from game.families.shuangkou.engine import PHASE_PLAY
 from game.families.shuangkou.follow import (
     enumerateFollows,
     enumerateLeads,
@@ -20,7 +21,7 @@ from game.families.shuangkou.follow import (
 )
 from game.families.shuangkou.patterns import patternOf
 from game.families.shuangkou.trick import beats
-from tests.game.shuangkouFixture import cards, trumpOf
+from tests.game.shuangkouFixture import cards, engineOf, trumpOf
 
 
 def _lead(cardList, trump) -> dict:
@@ -148,6 +149,69 @@ def test_follow_eight_card_tractor_must_fill_all_cards():
     # 出满 8 张且 4 个对子 → 合法
     strong = cards("S9#0", "S9#1", "S8#0", "S8#1", "S6#0", "S6#1", "S7#0", "S7#1")
     validateFollow(hand, strong, lead, trump)
+
+
+def test_partial_void_follow_fills_with_side_cards_and_is_legal():
+    """领 ♦7♦7♦8♦8，跟家只有 2 张方片 → 必须跟完 2 张方片 + 2 张副牌补足（07 §1.6）。"""
+    trump = trumpOf(2, "S")  # 级牌 2，方片 7788 是普通拖拉机
+    lead = _lead(cards("D7#0", "D7#1", "D8#0", "D8#1"), trump)
+    hand = cards("D9#0", "D9#1", "C3#0", "C4#0")
+    played = cards("D9#0", "D9#1", "C3#0", "C4#0")
+    validateFollow(hand, played, lead, trump)
+
+    options = enumerateFollows(hand, lead, trump)
+    assert any(_ids(option["cards"]) == _ids(played) for option in options)
+    assert any(
+        option["kind"] == "follow" and _ids(option["cards"]) == _ids(played)
+        for option in options
+    )
+
+    # 部分缺门的混合垫牌视为最小，不参与比大小（不能赢墩）
+    assert beats(
+        {"cards": played, "pattern": patternOf(played, trump)},
+        {"cards": lead["cards"], "pattern": lead["pattern"]},
+        lead,
+        trump,
+    ) is False
+
+
+def test_partial_void_follow_requires_all_suit_cards_and_full_count():
+    """部分缺门：只出 2 张方片（张数不足）或改出 4 张全副牌（弃方片）均非法。"""
+    trump = trumpOf(2, "S")
+    lead = _lead(cards("D7#0", "D7#1", "D8#0", "D8#1"), trump)
+    hand = cards("D9#0", "D9#1", "C3#0", "C4#0", "C5#0", "C6#0")
+    # 张数不足
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, cards("D9#0", "D9#1"), lead, trump)
+    assert error.value.code == "WRONG_CARD_COUNT"
+    # 出 4 张全副牌、弃掉方片
+    with pytest.raises(EngineError) as error:
+        validateFollow(hand, cards("C3#0", "C4#0", "C5#0", "C6#0"), lead, trump)
+    assert error.value.code == "ILLEGAL_PLAY"
+
+
+def test_partial_void_follow_appears_in_engine_legal_actions():
+    """引擎 legal_actions 给出部分缺门跟牌动作（前端据此渲染「出牌」按钮）。"""
+    trump = trumpOf(2, "S")
+    leadCards = cards("D7#0", "D7#1", "D8#0", "D8#1")
+    handCards = cards("D9#0", "D9#1", "C3#0", "C4#0")
+    engine = engineOf(seed=42)
+    engine.start()
+    rnd = engine.round
+    rnd.trump = trump
+    rnd.hands = [[], handCards, [], []]
+    rnd.turn = 1
+    rnd.lead_cards = leadCards
+    rnd.lead_pattern = patternOf(leadCards, trump)
+    rnd.plays = [{"seat": 0, "cards": leadCards, "pattern": rnd.lead_pattern}]
+    engine.phase = PHASE_PLAY
+
+    actions = engine.legal_actions(1)["actions"]
+    expectedIDs = {card.id for card in handCards}
+    assert any(
+        action["action"] == "play" and set(action["cards"]) == expectedIDs
+        for action in actions
+    )
 
 
 def test_follow_count_must_match_lead():
