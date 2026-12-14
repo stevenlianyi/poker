@@ -224,8 +224,10 @@ const zones = computed<Zone[]>(() => {
     const cap = capacity.value[slot.key] || 0
     let shown = cards
     if (cap && cards.length > cap) {
+      // 行首的 `+N` 计数也占一格，先让出位置，避免末张被挤到第二行只露半截
+      const budget = Math.max(1, cap - 1)
       const others = cards.filter((card) => !marked.has(card))
-      const roomForOthers = Math.max(0, cap - marked.size)
+      const roomForOthers = Math.max(0, budget - marked.size)
       const keptOthers = new Set(others.slice(Math.max(0, others.length - roomForOthers)))
       shown = cards.filter((card) => marked.has(card) || keptOthers.has(card))
     }
