@@ -22,7 +22,7 @@ load_dotenv(os.path.join(SRC_DIR, ".env"))
 
 from common.securityCommon import create_access_token  # noqa: E402
 
-API = "http://127.0.0.1:8010/api"
+API = os.environ.get("POKER_API", "http://127.0.0.1:8010/api")
 GROUP_CODE = "pokertest"
 USERS = ["13800000001", "13800000002", "13800000003", "13800000004", "13800000005"]
 
@@ -53,23 +53,39 @@ def call(method: str, path: str, token: str, body=None):
         raise SystemExit(f"{method} {path} -> {error.code}: {text}")
 
 
+def loadTokens() -> dict:
+    """本地默认自签 JWT；`POKER_TOKENS=<json 文件>` 时改用外部令牌（联调线上服务）。"""
+    path = os.environ.get("POKER_TOKENS", "")
+    if path:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    return {login: create_access_token(login, "member") for login in USERS}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--template-name", default="拱猪·联调 2 局")
+    parser.add_argument("--template-id", type=int, default=0, help="直接用已有模板（线上联调用）")
+    parser.add_argument("--family", default="gongzhu", help="rule_family_code：gongzhu/shuangkou/guandan")
+    parser.add_argument("--room-name", default="S9 联调桌")
+    parser.add_argument("--new-room", action="store_true", help="忽略已有房间，强制新开一张")
     parser.add_argument("--target-score", type=int, default=300)
     parser.add_argument("--round-limit", type=int, default=4)
     args = parser.parse_args()
     config = dict(CONFIG, target_score=args.target_score, round_limit=args.round_limit)
 
-    tokens = {login: create_access_token(login, "member") for login in USERS}
+    tokens = loadTokens()
     host = tokens[USERS[0]]
 
-    templates = call("GET", f"/rules/templates?group_code={GROUP_CODE}&rule_family_code=gongzhu", host)
-    template_id = None
-    for item in templates.get("templates", []):
-        if item.get("template_name") == args.template_name:
-            template_id = item["rec_id"]
-            break
+    if args.template_id:
+        template_id = args.template_id
+    else:
+        templates = call("GET", f"/rules/templates?group_code={GROUP_CODE}&rule_family_code={args.family}", host)
+        template_id = None
+        for item in templates.get("templates", []):
+            if item.get("template_name") == args.template_name:
+                template_id = item["rec_id"]
+                break
     if template_id is None:
         created = call(
             "POST",
@@ -77,7 +93,7 @@ def main() -> None:
             host,
             {
                 "group_code": GROUP_CODE,
-                "rule_family_code": "gongzhu",
+                "rule_family_code": args.family,
                 "template_name": args.template_name,
                 "description": f"S9 联调用：目标 {args.target_score} 分 / 最多 {args.round_limit} 局",
                 "config": config,
@@ -86,7 +102,7 @@ def main() -> None:
         template_id = created["template"]["rec_id"]
 
     rooms = call("GET", f"/rooms?group_code={GROUP_CODE}", host).get("rooms", [])
-    room = next((item for item in rooms if item["room_status"] != "CLOSED"), None)
+    room = None if args.new_room else next((item for item in rooms if item["room_status"] != "CLOSED"), None)
     if room is None:
         created_room = call(
             "POST",
@@ -94,7 +110,7 @@ def main() -> None:
             host,
             {
                 "group_code": GROUP_CODE,
-                "room_name": "S9 联调桌",
+                "room_name": args.room_name,
                 "template_id": template_id,
                 "guest_allow": True,
                 "spectate_allow": True,
@@ -110,7 +126,8 @@ def main() -> None:
         "tokens": tokens,
         "users": USERS,
     }
-    with open(os.path.join(os.path.dirname(__file__), "state.json"), "w", encoding="utf-8") as handle:
+    statePath = os.environ.get("POKER_STATE", os.path.join(os.path.dirname(__file__), "state.json"))
+    with open(statePath, "w", encoding="utf-8") as handle:
         json.dump(state, handle, ensure_ascii=False, indent=2)
     print(json.dumps({"room_code": room["room_code"], "room_id": room["rec_id"], "template_id": template_id}))
 

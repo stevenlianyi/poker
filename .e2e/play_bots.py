@@ -21,8 +21,8 @@ import time
 import websockets
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-STATE_PATH = os.path.join(os.path.dirname(__file__), "state.json")
-WS = "ws://127.0.0.1:8010/ws"
+STATE_PATH = os.environ.get("POKER_STATE", os.path.join(os.path.dirname(__file__), "state.json"))
+WS = os.environ.get("POKER_WS", "ws://127.0.0.1:8010/ws")
 
 RESYNC_MS = 120
 ACT_EVENTS = {
@@ -45,12 +45,13 @@ def envelope(msg_type: str, data: dict | None = None) -> str:
 
 
 class Bot:
-    def __init__(self, login: str, token: str, room: str, is_host: bool = False, spectator: bool = False):
+    def __init__(self, login: str, token: str, room: str, is_host: bool = False, spectator: bool = False, pace: float = 0.0):
         self.login = login
         self.token = token
         self.room = room
         self.is_host = is_host
         self.spectator = spectator
+        self.pace = pace
         self.ws = None
         self.seat: int | None = None
         self.snapshot: dict | None = None
@@ -210,7 +211,15 @@ class Bot:
     def _send(self, msgType: str, data: dict | None = None) -> None:
         if self.ws is None:
             return
+        if self.pace > 0:
+            asyncio.create_task(self._sendLater(msgType, data))
+            return
         asyncio.create_task(self._safeSend(msgType, data))
+
+    async def _sendLater(self, msgType: str, data: dict | None) -> None:
+        """放慢节奏：等 pace 秒再发，方便人眼看牌桌 / 截图。"""
+        await asyncio.sleep(self.pace)
+        await self._safeSend(msgType, data)
 
     async def _safeSend(self, msgType: str, data: dict | None) -> None:
         try:
@@ -228,6 +237,7 @@ async def main() -> int:
     parser.add_argument("--spectator-delay", type=float, default=0.0, help="观战连接延迟秒数（等 4 座坐满）")
     parser.add_argument("--offset", type=int, default=0, help="从第几个账号开始占座（浏览器占 0 号时传 1）")
     parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--pace", type=float, default=0.0, help="每次动作前等待秒数（放慢节奏，便于观察/截图）")
     args = parser.parse_args()
 
     with open(STATE_PATH, encoding="utf-8") as handle:
@@ -238,7 +248,7 @@ async def main() -> int:
     bots: list[Bot] = []
     for index in range(args.players):
         login = logins[args.offset + index]
-        bots.append(Bot(login, tokens[login], args.room, is_host=args.host and index == 0))
+        bots.append(Bot(login, tokens[login], args.room, is_host=args.host and index == 0, pace=args.pace))
     spectator: Bot | None = None
     if args.spectator:
         spectator = Bot(logins[-1], tokens[logins[-1]], args.room, spectator=True)

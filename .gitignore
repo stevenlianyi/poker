@@ -41,4 +41,5 @@ Thumbs.db
 *.swp
 
 # 联调脚本产物（含本地签发的 JWT）
-.e2e/state.json
+.e2e/state*.json
+.e2e/tokens*.json

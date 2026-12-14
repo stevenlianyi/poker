@@ -525,6 +525,11 @@
     align-items: flex-end;
     justify-content: center;
   }
+  /* 中间层（HandCards 根节点）也必须能收缩，否则整行按 max-content 撑出毡面 */
+  .hand-row > * {
+    min-width: 0;
+    max-width: 100%;
+  }
 
   /* 动作条：浮层，不占布局高度；压在毡面底部、手牌与自家小条之上 */
   .action-float {
@@ -815,6 +820,16 @@
   .exposed-cards::-webkit-scrollbar {
     display: none;
   }
+  /* 分牌（猪/羊/红桃/变压器、双扣 5/10/K）：金边 + 内发亮，牌面不压暗，且永不被折叠 */
+  .exposed-card-score {
+    border-radius: 8px;
+    outline: 2px solid #f0c878;
+    outline-offset: -1px;
+    box-shadow:
+      inset 0 0 0 3px rgba(240, 200, 120, 0.25),
+      0 4px 12px -4px rgba(240, 200, 120, 0.55);
+  }
+
   /* 放不下时被折叠的早期牌：只在行首留一个计数，不做假牌面 */
   .exposed-folded {
     display: inline-flex;

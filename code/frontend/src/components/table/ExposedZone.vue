@@ -53,6 +53,8 @@ interface Badge {
 interface ZoneCard {
   card: string
   badges: Badge[]
+  /** 分牌（猪/羊/红桃/变压器、双扣 5/10/K）：加金边，且永不被折叠 */
+  prominent: boolean
 }
 
 interface Zone {
@@ -214,8 +216,16 @@ const zones = computed<Zone[]>(() => {
     for (const card of extras) {
       if (!cards.includes(card)) cards.push(card)
     }
-    const cap = capacity.value[slot.key]
-    const shown = cap && cards.length > cap ? cards.slice(cards.length - cap) : cards
+    // 分牌（猪/羊/红桃/变压器等）优先占位：容量不够时只折叠普通牌，分牌一张都不藏
+    const marked = new Set(cards.filter((card) => scoreBySeat.value.get(slot.seat)?.has(card)))
+    const cap = capacity.value[slot.key] || 0
+    let shown = cards
+    if (cap && cards.length > cap) {
+      const others = cards.filter((card) => !marked.has(card))
+      const roomForOthers = Math.max(0, cap - marked.size)
+      const keptOthers = new Set(others.slice(Math.max(0, others.length - roomForOthers)))
+      shown = cards.filter((card) => marked.has(card) || keptOthers.has(card))
+    }
     return {
       key: slot.key,
       area: slot.area,
@@ -226,7 +236,11 @@ const zones = computed<Zone[]>(() => {
       playedCount: view.value.played_counts[slot.seat] || played.length,
       capturedCount: view.value.captured_counts[slot.seat] || captured.length,
       dimCount: seatView?.reveal?.dim || 0,
-      cards: shown.map((card) => ({ card, badges: badgesOf(slot.seat, card, bright) })),
+      cards: shown.map((card) => ({
+        card,
+        badges: badgesOf(slot.seat, card, bright),
+        prominent: marked.has(card)
+      })),
       folded: cards.length - shown.length
     }
   })
@@ -271,8 +285,13 @@ const roleOf = (zone: Zone): string => (zone.key === 'self' ? '自己' : zone.ke
         >
           +{{ zone.folded }}
         </span>
-        <div v-for="item in zone.cards" :key="`${zone.seat}-${item.card}`" class="relative">
-          <CardFace :card-key="item.card" width-class="w-[44px] md:w-[52px]" dim />
+        <div
+          v-for="item in zone.cards"
+          :key="`${zone.seat}-${item.card}`"
+          class="relative"
+          :class="item.prominent ? 'exposed-card-score' : ''"
+        >
+          <CardFace :card-key="item.card" width-class="w-[44px] md:w-[52px]" :dim="!item.prominent" />
           <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
             <CardBadge
               v-for="badge in item.badges"
