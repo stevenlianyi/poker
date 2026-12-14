@@ -50,7 +50,7 @@ from game.families.gongzhu.reveal import (
     validateReveal,
 )
 from game.families.gongzhu.score import heartPoints, settleRound
-from game.families.gongzhu.session import MatchSession
+from game.families.gongzhu.session import MatchSession, roundWinnerSeat
 from game.families.gongzhu.validate import enumerateFollows, enumerateLeads, validatePlay
 
 __all__ = ["GongzhuEngine", "GongzhuRound"]
@@ -703,8 +703,9 @@ class GongzhuEngine(RuleEngine):
         self._match_end_reason = reason
         self.phase = PHASE_MATCH_END if over else PHASE_SETTLE
 
-        # 罚分制：本局赢家 = 本局分最低者，同分按座位序（07 §2.11，与 `ranking()[0]` 一致）
-        winnerSeat = min(range(SEAT_COUNT), key=lambda seat: (deltas[seat], seat))
+        # 单局赢家 = 本局分最高者（07 §2.11：正分为赢，并列取座位序靠前者）。
+        # 无人得正分时该局不计 winCount（见 `MatchSession.winCounts`），这里仍回填最高分座位。
+        winnerSeat = roundWinnerSeat(deltas)
 
         detail = dict(result["detail"])
         detail.update(

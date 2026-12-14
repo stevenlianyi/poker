@@ -309,7 +309,7 @@ export interface HistoryRanking {
   group_name: string
   rule_family_code: string
   rule_family_name: string
-  /** `points`（拱猪累计分升序）/ `winrate`（胜率 → 总级数降序） */
+  /** `points`（拱猪累计分降序，分高者优）/ `winrate`（胜率 → 总级数降序） */
   sort_mode: string
   ranking: HistoryRankingRow[]
 }

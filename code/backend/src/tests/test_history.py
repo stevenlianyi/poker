@@ -7,7 +7,7 @@
 
   - 我的场次：跨群、含客队场次；`beforeID` 深翻页不重复；`limit` 默认 30、上限 100；
   - 场次详情：参与者本人可读，非参与者 403 `HISTORY_FORBIDDEN`，场次不存在 404；
-  - 群排行：客队与已退出成员不进榜；拱猪按累计分升序、其余按场次胜率降序；
+  - 群排行：客队与已退出成员不进榜；拱猪按累计分降序、其余按场次胜率降序；
   - 个人统计：只统计本人、只统计 FINISHED；客队拿不到群场次数；
   - 逐局得分与 `pk_game_player` 累计一致（三族各一例，数据取自真实引擎结算）；
   - 回放：按 `seq` 升序、`from_seq` 续读、重复请求结果逐字节相同（确定性）；
@@ -434,7 +434,7 @@ class FakeHistoryStore:
                 "winRate": item["wins"] / item["games"],
             })
         if orderMode == "points":
-            rows.sort(key=lambda row: (_num(row["totalScore"]), -_num(row["games"]), row["loginID"]))
+            rows.sort(key=lambda row: (-_num(row["totalScore"]), -_num(row["games"]), row["loginID"]))
         else:
             rows.sort(key=lambda row: (-row["winRate"], -_num(row["totalScore"]),
                                        -_num(row["games"]), row["loginID"]))
@@ -702,13 +702,13 @@ def test_ranking_excludes_guests_and_orders_by_win_rate(api):
     assert body["ranking"][0]["win_rate"] == 1.0
 
 
-def test_ranking_gongzhu_orders_by_points_ascending(api):
+def test_ranking_gongzhu_orders_by_points_descending(api):
     body = api.get("/api/history/ranking?group_code=gamma", headers=_headers(ALICE)).json()
     assert body["rule_family_code"] == "gongzhu"
     assert body["sort_mode"] == "points"
     totals = [row["total_score"] for row in body["ranking"]]
-    assert totals == sorted(totals)  # 分低者优：累计分升序
-    assert body["ranking"][0]["login_id"] == ALICE
+    assert totals == sorted(totals, reverse=True)  # 分高者优：累计分降序（07 §2.11）
+    assert body["ranking"][0]["login_id"] == BOB
 
 
 # ================================================================ 个人统计

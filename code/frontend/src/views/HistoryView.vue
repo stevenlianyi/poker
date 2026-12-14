@@ -116,7 +116,7 @@ const rankingLoading = ref(false)
 const rankingError = ref('')
 
 const sortLabel = computed(() =>
-  ranking.value?.sort_mode === 'points' ? '累计分升序（分低者优）' : '场次胜率 → 总级数'
+  ranking.value?.sort_mode === 'points' ? '累计分降序（分高者优）' : '场次胜率 → 总级数'
 )
 
 async function loadRanking(): Promise<void> {

@@ -15,7 +15,7 @@
 | 4 | [04-协议设计.md](04-协议设计.md) | REST 资源与落地表、认证、WS 信封与快照、三族事件、错误码、6 位邀请码、观战与客队权限 | 草案 v0.1（2026-12-12；S4 转让端点、S5 快照预览已回写） |
 | 5 | [05. UI设计规范.md](05.%20UI设计规范.md) | 设计系统（默认配色）、页面规格、牌面规格、响应式、牌桌交互 | 草案 v0.1（2026-12-11；2026-12-13 大厅右栏邀请码与群管理入口已回写） |
 | 6 | [06-实施计划.md](06-实施计划.md) | S1–S15 交付物与验收、测试矩阵、发版与回滚 | 草案 v0.1（2026-12-12；S14 验收已回写） |
-| 7 | [07-规则细则.md](07-规则细则.md) | **三个玩法的逐条规则**（牌具、牌型、比较器、计分、结算、边界、金用例）——语义唯一权威 | v0.3.8（2026-12-11） |
+| 7 | [07-规则细则.md](07-规则细则.md) | **三个玩法的逐条规则**（牌具、牌型、比较器、计分、结算、边界、金用例）——语义唯一权威 | v0.3.9（2026-12-14；拱猪胜负口径已回写） |
 | 8 | [08-音效规划.md](08-音效规划.md) | 音效键、事件触发、优先级、并发降级、资源规格与缓存（音效唯一权威） | 草案 v0.1（2026-12-13；S14A 已实施） |
 | 9 | [step-prompts.md](step-prompts.md) | 分步实施提示语（S0–S15，含插入步骤 S14A）：每步单独开一个对话，含前置、必读、任务、验收与硬约束 | v0.1（2026-12-13；S14A 已回写） |
 
@@ -181,3 +181,4 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 | 2026-12-13 | **创建牌桌副数与房名**：牌的数量改为开桌可选项（room-scope `decks`）：升级默认 2（1/2/3/4）、拱猪默认 1（1/2）、掼蛋固定 2；默认房名改为「玩法短名 · 创建者 · 日期」，切族时未手改则更新。00 §4.3、03 §6.2、04 §5/§6、05 §4.3、07 §2.11 同步。 |
 | 2026-12-13 | **座位可选与保留**：等待阶段第 2、3 位可 `seat.take{seat}` 换到空座，第 1、4 位固定（`SEAT_NOT_SELECTABLE`），快照新增 `can_pick_seat`；取消断线座位到期回收，`seat_reserve_seconds` / `SEAT_RESERVE_SECONDS` 移除，座位长期保留。01 §10/§12、04 §9/§10、05 §4.5.3、step-prompts S6 同步。 |
 | 2026-12-13 | **S14A 实施**：纯前端音效系统（`feat(S14A): frontend sound effects with CC0 synthesized assets`）。新增 08 §3 的 25 键自制 CC0 合成音（`scripts/gen_sfx.py` + `public/audio/sfx/*.mp3` + `LICENSE.md`，总计约 87KB）、`src/audio/{soundKeys,audioManager,useGameSounds,soundPrefs}.ts` 与映射单测；`game.ts` 事件接线、`ScoreBoard` 音效面板、`ChatDrawer` 聚焦静音，偏好复用既有 `GET/PATCH /api/prefs`。协议、后端与表结构零改动；Nginx 加 `/pokerapp/audio/` 30 天缓存。05 §4.8/§8/§9、06 §17A、00 §12、step-prompts 状态同步。 |
+| 2026-12-14 | **I0 拱猪胜负口径**（`fix(I0): gongzhu winner by positive score and peak threshold`）：`07-规则细则.md` v0.3.9 —— §2.1/§2.11/§5 胜负表改为「单局分最高且为正者为本局赢家；全场排名按累计分**从高到低**（分高者优）；`|累计分| >= targetScore`（默认 ±1000 峰值）仍为本场结束条件、越界者判负」。两个边界经 Steven 拍板：① 无人得正分时**本局无赢家**（`winCount` 不累加，`winner_seat` 仅回填本局最高分座位供排序/落库）；② 越界**不改变名次口径**（仍按累计分高低，不额外置底），正向越界是否置底列为 07 §6 P1 #8 待确认。`04-协议设计.md` §7 拱猪排行口径同步为累计分降序；引擎 `gongzhu/session.py`（`ranking`/`winnerSeat`/`loserSeat`/`winCounts`/新增 `roundWinnerSeat`）、`gongzhu/engine.py` `_settleRound`、前端 `ResultModal`/`GameOverOverlay`/`HistoryView` 文案与 `historyService`/`mysqlCommon` 排行排序同步翻转；计分公式、事件形状与 `winner_seat` 字段名不变。 |

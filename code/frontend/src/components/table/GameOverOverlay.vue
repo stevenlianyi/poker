@@ -107,7 +107,7 @@ function levelText(value: number | null | undefined): string {
         </div>
 
         <p class="mt-3 text-center text-[11px] text-ink-300/45">
-          {{ levelMode ? '级别高者优：先过 A 者胜' : '分低者优：累计分最高者输' }}
+          {{ levelMode ? '级别高者优：先过 A 者胜' : '分高者优：累计分最高者胜，越过 ±目标分判负' }}
         </p>
 
         <button

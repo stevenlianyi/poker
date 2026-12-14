@@ -147,6 +147,6 @@ class RankingResponse(BaseModel):
     group_name: str = ""
     rule_family_code: str = ""
     rule_family_name: str = ""
-    # `points`（拱猪累计分升序）/ `winrate`（升级、掼蛋胜率→总级数降序）
+    # `points`（拱猪累计分降序，分高者优）/ `winrate`（升级、掼蛋胜率→总级数降序）
     sort_mode: str = "winrate"
     ranking: list[RankingRow] = Field(default_factory=list)

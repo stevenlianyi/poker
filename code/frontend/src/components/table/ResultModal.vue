@@ -298,7 +298,7 @@ function brightList(seat: number): string {
     <!-- 总账：只读服务端 match.ranking / totals -->
     <div v-else class="space-y-2">
       <div class="flex items-center justify-between text-[11px] text-ink-300/60">
-        <span>{{ isLevelFamily ? '级别总账（级别高者优）' : '累计总账（分低者优）' }}</span>
+        <span>{{ isLevelFamily ? '级别总账（级别高者优）' : '累计总账（分高者优）' }}</span>
         <span v-if="match">
           打满 {{ match.round_limit > 0 ? `${match.round_no}/${match.round_limit}` : `${match.round_no} 局` }}
           <template v-if="match.target_score && !isLevelFamily"> · 目标 {{ match.target_score }}</template>

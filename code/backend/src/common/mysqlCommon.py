@@ -4789,7 +4789,7 @@ def query_pk_history_my_stats(loginID):
     """我的统计（04 §7 #36）：按玩法族聚合场次、胜场、累计分与最近一次获胜时间。
 
     只统计 FINISHED（ABORTED 没有结算行，计进去会让胜率分母失真）；
-    `wins` 取 `finalRank = 1`（三族 session.ranking 的第 1 名口径，拱猪为分最低者）。
+    `wins` 取 `finalRank = 1`（三族 session.ranking 的第 1 名口径，拱猪为分最高者）。
     """
     loginID = str(loginID or "").strip()
     if not loginID:
@@ -4851,7 +4851,7 @@ def query_pk_group_ranking(groupID, ruleFamilyCode, orderMode = "winrate", limit
       - `m.memberStatus = 'ACTIVE'`：非现任成员（已退出）不出现在榜上；
       - `g.gameStatus = 'FINISHED'`：中断场次不参与胜率。
     排序口径（04 §7 约定，接口不暴露排序参数）：
-      - `points`（拱猪）：累计分升序，分低者优；
+      - `points`（拱猪）：累计分降序，分高者优（07 §2.11）；
       - `winrate`（升级(双扣)/掼蛋）：场次胜率降序 → 总级数降序。
     """
     groupID = toIntSafe(groupID)
@@ -4859,7 +4859,7 @@ def query_pk_group_ranking(groupID, ruleFamilyCode, orderMode = "winrate", limit
     if groupID <= 0 or not code:
         return []
     if str(orderMode or "").strip() == "points":
-        orderSql = "stats.totalScore ASC, stats.games DESC, stats.loginID ASC"
+        orderSql = "stats.totalScore DESC, stats.games DESC, stats.loginID ASC"
     else:
         orderSql = "stats.winRate DESC, stats.totalScore DESC, stats.games DESC, stats.loginID ASC"
     sqlStr = (

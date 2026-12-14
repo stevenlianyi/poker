@@ -34,7 +34,7 @@ logger = get_logger("poker.history")
 SCOPE_MINE = "mine"
 SCOPE_GROUP = "group"
 
-# 排行排序口径：拱猪按累计分升序（分低者优），其余族按「场次胜率 → 总级数」降序
+# 排行排序口径：拱猪按累计分降序（分高者优，07 §2.11），其余族按「场次胜率 → 总级数」降序
 ORDER_POINTS = "points"
 ORDER_WIN_RATE = "winrate"
 POINTS_FAMILY_CODES = ("gongzhu",)
@@ -478,7 +478,7 @@ def getGroupRanking(loginID: str, groupCode: str = "", limit: int = DEFAULT_HIST
     """群排行（04 §7 #37）：本群 + 本群成员 + 非客队 + FINISHED，单条聚合 SQL。
 
     排序口径按玩法族固定（接口不暴露排序参数）：
-      - 拱猪：累计分升序（分低者优）；
+      - 拱猪：累计分降序（分高者优，07 §2.11）；
       - 升级(双扣) / 掼蛋：场次胜率降序 → 总级数降序。
     族的选择：优先群默认玩法族（有场次时），否则取本群场次最多的族。
     """

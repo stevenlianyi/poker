@@ -76,8 +76,28 @@ def test_settlement_shape_matches_round_settlement() -> None:
     assert settlement["winner_team_no"] == 0
     assert settlement["detail"]["dealer_seat"] in range(4)
     assert settlement["detail"]["ranking"][0]["rank"] == 1
-    # 罚分制：本局赢家与排名第一必须是同一座位（07 §2.11）
+    # 单局赢家 = 本局分最高者（07 §2.11「正分为赢」）；单局场次里它同时是累计分第一
+    deltas = settlement["score_delta"]
+    assert settlement["winner_seat"] == max(range(4), key=lambda seat: (deltas[seat], -seat))
     assert settlement["winner_seat"] == settlement["detail"]["ranking"][0]["seat"]
+    assert settlement["detail"]["ranking"][0]["total"] == max(deltas)
+
+
+def test_winner_is_positive_score_not_lowest() -> None:
+    """「正分为赢、负分输」：赢家是最高分座位，`winCount` 只在正分胜时累加（07 §2.11）。"""
+    engine = engineOf(seed=42, round_limit=0, target_score=0)
+    engine.start()
+    _playAll(engine)
+    settlement = engine.settlement()
+    deltas = settlement["score_delta"]
+    winnerSeat = settlement["winner_seat"]
+    assert deltas[winnerSeat] == max(deltas)
+    expected = [0, 0, 0, 0]
+    if max(deltas) > 0:  # 无人正分时本局无赢家
+        for seat, value in enumerate(deltas):
+            if value == max(deltas):
+                expected[seat] = 1
+    assert engine.session.winCounts() == expected
 
 
 def test_same_seed_replay_is_identical() -> None:
