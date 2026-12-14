@@ -101,7 +101,7 @@ const reasonLine = computed(() => {
     return '亮牌阶段：可明亮/暗亮，也可以点「不亮牌」放弃本局亮牌'
   }
   if (props.phase === 'bid' && bids.value.length) {
-    return '亮主阶段：可以亮主/反主，也可以不亮'
+    return '亮主阶段：可以亮主/反主，也可以点「不亮主」放弃叫主'
   }
   if (buries.value.length) {
     return `扣底：选 ${buryNeed.value} 张底牌，已选 ${props.selected.length} 张`

@@ -146,8 +146,12 @@ class BiddingState:
         return result
 
     def skipOption(self) -> dict:
-        """「不亮」：亮主窗口里每座都必须表态，空牌即放弃（07 §1.3 无强制亮主）。"""
-        return {"action": "reveal_trump", "cards": [], "label": "不亮"}
+        """「不亮主」：亮主窗口里每座都必须表态，空牌即放弃（07 §1.3 无强制亮主）。
+
+        文案必须带对象，与拱猪「不亮牌」区分（05 §4.5.2，改正 #7 / #11）；
+        复用 `reveal_trump` + 空牌，不新增冻结动作 id。
+        """
+        return {"action": "reveal_trump", "cards": [], "label": "不亮主"}
 
     # ------------------------------------------------------------ 提交
 

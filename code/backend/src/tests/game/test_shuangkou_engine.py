@@ -121,8 +121,34 @@ def test_pass_is_not_a_legal_action():
     assert error.value.code == "PASS_NOT_ALLOWED"
 
 
+def test_no_bid_option_advances_with_revealable_cards():
+    """手里有可亮牌时仍可「不亮主」：复用 reveal_trump + 空牌并推进 bid_turn。"""
+    engine = engineOf(seed=4)
+    engine.start()
+    assert engine.currentTurn() == 0
+    options = engine.legal_actions(0)["actions"]
+    assert any(item["cards"] for item in options)  # 本局 0 号手里确实有可亮牌
+    skip = next(item for item in options if not item["cards"])
+    assert skip == {"action": "reveal_trump", "cards": [], "label": "不亮主"}
+    events = engine.apply(0, {"action": skip["action"], "cards": skip["cards"]})
+    assert engine.currentTurn() == 1
+    assert _types(events) == ["event.turn_changed"]
+
+
+def test_no_bid_option_available_without_revealable_cards():
+    """手里无可亮牌时仍有「不亮主」，空牌提交按 BID_SKIP 推进 bid_turn。"""
+    engine = engineOf(seed=20)
+    engine.start()
+    assert engine.currentTurn() == 0
+    options = engine.legal_actions(0)["actions"]
+    assert [item["label"] for item in options] == ["不亮主"]
+    events = engine.apply(0, {"action": "reveal_trump", "cards": []})
+    assert engine.currentTurn() == 1
+    assert _types(events) == ["event.turn_changed"]
+
+
 def test_flip_trump_when_nobody_reveals():
-    """无人亮主 → 翻底定主，且翻底者不因此坐庄（07 §1.3）。"""
+    """无人亮主 → 翻底定主，且翻底者不因此坐庄（07 §1.3）；扣底后进入出牌。"""
     engine = engineOf(seed=42)
     engine.start()
     baseDealer = engine.round.base_dealer
@@ -131,6 +157,7 @@ def test_flip_trump_when_nobody_reveals():
         seat = engine.currentTurn()
         options = engine.legal_actions(seat)["actions"]
         skip = next(item for item in options if not item["cards"])
+        assert skip["label"] == "不亮主"
         events.extend(engine.apply(seat, {"action": skip["action"], "cards": []}))
 
     declared = [event for event in events if event["type"] == "event.trump_declared"]
@@ -139,6 +166,21 @@ def test_flip_trump_when_nobody_reveals():
     assert engine.round.dealer_seat == baseDealer
     assert engine.phase == PHASE_BOTTOM
     assert engine.round.trump is not None
+
+    # 四家表态后庄家扣底，进入出牌且 leader 拿到合法出牌动作（无卡死）
+    dealer = engine.currentTurn()
+    assert dealer == baseDealer
+    hand = engine.round.hands[dealer]
+    events.extend(
+        engine.apply(
+            dealer,
+            {"action": "bury_bottom", "cards": [card.id for card in hand[: engine.round.bottom_size]]},
+        )
+    )
+    assert engine.phase == PHASE_PLAY
+    assert "event.bottom_buried" in _types(events)
+    plays = engine.legal_actions(dealer)["actions"]
+    assert plays and all(item["action"] == "play" for item in plays)
 
 
 def test_same_seed_replays_identically():

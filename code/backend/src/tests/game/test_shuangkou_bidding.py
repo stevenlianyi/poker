@@ -138,6 +138,12 @@ def test_skip_records_no_trump():
     assert result["dealerSeat"] == 2
 
 
+def test_skip_option_uses_no_bid_label_and_reuses_reveal_trump():
+    """「不亮主」文案带对象，与拱猪「不亮牌」区分；复用 reveal_trump + 空牌（05 §4.5.2）。"""
+    state = _state(7)
+    assert state.skipOption() == {"action": "reveal_trump", "cards": [], "label": "不亮主"}
+
+
 def test_options_enumerate_singles_pairs_and_jokers():
     state = _state(7)
     hand = cards("S7#0", "S7#1", "H7#0", "JOKER_BIG#0")
