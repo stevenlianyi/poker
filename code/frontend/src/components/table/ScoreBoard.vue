@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { Check, Copy, LogOut, MessageSquare, Power, Volume2, VolumeX, Wifi, WifiOff, X } from 'lucide-vue-next'
 
-import { previewSoundKey } from '../../audio/useGameSounds'
+import { previewSound } from '../../audio/audioManager'
 import { setChatSound, setSoundEnabled, setSoundVolume, soundPrefs, soundPrefsError } from '../../audio/soundPrefs'
 import ModalShell from '../common/ModalShell.vue'
 import type { MatchView, RoomBrief, SeatView, ViewerCapability } from '../../types'
@@ -69,7 +69,7 @@ function onChatChange(event: Event): void {
 }
 
 function preview(): void {
-  previewSoundKey('play')
+  previewSound('play')
 }
 
 const isShuangkou = computed(() => props.room?.rule_family_code === 'shuangkou')
