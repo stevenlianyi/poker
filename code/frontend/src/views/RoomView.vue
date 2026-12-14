@@ -348,6 +348,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="felt-top-chips">
             <TableChips
+              :family="game.room?.rule_family_code || ''"
               :seats="game.seats"
               :trump="game.trump"
               :score="game.scoreView"

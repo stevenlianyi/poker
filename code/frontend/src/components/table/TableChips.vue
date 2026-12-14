@@ -11,6 +11,8 @@ import type { MatchView, ScoreView, SeatView, TributeView, TrumpView, WildView }
  */
 const props = withDefaults(
   defineProps<{
+    /** `rule_family_code`：决定走哪一族的胶囊（亮主前 `trump` 为空也不能掉档） */
+    family?: string
     seats?: SeatView[]
     trump?: TrumpView | null
     score?: ScoreView | null
@@ -18,7 +20,7 @@ const props = withDefaults(
     tribute?: TributeView | null
     match?: MatchView | null
   }>(),
-  { seats: () => [], trump: null, score: null, wild: null, tribute: null, match: null }
+  { family: '', seats: () => [], trump: null, score: null, wild: null, tribute: null, match: null }
 )
 
 interface Chip {
@@ -61,20 +63,31 @@ function rankName(rank: number): string {
   return seat?.display_name || '—'
 }
 
+/** 族判定：先看 room 的 rule_family_code，缺省再按已有字段猜（老快照兼容） */
+const familyKey = computed(() => {
+  const code = String(props.family || '')
+  if (code) return code
+  if (props.wild) return 'guandan'
+  if (props.trump) return 'shuangkou'
+  return 'gongzhu'
+})
+
 const chips = computed<Chip[]>(() => {
   const list: Chip[] = []
-  // 升级(双扣)：打 / 主 / 闲家分 / 抠底
-  if (props.trump) {
-    list.push({ key: 'level', label: '打', value: levelText(props.score?.level_no), tone: 'gold' })
+  // 升级(双扣)：打 / 主 / 闲家分 / 抠底（未亮主时「主」显示未定，不掉成拱猪口径）
+  if (familyKey.value === 'shuangkou') {
+    list.push({ key: 'level', label: '打', value: levelText(props.score?.level_no ?? props.match?.level_no), tone: 'gold' })
     list.push({
       key: 'trump',
       label: '主',
-      value: props.trump.no_trump
-        ? '无主'
-        : `${props.trump.suit_glyph || ''}${props.trump.suit_name || props.trump.suit || ''}`.trim() || '—',
-      tone: 'gold'
+      value: props.trump
+        ? props.trump.no_trump
+          ? '无主'
+          : `${props.trump.suit_glyph || ''}${props.trump.suit_name || props.trump.suit || ''}`.trim() || '—'
+        : '未定',
+      tone: props.trump ? 'gold' : 'plain'
     })
-    list.push({ key: 'defender', label: '闲家分', value: String(props.score?.defender_points ?? 0) })
+    list.push({ key: 'defender', label: '闲家分', value: props.score ? String(props.score.defender_points ?? 0) : '—' })
     const squeeze = props.score?.squeeze
     list.push({
       key: 'squeeze',
@@ -85,9 +98,9 @@ const chips = computed<Chip[]>(() => {
     return list
   }
   // 掼蛋：打 / 逢人配 / 上下游 / 贡牌
-  if (props.wild) {
+  if (familyKey.value === 'guandan') {
     list.push({ key: 'level', label: '打', value: guandanLevel.value, tone: 'gold' })
-    list.push({ key: 'wild', label: '逢人配', value: props.wild.label || `♥${props.wild.rank}`, tone: 'gold' })
+    list.push({ key: 'wild', label: '逢人配', value: props.wild?.label || (props.wild ? `♥${props.wild.rank}` : '—'), tone: 'gold' })
     list.push({ key: 'up', label: '上游', value: rankName(1) })
     list.push({ key: 'down', label: '下游', value: rankName(4) })
     list.push({
