@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { audioManager } from '../audioManager'
 import type { SoundKey } from '../soundKeys'
 import { handleSoundEvent, handleSoundMessage, mapEventToSounds, resetGameSounds } from '../useGameSounds'
+import { VOICE_BY_KEY, voiceForPlay } from '../voiceMap'
 
 function keys(type: string, data: unknown = {}, selfSeat: number | null = null): SoundKey[] {
   return mapEventToSounds(type, data, selfSeat).map((cue) => cue.key)
@@ -129,27 +130,73 @@ describe('静默与去重（08 §3.1）', () => {
     expect(keys('chat.message', { login_id: 'u1', content: '你好' })).toEqual(['chat'])
   })
 
-  it('round_no 去重：同一局只播一次 settled', () => {
-    const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+  it('round_no 去重：同一局只播一次 settled 人声', () => {
+    const voice = vi.spyOn(audioManager, 'playVoice').mockImplementation(() => {})
     handleSoundEvent('event.round_settled', { round_no: 3 }, null)
     handleSoundEvent('event.round_settled', { round_no: 3 }, null)
-    expect(play).toHaveBeenCalledTimes(1)
-    expect(play).toHaveBeenCalledWith('settled', expect.objectContaining({ gain: 1 }))
+    expect(voice).toHaveBeenCalledTimes(1)
+    expect(voice).toHaveBeenCalledWith('flow_010', expect.objectContaining({ gain: 1, priority: 0 }))
 
     handleSoundEvent('event.round_settled', { round_no: 4 }, null)
-    expect(play).toHaveBeenCalledTimes(2)
+    expect(voice).toHaveBeenCalledTimes(2)
     // 换桌后清空去重状态，避免跨房间误丢音
     resetGameSounds()
     handleSoundEvent('event.round_settled', { round_no: 4 }, null)
-    expect(play).toHaveBeenCalledTimes(3)
+    expect(voice).toHaveBeenCalledTimes(3)
   })
 
-  it('非事件消息只有玩家 chat 触发，系统播报不触发', () => {
+  it('非事件消息只有玩家 chat 触发，系统播报不触发（聊天无人声，走合成音）', () => {
     const play = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
     handleSoundMessage('chat.message', { login_id: null })
     expect(play).not.toHaveBeenCalled()
     handleSoundMessage('chat.message', { login_id: 'u1' })
     expect(play).toHaveBeenCalledTimes(1)
     expect(play).toHaveBeenCalledWith('chat', expect.objectContaining({ chatAllowed: true }))
+  })
+})
+
+describe('voice-xiaoyi 人声替换（报牌 + 事件提示）', () => {
+  it('报牌映射按 manifest 顺序与牌型音派生', () => {
+    expect(voiceForPlay('single', ['S2#0'])).toBe('common_single_001')
+    expect(voiceForPlay('single', ['H2#1'])).toBe('common_single_002')
+    expect(voiceForPlay('pair', ['SA#0'])).toBe('common_pair_049')
+    expect(voiceForPlay('triple', ['D10#0'])).toBe('common_triple_009')
+    expect(voiceForPlay('single', ['JOKER_BIG#0'])).toBe('common_single_053')
+    expect(voiceForPlay('single', ['JOKER_SMALL#0'])).toBe('common_single_054')
+    expect(voiceForPlay('tractor', ['S8#0'])).toBe('shengji_001')
+    expect(voiceForPlay('bomb', ['S7#0'])).toBe('common_type_009')
+    expect(voiceForPlay('joker_bomb', ['JOKER_BIG#0'])).toBe('common_type_010')
+    expect(voiceForPlay('throw', ['S8#0'])).toBe('shengji_003')
+    expect(voiceForPlay('single', [])).toBeNull()
+  })
+
+  it('无中性文案的键保留合成音兜底', () => {
+    expect(VOICE_BY_KEY.deal).toBe('flow_002')
+    expect(VOICE_BY_KEY.ace).toBe('guandan_015')
+    for (const key of ['chat', 'trick', 'score_gain', 'score_loss', 'auto', 'reveal_bright', 'reveal_dim'] as SoundKey[]) {
+      expect(VOICE_BY_KEY[key]).toBeUndefined()
+    }
+  })
+
+  it('event.played 只播一条报牌人声，不叠加合成音', () => {
+    const voice = vi.spyOn(audioManager, 'playVoice').mockImplementation(() => {})
+    const sfx = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    handleSoundEvent('event.played', {
+      pattern: { kind: 'pair', count: 2 },
+      cards: ['SA#0', 'SA#1']
+    }, 0)
+    expect(voice).toHaveBeenCalledTimes(1)
+    expect(voice).toHaveBeenCalledWith('common_pair_049', expect.objectContaining({ priority: 3, chatAllowed: true }))
+    expect(sfx).not.toHaveBeenCalled()
+  })
+
+  it('无报牌素材时按事件键人声或合成音兜底', () => {
+    const voice = vi.spyOn(audioManager, 'playVoice').mockImplementation(() => {})
+    const sfx = vi.spyOn(audioManager, 'play').mockImplementation(() => {})
+    handleSoundEvent('event.dealt', {}, null)
+    expect(voice).toHaveBeenCalledWith('flow_002', expect.objectContaining({ priority: 4 }))
+    handleSoundEvent('event.trick_settled', { winner_seat: 0, points: 20 }, null)
+    expect(sfx).toHaveBeenCalledWith('trick', expect.anything())
+    expect(sfx).toHaveBeenCalledWith('score_gain', expect.anything())
   })
 })

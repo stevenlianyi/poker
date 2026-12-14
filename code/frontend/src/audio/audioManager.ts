@@ -7,6 +7,7 @@
 import { reactive } from 'vue'
 
 import { SOUND_KEYS, SOUND_SPECS, sfxUrl, type SoundKey, type SoundPriority } from './soundKeys'
+import { VOICE_PRELOAD_IDS, voiceUrl } from './voiceMap'
 
 /* 08 §4 共享控制常量 */
 const MAX_CONCURRENT = 4
@@ -72,11 +73,14 @@ interface PendingPlay {
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
-const buffers = new Map<SoundKey, AudioBuffer>()
-const loading = new Map<SoundKey, Promise<void>>()
-const unavailable = new Set<SoundKey>()
-const lastPlayedAt = new Map<SoundKey, number>()
-const debugKeys = new Set<SoundKey>()
+/** SFX 用键名，人声用 `voice:<id>`，共用同一套通道内核 */
+const buffers = new Map<string, AudioBuffer>()
+const loading = new Map<string, Promise<void>>()
+const unavailable = new Set<string>()
+const lastPlayedAt = new Map<string, number>()
+const debugKeys = new Set<string>()
+/** voice id → 目标音量（人声统一 85，避免盖过牌桌文字播报） */
+const VOICE_VOLUME = 85
 
 /** 08 §4 排队：超过 300ms 未拿到通道直接丢弃 */
 const pending: PendingPlay[] = []
@@ -106,7 +110,7 @@ function soundDataSaver(): boolean {
   return Boolean(connection?.saveData)
 }
 
-function debugOnce(key: SoundKey, message: string, error?: unknown): void {
+function debugOnce(key: string, message: string, error?: unknown): void {
   if (debugKeys.has(key)) return
   debugKeys.add(key)
   console.debug(`[audio] ${message}`, error)
@@ -230,42 +234,60 @@ export function notifyConnectionRestored(): void {
   pending.length = 0
 }
 
-async function loadOne(key: SoundKey): Promise<void> {
-  if (buffers.has(key) || unavailable.has(key)) return
-  const running = loading.get(key)
+/** SFX 与人声共用的加载器；失败只标记该资源 unavailable */
+async function loadResource(id: string, url: string, label: string): Promise<void> {
+  if (buffers.has(id) || unavailable.has(id)) return
+  const running = loading.get(id)
   if (running) return running
 
   const task = (async () => {
     try {
-      const response = await fetch(sfxUrl(key), { cache: 'force-cache' })
+      const response = await fetch(url, { cache: 'force-cache' })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       if (audioState.mode === 'htmlaudio') return
       const data = await response.arrayBuffer()
       const audioCtx = ensureContext()
       if (!audioCtx) throw new Error('AudioContext unavailable')
       const buffer = await audioCtx.decodeAudioData(data)
-      buffers.set(key, buffer)
+      buffers.set(id, buffer)
     } catch (error) {
-      // 08 §4.4：单键失败只静音该键，debug 一次，其余照常
-      unavailable.add(key)
-      debugOnce(key, `音效 ${key} 加载/解码失败，已跳过`, error)
+      // 08 §4.4：单资源失败只静音该资源，debug 一次，其余照常
+      unavailable.add(id)
+      debugOnce(id, `${label} ${id} 加载/解码失败，已跳过`, error)
     } finally {
-      loading.delete(key)
+      loading.delete(id)
       audioState.loaded = buffers.size
     }
   })()
 
-  loading.set(key, task)
+  loading.set(id, task)
   return task
 }
 
-/** 进桌预加载：Promise.allSettled，单键失败不影响其他；saveData 下不预加载 */
+function loadOne(key: SoundKey): Promise<void> {
+  return loadResource(key, sfxUrl(key), '音效')
+}
+
+function loadVoice(id: string): Promise<void> {
+  return loadResource(`voice:${id}`, voiceUrl(id), '人声')
+}
+
+/** 进桌预加载：Promise.allSettled，单资源失败不影响其他；saveData 下不预加载 */
 export async function preloadSounds(): Promise<void> {
   if (!audioState.enabled) return
   if (soundDataSaver()) return
   if (audioState.mode === 'webaudio' && !ctx) return
   if (!audioState.unlocked && audioState.mode === 'webaudio') return
-  await Promise.allSettled(SOUND_KEYS.map((key) => loadOne(key)))
+  await Promise.allSettled([
+    ...SOUND_KEYS.map((key) => loadOne(key)),
+    ...VOICE_PRELOAD_IDS.map((id) => loadVoice(id))
+  ])
+}
+
+/** 事件键人声已在 preloadSounds 内加载；此函数供显式补拉（如设置页试听前） */
+export async function preloadVoices(): Promise<void> {
+  if (!audioState.enabled || soundDataSaver()) return
+  await Promise.allSettled(VOICE_PRELOAD_IDS.map((id) => loadVoice(id)))
 }
 
 function lowestPriorityChannel(): WebChannel | null {
@@ -412,9 +434,9 @@ function drainPending(now: number): void {
       }
       if (!makeRoom(item.target.priority, now)) continue
       pending.splice(index, 1)
-      const buffer = buffers.get(item.target.id as SoundKey)
+      const buffer = buffers.get(item.target.id)
       if (buffer && playDecoded(item.target, buffer, item.factor, now)) {
-        lastPlayedAt.set(item.target.id as SoundKey, now)
+        lastPlayedAt.set(item.target.id, now)
       }
     }
   } finally {
@@ -429,27 +451,30 @@ export interface PlayOptions {
   chatAllowed?: boolean
 }
 
-/** 播放一个音效键；所有限流/降级都在这里，调用方不需要判断 */
-export function playSound(key: SoundKey, options: PlayOptions = {}): void {
+export interface VoicePlayOptions extends PlayOptions {
+  /** 人声优先级，默认 P3；P0 事件传 0 以参与 200ms 抑制 */
+  priority?: SoundPriority
+}
+
+/** SFX 与人声共用的播放内核：限流、降级、排队都在这里 */
+function startPlay(id: string, url: string, volume: number, priority: SoundPriority, options: PlayOptions): void {
   if (!audioState.enabled || audioState.mode === 'none') return
-  const spec = SOUND_SPECS[key]
-  if (spec.chatGated && options.chatAllowed === false) return
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
 
   const now = nowMs()
   drainPending(now)
   if (now < muteUntil) return
   // P0 后 200ms 内到达的 P3/P4 直接丢弃，不排队
-  if (spec.priority >= 3 && now < suppressUntil) return
-  const last = lastPlayedAt.get(key)
+  if (priority >= 3 && now < suppressUntil) return
+  const last = lastPlayedAt.get(id)
   if (last !== undefined && now - last < DEDUPE_MS) return
-  if (unavailable.has(key)) return
+  if (unavailable.has(id)) return
 
   const factor = Math.max(0, options.gain ?? 1)
-  const target: PlayTarget = { id: key, url: sfxUrl(key), volume: spec.volume, priority: spec.priority }
+  const target: PlayTarget = { id, url, volume, priority }
 
   if (audioState.mode === 'htmlaudio') {
-    lastPlayedAt.set(key, now)
+    lastPlayedAt.set(id, now)
     playFallback(target, factor)
     return
   }
@@ -457,28 +482,50 @@ export function playSound(key: SoundKey, options: PlayOptions = {}): void {
   const audioCtx = ctx
   if (!audioCtx || audioCtx.state !== 'running') return
 
-  const buffer = buffers.get(key)
+  const buffer = buffers.get(id)
   if (!buffer) {
     // saveData 或尚未加载：按需拉取一次，本次静音
-    void loadOne(key)
+    void loadResource(id, url, id.startsWith('voice:') ? '人声' : '音效')
     return
   }
 
-  if (!makeRoom(spec.priority, now)) {
+  if (!makeRoom(priority, now)) {
     // 08 §4 排队超时 300ms；已满时不硬播，进短队列等候
     if (pending.length < MAX_PENDING) pending.push({ target, factor, queuedAt: now })
     return
   }
-  if (playDecoded(target, buffer, factor, now)) lastPlayedAt.set(key, now)
+  if (playDecoded(target, buffer, factor, now)) lastPlayedAt.set(id, now)
 }
 
-/** 试听：不受 150ms 去重与静音期影响，但仍尊重总开关/解锁状态 */
+/** 播放一个合成音效键；无匹配人声时由调用方回退到这里 */
+export function playSound(key: SoundKey, options: PlayOptions = {}): void {
+  const spec = SOUND_SPECS[key]
+  if (spec.chatGated && options.chatAllowed === false) return
+  startPlay(key, sfxUrl(key), spec.volume, spec.priority, options)
+}
+
+/** 播放 voice-xiaoyi 人声；与 SFX 共用并发/去重/静音/降级内核 */
+export function playVoice(id: string, options: VoicePlayOptions = {}): void {
+  startPlay(`voice:${id}`, voiceUrl(id), VOICE_VOLUME, options.priority ?? 3, options)
+}
+
+/** 试听合成音：不受 150ms 去重与静音期影响，但仍尊重总开关/解锁状态 */
 export function previewSound(key: SoundKey): void {
   if (!audioState.enabled) return
   lastPlayedAt.delete(key)
   muteUntil = 0
   suppressUntil = 0
   playSound(key, { gain: 1 })
+}
+
+/** 试听人声：同上，优先级按事件键给出 */
+export function previewVoice(id: string, priority: SoundPriority = 3): void {
+  if (!audioState.enabled) return
+  const target = `voice:${id}`
+  lastPlayedAt.delete(target)
+  muteUntil = 0
+  suppressUntil = 0
+  playVoice(id, { gain: 1, priority })
 }
 
 /** 停止所有通道（30ms 淡出，避免爆音） */
@@ -540,8 +587,11 @@ export const audioManager = {
   unlock: unlockAudio,
   bindGestures: bindAudioGestures,
   preload: preloadSounds,
+  preloadVoices,
   play: playSound,
+  playVoice,
   preview: previewSound,
+  previewVoice,
   stopAll,
   setEnabled: setAudioEnabled,
   setVolume: setAudioVolume,
@@ -549,5 +599,5 @@ export const audioManager = {
   handleVisibilityChange,
   resetLimits: resetAudioLimits,
   debug: audioDebug,
-  unavailableKeys: (): SoundKey[] => [...unavailable]
+  unavailableKeys: (): string[] => [...unavailable]
 }

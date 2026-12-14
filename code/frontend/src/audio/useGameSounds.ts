@@ -6,7 +6,8 @@
  */
 import { audioManager } from './audioManager'
 import { soundPrefs } from './soundPrefs'
-import type { SoundCue, SoundKey } from './soundKeys'
+import { SOUND_SPECS, type SoundCue, type SoundKey } from './soundKeys'
+import { VOICE_BY_KEY, voiceForPlay } from './voiceMap'
 
 const PLAY_KINDS = new Set([
   'single', 'pair', 'follow', 'tractor', 'triple', 'triple_with_one',
@@ -144,12 +145,38 @@ function chatPanelFocused(): boolean {
   return Boolean(active.closest('[data-chat-panel]'))
 }
 
-function playCues(cues: SoundCue[]): void {
+function playCues(type: string, data: unknown, cues: SoundCue[]): void {
   if (!soundPrefs.enabled || soundPrefs.volume <= 0) return
   const focused = chatPanelFocused()
+  const chatAllowed = soundPrefs.chat
+
+  // 出牌：服务端已给牌型与牌面，优先朗读报牌人声；一次事件只出一声，避免人声叠音
+  if (type === 'event.played') {
+    const raw = obj(data)
+    const pattern = obj(raw.pattern)
+    const cards = Array.isArray(raw.cards) ? (raw.cards as string[]) : []
+    const voiceId = voiceForPlay(String(pattern.kind ?? raw.kind ?? ''), cards)
+    if (voiceId) {
+      if (focused && cues.some((cue) => CHAT_FOCUS_MUTED.has(cue.key))) return
+      audioManager.playVoice(voiceId, {
+        gain: cues[0]?.gain ?? 1,
+        priority: cues[0] ? SOUND_SPECS[cues[0].key].priority : 3,
+        chatAllowed
+      })
+      return
+    }
+  }
+
   for (const cue of cues) {
     if (focused && CHAT_FOCUS_MUTED.has(cue.key)) continue
-    audioManager.play(cue.key, { gain: cue.gain ?? 1, chatAllowed: soundPrefs.chat })
+    const voiceId = VOICE_BY_KEY[cue.key]
+    const priority = SOUND_SPECS[cue.key].priority
+    if (voiceId) {
+      audioManager.playVoice(voiceId, { gain: cue.gain ?? 1, priority, chatAllowed })
+    } else {
+      // chat / trick / score_* / auto / reveal_* 无中性人声，保留合成音兜底
+      audioManager.play(cue.key, { gain: cue.gain ?? 1, chatAllowed })
+    }
   }
 }
 
@@ -160,13 +187,22 @@ export function handleSoundEvent(type: string, data: unknown, selfSeat: number |
     if (roundKey && roundKey === settledRoundKey) return
     if (roundKey) settledRoundKey = roundKey
   }
-  playCues(mapEventToSounds(type, data, selfSeat))
+  playCues(type, data, mapEventToSounds(type, data, selfSeat))
 }
 
-/** 处理非事件类消息：目前只有 chat.message 出声 */
+/** 处理非事件类消息：目前只有 chat.message 出声（无人声，走合成音） */
 export function handleSoundMessage(type: string, data: unknown): void {
   if (type !== 'chat.message') return
-  playCues(mapEventToSounds(type, data, null))
+  playCues(type, data, mapEventToSounds(type, data, null))
+}
+
+/** 音效面板试听：有人声则用报牌/事件人声，否则试听合成音 */
+export function previewSoundKey(key: SoundKey): void {
+  const voiceId = key === 'play'
+    ? voiceForPlay('single', ['SA#0'])
+    : VOICE_BY_KEY[key]
+  if (voiceId) audioManager.previewVoice(voiceId, SOUND_SPECS[key].priority)
+  else audioManager.preview(key)
 }
 
 /** 进桌/离桌时清空局内去重状态，避免跨房间误丢音 */

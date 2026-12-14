@@ -1,0 +1,1033 @@
+{
+  "voice": "zh-CN-XiaoyiNeural",
+  "rate": "+0%",
+  "pitch": "+0Hz",
+  "naming": "文件名={category}_{idx}.mp3，前端按 id 引用；text 为实际朗读文案",
+  "items": {
+    "common_single_001": {
+      "text": "黑桃二",
+      "file": "common_single_001.mp3",
+      "category": "common_single"
+    },
+    "common_single_002": {
+      "text": "红桃二",
+      "file": "common_single_002.mp3",
+      "category": "common_single"
+    },
+    "common_single_003": {
+      "text": "梅花二",
+      "file": "common_single_003.mp3",
+      "category": "common_single"
+    },
+    "common_single_004": {
+      "text": "方片二",
+      "file": "common_single_004.mp3",
+      "category": "common_single"
+    },
+    "common_single_005": {
+      "text": "黑桃三",
+      "file": "common_single_005.mp3",
+      "category": "common_single"
+    },
+    "common_single_006": {
+      "text": "红桃三",
+      "file": "common_single_006.mp3",
+      "category": "common_single"
+    },
+    "common_single_007": {
+      "text": "梅花三",
+      "file": "common_single_007.mp3",
+      "category": "common_single"
+    },
+    "common_single_008": {
+      "text": "方片三",
+      "file": "common_single_008.mp3",
+      "category": "common_single"
+    },
+    "common_single_009": {
+      "text": "黑桃四",
+      "file": "common_single_009.mp3",
+      "category": "common_single"
+    },
+    "common_single_010": {
+      "text": "红桃四",
+      "file": "common_single_010.mp3",
+      "category": "common_single"
+    },
+    "common_single_011": {
+      "text": "梅花四",
+      "file": "common_single_011.mp3",
+      "category": "common_single"
+    },
+    "common_single_012": {
+      "text": "方片四",
+      "file": "common_single_012.mp3",
+      "category": "common_single"
+    },
+    "common_single_013": {
+      "text": "黑桃五",
+      "file": "common_single_013.mp3",
+      "category": "common_single"
+    },
+    "common_single_014": {
+      "text": "红桃五",
+      "file": "common_single_014.mp3",
+      "category": "common_single"
+    },
+    "common_single_015": {
+      "text": "梅花五",
+      "file": "common_single_015.mp3",
+      "category": "common_single"
+    },
+    "common_single_016": {
+      "text": "方片五",
+      "file": "common_single_016.mp3",
+      "category": "common_single"
+    },
+    "common_single_017": {
+      "text": "黑桃六",
+      "file": "common_single_017.mp3",
+      "category": "common_single"
+    },
+    "common_single_018": {
+      "text": "红桃六",
+      "file": "common_single_018.mp3",
+      "category": "common_single"
+    },
+    "common_single_019": {
+      "text": "梅花六",
+      "file": "common_single_019.mp3",
+      "category": "common_single"
+    },
+    "common_single_020": {
+      "text": "方片六",
+      "file": "common_single_020.mp3",
+      "category": "common_single"
+    },
+    "common_single_021": {
+      "text": "黑桃七",
+      "file": "common_single_021.mp3",
+      "category": "common_single"
+    },
+    "common_single_022": {
+      "text": "红桃七",
+      "file": "common_single_022.mp3",
+      "category": "common_single"
+    },
+    "common_single_023": {
+      "text": "梅花七",
+      "file": "common_single_023.mp3",
+      "category": "common_single"
+    },
+    "common_single_024": {
+      "text": "方片七",
+      "file": "common_single_024.mp3",
+      "category": "common_single"
+    },
+    "common_single_025": {
+      "text": "黑桃八",
+      "file": "common_single_025.mp3",
+      "category": "common_single"
+    },
+    "common_single_026": {
+      "text": "红桃八",
+      "file": "common_single_026.mp3",
+      "category": "common_single"
+    },
+    "common_single_027": {
+      "text": "梅花八",
+      "file": "common_single_027.mp3",
+      "category": "common_single"
+    },
+    "common_single_028": {
+      "text": "方片八",
+      "file": "common_single_028.mp3",
+      "category": "common_single"
+    },
+    "common_single_029": {
+      "text": "黑桃九",
+      "file": "common_single_029.mp3",
+      "category": "common_single"
+    },
+    "common_single_030": {
+      "text": "红桃九",
+      "file": "common_single_030.mp3",
+      "category": "common_single"
+    },
+    "common_single_031": {
+      "text": "梅花九",
+      "file": "common_single_031.mp3",
+      "category": "common_single"
+    },
+    "common_single_032": {
+      "text": "方片九",
+      "file": "common_single_032.mp3",
+      "category": "common_single"
+    },
+    "common_single_033": {
+      "text": "黑桃十",
+      "file": "common_single_033.mp3",
+      "category": "common_single"
+    },
+    "common_single_034": {
+      "text": "红桃十",
+      "file": "common_single_034.mp3",
+      "category": "common_single"
+    },
+    "common_single_035": {
+      "text": "梅花十",
+      "file": "common_single_035.mp3",
+      "category": "common_single"
+    },
+    "common_single_036": {
+      "text": "方片十",
+      "file": "common_single_036.mp3",
+      "category": "common_single"
+    },
+    "common_single_037": {
+      "text": "黑桃勾",
+      "file": "common_single_037.mp3",
+      "category": "common_single"
+    },
+    "common_single_038": {
+      "text": "红桃勾",
+      "file": "common_single_038.mp3",
+      "category": "common_single"
+    },
+    "common_single_039": {
+      "text": "梅花勾",
+      "file": "common_single_039.mp3",
+      "category": "common_single"
+    },
+    "common_single_040": {
+      "text": "方片勾",
+      "file": "common_single_040.mp3",
+      "category": "common_single"
+    },
+    "common_single_041": {
+      "text": "黑桃圈",
+      "file": "common_single_041.mp3",
+      "category": "common_single"
+    },
+    "common_single_042": {
+      "text": "红桃圈",
+      "file": "common_single_042.mp3",
+      "category": "common_single"
+    },
+    "common_single_043": {
+      "text": "梅花圈",
+      "file": "common_single_043.mp3",
+      "category": "common_single"
+    },
+    "common_single_044": {
+      "text": "方片圈",
+      "file": "common_single_044.mp3",
+      "category": "common_single"
+    },
+    "common_single_045": {
+      "text": "黑桃凯",
+      "file": "common_single_045.mp3",
+      "category": "common_single"
+    },
+    "common_single_046": {
+      "text": "红桃凯",
+      "file": "common_single_046.mp3",
+      "category": "common_single"
+    },
+    "common_single_047": {
+      "text": "梅花凯",
+      "file": "common_single_047.mp3",
+      "category": "common_single"
+    },
+    "common_single_048": {
+      "text": "方片凯",
+      "file": "common_single_048.mp3",
+      "category": "common_single"
+    },
+    "common_single_049": {
+      "text": "黑桃A",
+      "file": "common_single_049.mp3",
+      "category": "common_single"
+    },
+    "common_single_050": {
+      "text": "红桃A",
+      "file": "common_single_050.mp3",
+      "category": "common_single"
+    },
+    "common_single_051": {
+      "text": "梅花A",
+      "file": "common_single_051.mp3",
+      "category": "common_single"
+    },
+    "common_single_052": {
+      "text": "方片A",
+      "file": "common_single_052.mp3",
+      "category": "common_single"
+    },
+    "common_single_053": {
+      "text": "大王",
+      "file": "common_single_053.mp3",
+      "category": "common_single"
+    },
+    "common_single_054": {
+      "text": "小王",
+      "file": "common_single_054.mp3",
+      "category": "common_single"
+    },
+    "common_pair_001": {
+      "text": "一对黑桃二",
+      "file": "common_pair_001.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_002": {
+      "text": "一对红桃二",
+      "file": "common_pair_002.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_003": {
+      "text": "一对梅花二",
+      "file": "common_pair_003.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_004": {
+      "text": "一对方片二",
+      "file": "common_pair_004.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_005": {
+      "text": "一对黑桃三",
+      "file": "common_pair_005.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_006": {
+      "text": "一对红桃三",
+      "file": "common_pair_006.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_007": {
+      "text": "一对梅花三",
+      "file": "common_pair_007.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_008": {
+      "text": "一对方片三",
+      "file": "common_pair_008.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_009": {
+      "text": "一对黑桃四",
+      "file": "common_pair_009.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_010": {
+      "text": "一对红桃四",
+      "file": "common_pair_010.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_011": {
+      "text": "一对梅花四",
+      "file": "common_pair_011.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_012": {
+      "text": "一对方片四",
+      "file": "common_pair_012.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_013": {
+      "text": "一对黑桃五",
+      "file": "common_pair_013.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_014": {
+      "text": "一对红桃五",
+      "file": "common_pair_014.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_015": {
+      "text": "一对梅花五",
+      "file": "common_pair_015.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_016": {
+      "text": "一对方片五",
+      "file": "common_pair_016.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_017": {
+      "text": "一对黑桃六",
+      "file": "common_pair_017.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_018": {
+      "text": "一对红桃六",
+      "file": "common_pair_018.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_019": {
+      "text": "一对梅花六",
+      "file": "common_pair_019.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_020": {
+      "text": "一对方片六",
+      "file": "common_pair_020.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_021": {
+      "text": "一对黑桃七",
+      "file": "common_pair_021.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_022": {
+      "text": "一对红桃七",
+      "file": "common_pair_022.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_023": {
+      "text": "一对梅花七",
+      "file": "common_pair_023.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_024": {
+      "text": "一对方片七",
+      "file": "common_pair_024.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_025": {
+      "text": "一对黑桃八",
+      "file": "common_pair_025.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_026": {
+      "text": "一对红桃八",
+      "file": "common_pair_026.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_027": {
+      "text": "一对梅花八",
+      "file": "common_pair_027.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_028": {
+      "text": "一对方片八",
+      "file": "common_pair_028.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_029": {
+      "text": "一对黑桃九",
+      "file": "common_pair_029.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_030": {
+      "text": "一对红桃九",
+      "file": "common_pair_030.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_031": {
+      "text": "一对梅花九",
+      "file": "common_pair_031.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_032": {
+      "text": "一对方片九",
+      "file": "common_pair_032.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_033": {
+      "text": "一对黑桃十",
+      "file": "common_pair_033.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_034": {
+      "text": "一对红桃十",
+      "file": "common_pair_034.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_035": {
+      "text": "一对梅花十",
+      "file": "common_pair_035.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_036": {
+      "text": "一对方片十",
+      "file": "common_pair_036.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_037": {
+      "text": "一对黑桃勾",
+      "file": "common_pair_037.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_038": {
+      "text": "一对红桃勾",
+      "file": "common_pair_038.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_039": {
+      "text": "一对梅花勾",
+      "file": "common_pair_039.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_040": {
+      "text": "一对方片勾",
+      "file": "common_pair_040.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_041": {
+      "text": "一对黑桃圈",
+      "file": "common_pair_041.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_042": {
+      "text": "一对红桃圈",
+      "file": "common_pair_042.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_043": {
+      "text": "一对梅花圈",
+      "file": "common_pair_043.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_044": {
+      "text": "一对方片圈",
+      "file": "common_pair_044.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_045": {
+      "text": "一对黑桃凯",
+      "file": "common_pair_045.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_046": {
+      "text": "一对红桃凯",
+      "file": "common_pair_046.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_047": {
+      "text": "一对梅花凯",
+      "file": "common_pair_047.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_048": {
+      "text": "一对方片凯",
+      "file": "common_pair_048.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_049": {
+      "text": "一对黑桃A",
+      "file": "common_pair_049.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_050": {
+      "text": "一对红桃A",
+      "file": "common_pair_050.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_051": {
+      "text": "一对梅花A",
+      "file": "common_pair_051.mp3",
+      "category": "common_pair"
+    },
+    "common_pair_052": {
+      "text": "一对方片A",
+      "file": "common_pair_052.mp3",
+      "category": "common_pair"
+    },
+    "common_triple_001": {
+      "text": "三张二",
+      "file": "common_triple_001.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_002": {
+      "text": "三张三",
+      "file": "common_triple_002.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_003": {
+      "text": "三张四",
+      "file": "common_triple_003.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_004": {
+      "text": "三张五",
+      "file": "common_triple_004.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_005": {
+      "text": "三张六",
+      "file": "common_triple_005.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_006": {
+      "text": "三张七",
+      "file": "common_triple_006.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_007": {
+      "text": "三张八",
+      "file": "common_triple_007.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_008": {
+      "text": "三张九",
+      "file": "common_triple_008.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_009": {
+      "text": "三张十",
+      "file": "common_triple_009.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_010": {
+      "text": "三张勾",
+      "file": "common_triple_010.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_011": {
+      "text": "三张圈",
+      "file": "common_triple_011.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_012": {
+      "text": "三张凯",
+      "file": "common_triple_012.mp3",
+      "category": "common_triple"
+    },
+    "common_triple_013": {
+      "text": "三张A",
+      "file": "common_triple_013.mp3",
+      "category": "common_triple"
+    },
+    "common_type_001": {
+      "text": "单张",
+      "file": "common_type_001.mp3",
+      "category": "common_type"
+    },
+    "common_type_002": {
+      "text": "一对",
+      "file": "common_type_002.mp3",
+      "category": "common_type"
+    },
+    "common_type_003": {
+      "text": "三张",
+      "file": "common_type_003.mp3",
+      "category": "common_type"
+    },
+    "common_type_004": {
+      "text": "三带二",
+      "file": "common_type_004.mp3",
+      "category": "common_type"
+    },
+    "common_type_005": {
+      "text": "三连对",
+      "file": "common_type_005.mp3",
+      "category": "common_type"
+    },
+    "common_type_006": {
+      "text": "钢板",
+      "file": "common_type_006.mp3",
+      "category": "common_type"
+    },
+    "common_type_007": {
+      "text": "顺子",
+      "file": "common_type_007.mp3",
+      "category": "common_type"
+    },
+    "common_type_008": {
+      "text": "同花顺",
+      "file": "common_type_008.mp3",
+      "category": "common_type"
+    },
+    "common_type_009": {
+      "text": "炸弹",
+      "file": "common_type_009.mp3",
+      "category": "common_type"
+    },
+    "common_type_010": {
+      "text": "王炸",
+      "file": "common_type_010.mp3",
+      "category": "common_type"
+    },
+    "common_type_011": {
+      "text": "天王炸",
+      "file": "common_type_011.mp3",
+      "category": "common_type"
+    },
+    "common_type_012": {
+      "text": "拖拉机",
+      "file": "common_type_012.mp3",
+      "category": "common_type"
+    },
+    "common_type_013": {
+      "text": "推土机",
+      "file": "common_type_013.mp3",
+      "category": "common_type"
+    },
+    "common_type_014": {
+      "text": "甩牌",
+      "file": "common_type_014.mp3",
+      "category": "common_type"
+    },
+    "common_type_015": {
+      "text": "不要",
+      "file": "common_type_015.mp3",
+      "category": "common_type"
+    },
+    "common_type_016": {
+      "text": "过",
+      "file": "common_type_016.mp3",
+      "category": "common_type"
+    },
+    "common_type_017": {
+      "text": "管上",
+      "file": "common_type_017.mp3",
+      "category": "common_type"
+    },
+    "common_type_018": {
+      "text": "要不起",
+      "file": "common_type_018.mp3",
+      "category": "common_type"
+    },
+    "gongzhu_001": {
+      "text": "猪",
+      "file": "gongzhu_001.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_002": {
+      "text": "羊",
+      "file": "gongzhu_002.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_003": {
+      "text": "变压器",
+      "file": "gongzhu_003.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_004": {
+      "text": "红",
+      "file": "gongzhu_004.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_005": {
+      "text": "满红",
+      "file": "gongzhu_005.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_006": {
+      "text": "猪羊满圈",
+      "file": "gongzhu_006.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_007": {
+      "text": "明猪",
+      "file": "gongzhu_007.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_008": {
+      "text": "明羊",
+      "file": "gongzhu_008.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_009": {
+      "text": "明变",
+      "file": "gongzhu_009.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_010": {
+      "text": "拱猪",
+      "file": "gongzhu_010.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_011": {
+      "text": "牵羊",
+      "file": "gongzhu_011.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_012": {
+      "text": "放羊",
+      "file": "gongzhu_012.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_013": {
+      "text": "分红",
+      "file": "gongzhu_013.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_014": {
+      "text": "攻变",
+      "file": "gongzhu_014.mp3",
+      "category": "gongzhu"
+    },
+    "gongzhu_015": {
+      "text": "红桃A",
+      "file": "gongzhu_015.mp3",
+      "category": "gongzhu"
+    },
+    "shengji_001": {
+      "text": "拖拉机",
+      "file": "shengji_001.mp3",
+      "category": "shengji"
+    },
+    "shengji_002": {
+      "text": "推土机",
+      "file": "shengji_002.mp3",
+      "category": "shengji"
+    },
+    "shengji_003": {
+      "text": "甩牌",
+      "file": "shengji_003.mp3",
+      "category": "shengji"
+    },
+    "shengji_004": {
+      "text": "抠底",
+      "file": "shengji_004.mp3",
+      "category": "shengji"
+    },
+    "shengji_005": {
+      "text": "吊主",
+      "file": "shengji_005.mp3",
+      "category": "shengji"
+    },
+    "shengji_006": {
+      "text": "反主",
+      "file": "shengji_006.mp3",
+      "category": "shengji"
+    },
+    "shengji_007": {
+      "text": "无主",
+      "file": "shengji_007.mp3",
+      "category": "shengji"
+    },
+    "shengji_008": {
+      "text": "亮主",
+      "file": "shengji_008.mp3",
+      "category": "shengji"
+    },
+    "shengji_009": {
+      "text": "级牌",
+      "file": "shengji_009.mp3",
+      "category": "shengji"
+    },
+    "shengji_010": {
+      "text": "主牌",
+      "file": "shengji_010.mp3",
+      "category": "shengji"
+    },
+    "shengji_011": {
+      "text": "副牌",
+      "file": "shengji_011.mp3",
+      "category": "shengji"
+    },
+    "shengji_012": {
+      "text": "大光",
+      "file": "shengji_012.mp3",
+      "category": "shengji"
+    },
+    "shengji_013": {
+      "text": "小光",
+      "file": "shengji_013.mp3",
+      "category": "shengji"
+    },
+    "shengji_014": {
+      "text": "上台",
+      "file": "shengji_014.mp3",
+      "category": "shengji"
+    },
+    "shengji_015": {
+      "text": "下台",
+      "file": "shengji_015.mp3",
+      "category": "shengji"
+    },
+    "guandan_001": {
+      "text": "逢人配",
+      "file": "guandan_001.mp3",
+      "category": "guandan"
+    },
+    "guandan_002": {
+      "text": "进贡",
+      "file": "guandan_002.mp3",
+      "category": "guandan"
+    },
+    "guandan_003": {
+      "text": "还贡",
+      "file": "guandan_003.mp3",
+      "category": "guandan"
+    },
+    "guandan_004": {
+      "text": "抗贡",
+      "file": "guandan_004.mp3",
+      "category": "guandan"
+    },
+    "guandan_005": {
+      "text": "接风",
+      "file": "guandan_005.mp3",
+      "category": "guandan"
+    },
+    "guandan_006": {
+      "text": "报牌",
+      "file": "guandan_006.mp3",
+      "category": "guandan"
+    },
+    "guandan_007": {
+      "text": "头游",
+      "file": "guandan_007.mp3",
+      "category": "guandan"
+    },
+    "guandan_008": {
+      "text": "二游",
+      "file": "guandan_008.mp3",
+      "category": "guandan"
+    },
+    "guandan_009": {
+      "text": "三游",
+      "file": "guandan_009.mp3",
+      "category": "guandan"
+    },
+    "guandan_010": {
+      "text": "末游",
+      "file": "guandan_010.mp3",
+      "category": "guandan"
+    },
+    "guandan_011": {
+      "text": "双下",
+      "file": "guandan_011.mp3",
+      "category": "guandan"
+    },
+    "guandan_012": {
+      "text": "升一级",
+      "file": "guandan_012.mp3",
+      "category": "guandan"
+    },
+    "guandan_013": {
+      "text": "升二级",
+      "file": "guandan_013.mp3",
+      "category": "guandan"
+    },
+    "guandan_014": {
+      "text": "升三级",
+      "file": "guandan_014.mp3",
+      "category": "guandan"
+    },
+    "guandan_015": {
+      "text": "过A",
+      "file": "guandan_015.mp3",
+      "category": "guandan"
+    },
+    "guandan_016": {
+      "text": "三代二",
+      "file": "guandan_016.mp3",
+      "category": "guandan"
+    },
+    "guandan_017": {
+      "text": "三连对",
+      "file": "guandan_017.mp3",
+      "category": "guandan"
+    },
+    "guandan_018": {
+      "text": "同花顺",
+      "file": "guandan_018.mp3",
+      "category": "guandan"
+    },
+    "guandan_019": {
+      "text": "四大天王",
+      "file": "guandan_019.mp3",
+      "category": "guandan"
+    },
+    "guandan_020": {
+      "text": "参谋",
+      "file": "guandan_020.mp3",
+      "category": "guandan"
+    },
+    "flow_001": {
+      "text": "洗牌",
+      "file": "flow_001.mp3",
+      "category": "flow"
+    },
+    "flow_002": {
+      "text": "发牌",
+      "file": "flow_002.mp3",
+      "category": "flow"
+    },
+    "flow_003": {
+      "text": "请叫主",
+      "file": "flow_003.mp3",
+      "category": "flow"
+    },
+    "flow_004": {
+      "text": "请出牌",
+      "file": "flow_004.mp3",
+      "category": "flow"
+    },
+    "flow_005": {
+      "text": "轮到你出牌",
+      "file": "flow_005.mp3",
+      "category": "flow"
+    },
+    "flow_006": {
+      "text": "你出牌",
+      "file": "flow_006.mp3",
+      "category": "flow"
+    },
+    "flow_007": {
+      "text": "对家出牌",
+      "file": "flow_007.mp3",
+      "category": "flow"
+    },
+    "flow_008": {
+      "text": "上家出牌",
+      "file": "flow_008.mp3",
+      "category": "flow"
+    },
+    "flow_009": {
+      "text": "下家出牌",
+      "file": "flow_009.mp3",
+      "category": "flow"
+    },
+    "flow_010": {
+      "text": "本局结束",
+      "file": "flow_010.mp3",
+      "category": "flow"
+    },
+    "flow_011": {
+      "text": "你赢了",
+      "file": "flow_011.mp3",
+      "category": "flow"
+    },
+    "flow_012": {
+      "text": "你输了",
+      "file": "flow_012.mp3",
+      "category": "flow"
+    },
+    "flow_013": {
+      "text": "重新发牌",
+      "file": "flow_013.mp3",
+      "category": "flow"
+    },
+    "flow_014": {
+      "text": "十张",
+      "file": "flow_014.mp3",
+      "category": "flow"
+    },
+    "flow_015": {
+      "text": "剩十张",
+      "file": "flow_015.mp3",
+      "category": "flow"
+    },
+    "sample_001": {
+      "text": "拖拉机红桃八八九九",
+      "file": "sample_001.mp3",
+      "category": "sample"
+    },
+    "sample_002": {
+      "text": "梅花A",
+      "file": "sample_002.mp3",
+      "category": "sample"
+    },
+    "sample_003": {
+      "text": "一对方片十",
+      "file": "sample_003.mp3",
+      "category": "sample"
+    }
+  }
+}
