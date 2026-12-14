@@ -1,0 +1,100 @@
+/**
+ * 手牌排序与主牌判定（05 §4.5.4、07 §1.2；改正 #6、#8）。
+ *
+ * 只测纯函数：主牌口径与后端 `trump.TrumpContext.isTrump()` 同源，
+ * 排序只影响展示，不改牌 ID，也不推断牌型合法性。
+ */
+import { describe, expect, it } from 'vitest'
+
+import type { TrumpView } from '../../types'
+import { compareHandKeys, isTrumpKey, suitOrderOf, trumpTierOf } from '../cards'
+
+function trumpOf(level: number, suit: string | null, noTrump = false): TrumpView {
+  return {
+    mode: noTrump ? 'noTrump' : 'suit',
+    no_trump: noTrump,
+    level,
+    level_label: String(level),
+    suit,
+    suit_name: '',
+    suit_glyph: '',
+    level_as_trump: false,
+    trump_count: 18
+  }
+}
+
+function sorted(keys: string[], mode: 'rank' | 'suit' | 'trump', view?: TrumpView | null): string[] {
+  return [...keys].sort((left, right) => compareHandKeys(left, right, mode, view))
+}
+
+describe('isTrumpKey（07 §1.2 主牌口径）', () => {
+  it('有主局：王 + 主花色 + 级牌都是主，副花色不是', () => {
+    const view = trumpOf(7, 'S')
+    expect(isTrumpKey('JOKER_BIG', view)).toBe(true)
+    expect(isTrumpKey('JOKER_SMALL', view)).toBe(true)
+    expect(isTrumpKey('S3', view)).toBe(true)
+    expect(isTrumpKey('S7', view)).toBe(true)
+    expect(isTrumpKey('H7', view)).toBe(true)
+    expect(isTrumpKey('H3', view)).toBe(false)
+    expect(isTrumpKey('D7', view)).toBe(true)
+    // 牌实例 ID 与裸键同判
+    expect(isTrumpKey('S7#1', view)).toBe(true)
+  })
+
+  it('级牌 2：级别号 2 对应 rank 15，别漏判', () => {
+    const view = trumpOf(2, 'S')
+    expect(isTrumpKey('H2', view)).toBe(true)
+    expect(isTrumpKey('S2', view)).toBe(true)
+    expect(isTrumpKey('H3', view)).toBe(false)
+  })
+
+  it('无主局：只有王是主；level_as_trump 打开时级牌也算', () => {
+    const view = trumpOf(7, null, true)
+    expect(isTrumpKey('JOKER_BIG', view)).toBe(true)
+    expect(isTrumpKey('S7', view)).toBe(false)
+    expect(isTrumpKey('S3', view)).toBe(false)
+    expect(isTrumpKey('S7', { ...view, level_as_trump: true })).toBe(true)
+  })
+
+  it('没有 trump 段（拱猪/掼蛋）一律不是主牌', () => {
+    expect(isTrumpKey('S3', null)).toBe(false)
+    expect(isTrumpKey('JOKER_BIG', undefined)).toBe(false)
+  })
+})
+
+describe('trumpTierOf（主花色靠左）', () => {
+  it('主花色 0、级牌 1、王 2，非主牌 -1', () => {
+    const view = trumpOf(7, 'S')
+    expect(trumpTierOf('SA', view)).toBe(0)
+    expect(trumpTierOf('S7', view)).toBe(0)
+    expect(trumpTierOf('H7', view)).toBe(1)
+    expect(trumpTierOf('JOKER_BIG', view)).toBe(2)
+    expect(trumpTierOf('H3', view)).toBe(-1)
+  })
+})
+
+describe('compareHandKeys（三档排序）', () => {
+  it('点数档：点数降序，同点按 ♠♥♣♦', () => {
+    expect(sorted(['D3', 'SA', 'S2', 'H2', 'C4'], 'rank')).toEqual(['S2', 'H2', 'SA', 'C4', 'D3'])
+    expect(suitOrderOf('S')).toBeLessThan(suitOrderOf('D'))
+  })
+
+  it('花色档：花色升序，同花色点数降序', () => {
+    expect(sorted(['D2', 'S3', 'SA', 'H5'], 'suit')).toEqual(['SA', 'S3', 'H5', 'D2'])
+  })
+
+  it('主牌档：主牌整体在前，主花色在组内最靠左', () => {
+    const view = trumpOf(7, 'S')
+    const order = sorted(['H3', 'S3', 'H7', 'JOKER_BIG', 'D3', 'SA', 'JOKER_SMALL'], 'trump', view)
+    // 主牌：主花色（S3, SA）→ 副级牌（H7）→ 王（大王、小王）；非主牌随后按花色升序
+    expect(order).toEqual(['SA', 'S3', 'H7', 'JOKER_BIG', 'JOKER_SMALL', 'H3', 'D3'])
+    // 主牌全部落在非主牌之前
+    const firstPlain = order.findIndex((key) => !isTrumpKey(key, view))
+    expect(order.slice(0, firstPlain).every((key) => isTrumpKey(key, view))).toBe(true)
+  })
+
+  it('主牌档：无 trump 段时等价点数档（拱猪/掼蛋不显示该 chip）', () => {
+    const keys = ['D3', 'SA', 'S2', 'H2']
+    expect(sorted(keys, 'trump', null)).toEqual(sorted(keys, 'rank'))
+  })
+})

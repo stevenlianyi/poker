@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from game.cards import RANK_JOKER_BIG, SUIT_JOKER
-from game.families.guandan.patterns import isJoker, isWildCard, powerRank, rankLabelOf
+from game.cards import RANK_JOKER_BIG, SUIT_JOKER, cardText
+from game.families.guandan.patterns import isJoker, isWildCard, powerRank
 from game.families.guandan.session import teamOf
 
 __all__ = [
@@ -228,7 +228,7 @@ def describe(plan: TributePlan, level: int) -> str:
     parts = []
     for item in plan.pairs:
         parts.append(
-            f"{int(item['from_seat']) + 1} 号进贡 {rankLabelOf(item['card'].rank)} "
+            f"{int(item['from_seat']) + 1} 号进贡 {cardText(item['card'].key)} "
             f"给 {int(item['to_seat']) + 1} 号"
         )
     return "；".join(parts) or "本局不进贡"

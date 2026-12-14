@@ -6,7 +6,17 @@
 
 from __future__ import annotations
 
-from game.cards import SUIT_JOKER, buildDeck, cardID, deal, rankLabel, shuffle
+from game.cards import (
+    SUIT_JOKER,
+    buildDeck,
+    cardID,
+    cardText,
+    cardsText,
+    deal,
+    rankLabel,
+    shuffle,
+    suitName,
+)
 from tests.game.gongzhuFixture import engineOf
 
 
@@ -39,6 +49,22 @@ def test_card_ids_unique_and_key_format() -> None:
     assert rankLabel(15) == "2"
     assert rankLabel(10) == "10"
     assert {card.id for card in deck if card.key == "SQ"} == {"SQ#0", "SQ#1"}
+
+
+def test_card_text_is_chinese() -> None:
+    """牌键 → 中文叫法（改正 #6）：`C9` → 梅花9、`D4` → 方片4、王按大小。"""
+    assert cardText("C9") == "梅花9"
+    assert cardText("D4") == "方片4"
+    assert cardText("S10") == "黑桃10"
+    assert cardText("SQ#0") == "黑桃Q"
+    assert cardText("JOKER_BIG") == "大王"
+    assert cardText("JOKER_SMALL") == "小王"
+    # 花色口径固定为「梅花 / 方片」，不得出现「草花 / 方块 / 红心」
+    assert suitName("C") == "梅花"
+    assert suitName("D") == "方片"
+    # 多张牌以空格分隔；未知键原样返回，不猜规则
+    assert cardsText([cardID("C", 9), cardID("D", 4)]) == "梅花9 方片4"
+    assert cardText("BACK_BLUE") == "BACK_BLUE"
 
 
 def test_shuffle_is_deterministic_per_seed() -> None:

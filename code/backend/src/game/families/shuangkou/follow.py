@@ -21,6 +21,7 @@ from __future__ import annotations
 from itertools import combinations
 
 from game.base import EngineError
+from game.cards import cardText, cardsText
 from game.families.shuangkou.patterns import (
     PATTERN_PAIR,
     PATTERN_SINGLE,
@@ -87,7 +88,7 @@ def _checkOwnership(hand, cards) -> None:
     handIDs = _handIDs(hand)
     for card in cards:
         if card.id not in handIDs:
-            raise EngineError("NOT_IN_HAND", f"{card.id} 不在你的手牌中")
+            raise EngineError("NOT_IN_HAND", f"{cardText(card.id)} 不在你的手牌中")
     if len({card.id for card in cards}) != len(cards):
         raise EngineError("ILLEGAL_PLAY", "同一张牌不能出两次")
 
@@ -280,7 +281,7 @@ def _throwCandidates(hand, trump, otherHands) -> list[dict]:
 
 
 def _label(kind: str, cards, trump) -> str:
-    keys = " ".join(card.key for card in cards)
+    keys = cardsText(cards)
     if kind == PATTERN_SINGLE:
         return f"出 {keys}"
     if kind == PATTERN_PAIR:
@@ -393,7 +394,7 @@ def enumerateFollows(hand, lead: dict, trump, limit: int = LEGAL_LIMIT) -> list[
         seen.add(key)
         pattern = patternOf(cards, trump)
         kind = "ruff" if (not pool and pattern.is_trump) else ("follow" if pool else "discard")
-        keys = " ".join(card.key for card in cards)
+        keys = cardsText(cards)
         label = f"毙 {keys}" if kind == "ruff" else (f"跟 {keys}" if kind == "follow" else f"垫 {keys}")
         result.append({"cards": cards, "kind": kind, "label": label})
         if len(result) >= limit:

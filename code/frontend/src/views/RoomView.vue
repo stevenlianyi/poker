@@ -15,6 +15,7 @@ import TrickArea from '../components/table/TrickArea.vue'
 import { useAuthStore } from '../stores/auth'
 import { useGameStore } from '../stores/game'
 import type { LegalAction } from '../types'
+import type { HandSortMode } from '../utils/cards'
 
 /**
  * 牌桌（05 §4.5）。
@@ -31,11 +32,16 @@ const auth = useAuthStore()
 const game = useGameStore()
 
 const SORT_KEY = 'pk_card_sort'
+type SortMode = HandSortMode
+
+/** 兼容旧 localStorage：只认三个合法值，其余（含旧版本残留）回落点数 */
+function readSortMode(): SortMode {
+  const stored = localStorage.getItem(SORT_KEY)
+  return stored === 'suit' || stored === 'trump' ? stored : 'rank'
+}
 
 const roomCode = computed(() => String(route.params.code || props.code || ''))
-const sortMode = ref<'rank' | 'suit'>(
-  localStorage.getItem(SORT_KEY) === 'suit' ? 'suit' : 'rank'
-)
+const sortMode = ref<SortMode>(readSortMode())
 const selected = ref<string[]>([])
 const chatOpen = ref(false)
 const resultOpen = ref(false)
@@ -203,6 +209,11 @@ function pickSeat(seat: number): void {
 function cancelFollow(): void {
   game.followSeat(null)
 }
+
+/** 拱猪/掼蛋没有 `trump` 段：不提供「主牌」档，旧偏好回落点数（手牌组件也不渲染该 chip） */
+const handSortMode = computed<SortMode>(() =>
+  sortMode.value === 'trump' && !game.trump ? 'rank' : sortMode.value
+)
 
 watch(sortMode, (value) => {
   localStorage.setItem(SORT_KEY, value)
@@ -428,7 +439,7 @@ onBeforeUnmount(() => {
           </p>
           <HandCards
             :cards="game.hand"
-            :sort-mode="sortMode"
+            :sort-mode="handSortMode"
             :selected="selected"
             :bright-cards="game.brightCards"
             :dim-cards="game.dimCards"

@@ -21,7 +21,7 @@
 from __future__ import annotations
 
 from game.base import EngineError
-from game.cards import RANK_TWO, SUIT_CLUB
+from game.cards import RANK_TWO, SUIT_CLUB, cardText, cardsText, suitName
 from game.families.gongzhu.compare import isPair
 from game.families.gongzhu.reveal import REVEAL_BRIGHT, stateOf
 
@@ -108,7 +108,7 @@ def _validateLead(hand, cards, decks: int, states: dict, suitOpened, mustLeadClu
         if not _brightYields(hand, options, states, suitOpened):
             raise EngineError(
                 "ILLEGAL_PLAY",
-                f"{suit} 首次出牌，明亮牌不能领出（手里该花色只剩这一张/对时例外）",
+                f"{suitName(suit) or suit} 首次出牌，明亮牌不能领出（手里该花色只剩这一张/对时例外）",
             )
 
 
@@ -120,26 +120,27 @@ def _validateFollow(hand, cards, lead: dict, states: dict, suitOpened) -> None:
         raise EngineError("WRONG_CARD_COUNT", f"本轮每人出 {expected} 张")
 
     suitCards = _suitCards(hand, leadSuit)
+    suitLabel = suitName(leadSuit) or leadSuit
     if expected == 1:
         if suitCards and cards[0].suit != leadSuit:
-            raise EngineError("ILLEGAL_PLAY", f"手里有 {leadSuit}，必须跟 {leadSuit}")
+            raise EngineError("ILLEGAL_PLAY", f"手里有 {suitLabel}，必须跟 {suitLabel}")
     else:
         if len(suitCards) >= 2:
             if _hasPair(suitCards):
                 if not (isPair(cards) and cards[0].suit == leadSuit):
-                    raise EngineError("ILLEGAL_PLAY", f"手里有 {leadSuit} 对子，必须跟对子")
+                    raise EngineError("ILLEGAL_PLAY", f"手里有 {suitLabel} 对子，必须跟对子")
             elif any(card.suit != leadSuit for card in cards):
-                raise EngineError("ILLEGAL_PLAY", f"手里有 {leadSuit}，必须跟 {leadSuit}")
+                raise EngineError("ILLEGAL_PLAY", f"手里有 {suitLabel}，必须跟 {suitLabel}")
         elif len(suitCards) == 1:
             if suitCards[0].id not in {card.id for card in cards}:
-                raise EngineError("ILLEGAL_PLAY", f"手里唯一一张 {leadSuit} 必须跟出")
+                raise EngineError("ILLEGAL_PLAY", f"手里唯一一张 {suitLabel} 必须跟出")
 
     if isBrightBlocked(hand, cards, leadSuit, states, suitOpened):
         options = _followOptions(hand, lead, states, suitOpened)
         if not _brightYields(hand, options, states, suitOpened):
             raise EngineError(
                 "ILLEGAL_PLAY",
-                f"{leadSuit} 首次出牌，明亮牌不能跟出（手里该花色只剩这一张/对时例外）",
+                f"{suitLabel} 首次出牌，明亮牌不能跟出（手里该花色只剩这一张/对时例外）",
             )
 
 
@@ -156,7 +157,7 @@ def validatePlay(hand, cards, lead, decks: int, states: dict, suitOpened,
     handIDs = {card.id for card in hand}
     for card in cards:
         if card.id not in handIDs:
-            raise EngineError("NOT_IN_HAND", f"{card.id} 不在你的手牌中")
+            raise EngineError("NOT_IN_HAND", f"{cardText(card.id)} 不在你的手牌中")
     if len({card.id for card in cards}) != len(cards):
         raise EngineError("ILLEGAL_PLAY", "同一张牌不能出两次")
 
@@ -189,7 +190,7 @@ def enumerateLeads(hand, decks: int, states: dict, suitOpened, mustLeadClub2: bo
     """领出候选：单张（受明亮限制）+ 两副牌的对子。"""
     if mustLeadClub2:
         return [
-            {"cards": [card], "kind": "single", "label": f"首引 {card.key}"}
+            {"cards": [card], "kind": "single", "label": f"首引 {cardText(card.key)}"}
             for card in hand
             if card.suit == SUIT_CLUB and int(card.rank) == RANK_TWO
         ][:limit]
@@ -205,7 +206,9 @@ def enumerateLeads(hand, decks: int, states: dict, suitOpened, mustLeadClub2: bo
     for option in options:
         cards_ = option["cards"]
         label = (
-            f"出 {cards_[0].key}" if option["kind"] == "single" else f"出一对 {cards_[0].key}"
+            f"出 {cardText(cards_[0].key)}"
+            if option["kind"] == "single"
+            else f"出一对 {cardText(cards_[0].key)}"
         )
         result.append({"cards": cards_, "kind": option["kind"], "label": label})
     return result[:limit]
@@ -263,7 +266,7 @@ def enumerateFollows(hand, lead: dict, decks: int, states: dict, suitOpened,
         cards_ = option["cards"]
         follows = all(card.suit == leadSuit for card in cards_)
         kind = "follow" if follows else "discard"
-        keys = " ".join(card.key for card in cards_)
+        keys = cardsText(cards_)
         result.append(
             {
                 "cards": cards_,

@@ -4,6 +4,7 @@ import { ArrowRight, Home, ListOrdered } from 'lucide-vue-next'
 
 import ModalShell from '../common/ModalShell.vue'
 import type { MatchView, RoundResult, SeatView } from '../../types'
+import { cardInfo } from '../../utils/cards'
 
 /**
  * 本局结算（05 §4.5.3）。
@@ -175,9 +176,10 @@ function breakdown(detail: SeatDetail): string {
   return parts.join(' · ')
 }
 
+/** 明亮牌面：服务端给牌实例 ID，展示用中文牌名（改正 #6） */
 function brightList(seat: number): string {
   const list = revealDetail.value[String(seat)]?.bright
-  return Array.isArray(list) ? list.join(' ') : ''
+  return Array.isArray(list) ? list.map((id) => cardInfo(String(id)).alt).join(' ') : ''
 }
 </script>
 

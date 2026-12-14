@@ -41,7 +41,7 @@ from game.base import (
     RuleEngine,
     makeEvent,
 )
-from game.cards import buildDeck, deal, indexByID, shuffle, sortHand
+from game.cards import buildDeck, cardText, cardsText, deal, indexByID, shuffle, sortHand
 from game.families.guandan import tribute as tributeMod
 from game.families.guandan.follow import (
     enumerateFollows,
@@ -502,7 +502,7 @@ class GuandanEngine(RuleEngine):
                         {
                             "action": "tribute",
                             "cards": [card.id],
-                            "label": f"进贡 {card.key}",
+                            "label": f"进贡 {cardText(card.key)}",
                         }
                     ]
                 }
@@ -514,7 +514,7 @@ class GuandanEngine(RuleEngine):
                     {
                         "action": "return_tribute",
                         "cards": [card.id],
-                        "label": f"还贡 {card.key}",
+                        "label": f"还贡 {cardText(card.key)}",
                     }
                     for card in candidates
                 ]
@@ -542,7 +542,7 @@ class GuandanEngine(RuleEngine):
 
     def _playAction(self, option: dict) -> dict:
         pattern = option["pattern"]
-        keys = " ".join(card.key for card in option["cards"])
+        keys = cardsText(option["cards"])
         return {
             "action": "play",
             "cards": [card.id for card in option["cards"]],
@@ -596,7 +596,7 @@ class GuandanEngine(RuleEngine):
             raise EngineError("ILLEGAL_PLAY", "进贡必须交出全手牌最大的一张（红桃级牌除外）")
         hand = rnd.hands[seat]
         if card not in hand:
-            raise EngineError("NOT_IN_HAND", f"{card.id} 不在你的手牌中")
+            raise EngineError("NOT_IN_HAND", f"{cardText(card.id)} 不在你的手牌中")
         hand.remove(card)
         rnd.hands[step[2]].append(card)
         record = {

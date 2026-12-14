@@ -38,8 +38,10 @@ from game.cards import (
     RANK_JOKER_BIG,
     RANK_JOKER_SMALL,
     RANK_TWO,
+    SUIT_NAMES,
     orderRank,
     rankLabel,
+    suitName,
 )
 
 __all__ = [
@@ -65,7 +67,8 @@ TRUMP_MODE_NO_TRUMP = "noTrump"
 # 07 §1.3 的定主优先级：黑桃 > 红桃 > 梅花 > 方片（同张数反主时比花色）
 SUIT_ORDER = ("S", "H", "C", "D")
 
-SUIT_NAMES = {"S": "黑桃", "H": "红桃", "C": "梅花", "D": "方片"}
+# 花色中文叫法（`SUIT_NAMES` / `suitName()`）在 `game/cards.py` 定义，这里直接转发，
+# 保证动作 label、错误提示与桌头胶囊只有一套口径。
 SUIT_GLYPHS = {"S": "♠", "H": "♥", "C": "♣", "D": "♦"}
 
 # 有主局主序的固定档位（下标 0..23 是 24 张点数牌，24 起是级牌与王）
@@ -95,10 +98,6 @@ def rankLevel(rank: int) -> int:
     """牌面 `rank` → 级别号（15 → 2）。"""
     value = int(rank)
     return 2 if value == RANK_TWO else value
-
-
-def suitName(suit: str | None) -> str:
-    return SUIT_NAMES.get(str(suit or ""), "")
 
 
 def suitGlyph(suit: str | None) -> str:

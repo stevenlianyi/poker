@@ -15,7 +15,16 @@
 from __future__ import annotations
 
 from game.base import EngineError
-from game.cards import RANK_ACE, RANK_JACK, RANK_QUEEN, SUIT_CLUB, SUIT_DIAMOND, SUIT_HEART, SUIT_SPADE
+from game.cards import (
+    RANK_ACE,
+    RANK_JACK,
+    RANK_QUEEN,
+    SUIT_CLUB,
+    SUIT_DIAMOND,
+    SUIT_HEART,
+    SUIT_SPADE,
+    cardText,
+)
 
 __all__ = [
     "REVEAL_BRIGHT",
@@ -138,11 +147,14 @@ def validateReveal(states: dict[str, str], handIDs, cardIDs, mode: str, allowDim
     hand = set(handIDs or ())
     for cardID in picked:
         if cardID not in hand:
-            raise EngineError("NOT_IN_HAND", f"{cardID} 不在你的手牌中")
+            raise EngineError("NOT_IN_HAND", f"{cardText(cardID)} 不在你的手牌中")
         if cardID not in (states or {}):
-            raise EngineError("BAD_REVEAL", f"{cardID} 不是可亮的牌（只有猪、羊、变压器、红桃 A 可亮）")
+            raise EngineError(
+                "BAD_REVEAL",
+                f"{cardText(cardID)} 不是可亮的牌（只有猪、羊、变压器、红桃 A 可亮）",
+            )
         if stateOf(states, cardID) != REVEAL_NONE:
-            raise EngineError("BAD_REVEAL", f"{cardID} 已经亮过了")
+            raise EngineError("BAD_REVEAL", f"{cardText(cardID)} 已经亮过了")
 
 
 def applyReveal(states: dict[str, str], cardIDs, mode: str) -> dict[str, str]:

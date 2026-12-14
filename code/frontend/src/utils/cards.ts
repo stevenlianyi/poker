@@ -5,6 +5,8 @@
  * 资源是否存在由图片加载结果决定，缺图走 CSS 牌面回退，不在前端判规则。
  */
 
+import type { TrumpView } from '../types'
+
 /** 05 §5.5：整皮肤不可用时的兜底皮肤 */
 export const FALLBACK_SKIN_CODE = 'cc0-classic'
 
@@ -145,6 +147,79 @@ export function rankOf(cardKey: string): number {
 export function suitOrderOf(cardKey: string): number {
   const index = SUIT_ORDER.indexOf(cardInfo(cardKey).suit)
   return index < 0 ? SUIT_ORDER.length : index
+}
+
+/**
+ * 升级(双扣) 主牌判定（07 §1.2，与后端 `trump.TrumpContext.isTrump()` 同口径）。
+ *
+ * 王恒为主；有主局 = 主花色 + 级牌；无主局只看王（`level_as_trump_in_no_trump`
+ * 打开时级牌也算主）。金框与「主牌」排序共用这一处判断，不在组件里另写一套。
+ */
+export function isTrumpKey(cardKey: string, view: TrumpView | null | undefined): boolean {
+  if (!view) return false
+  const info = cardInfo(cardKey)
+  if (info.isJoker) return true
+  const level = Number(view.level || 0)
+  if (level > 0 && info.rank === (level === 2 ? 15 : level)) {
+    return view.no_trump ? Boolean(view.level_as_trump) : true
+  }
+  if (view.no_trump) return false
+  return info.suit === String(view.suit || '')
+}
+
+/**
+ * 主牌区内的显示档位（05 §4.5.4「主牌归拢、主花色靠左」）：
+ * `0` 主花色、`1` 级牌（非主花色）、`2` 王；非主牌返回 `-1`。
+ */
+export function trumpTierOf(cardKey: string, view: TrumpView | null | undefined): number {
+  if (!isTrumpKey(cardKey, view) || !view) return -1
+  const info = cardInfo(cardKey)
+  if (info.isJoker) return 2
+  if (!view.no_trump && info.suit === String(view.suit || '')) return 0
+  return 1
+}
+
+/** 手牌排序档（05 §4.5.4）：点数降序 / 花色升序 / 主牌归拢 */
+export type HandSortMode = 'rank' | 'suit' | 'trump'
+
+/**
+ * 两个牌键的手牌显示先后（`<0` 表示 `left` 在前）；只改展示，不改牌 ID。
+ *
+ * - `rank`：点数降序，同点按 `♠♥♣♦`；
+ * - `suit`：花色 `♠♥♣♦` 升序，同花色点数降序；
+ * - `trump`：主牌整体在前，组内主花色 → 级牌 → 王，各自点数降序；
+ *   非主牌沿用「花色 → 点数降序」。无 `trump` 段时等价于 `rank`。
+ */
+export function compareHandKeys(
+  left: string,
+  right: string,
+  mode: HandSortMode,
+  view?: TrumpView | null
+): number {
+  if (mode === 'trump' && view) {
+    const leftTrump = isTrumpKey(left, view)
+    const rightTrump = isTrumpKey(right, view)
+    if (leftTrump !== rightTrump) return leftTrump ? -1 : 1
+    if (leftTrump) {
+      const tierDiff = trumpTierOf(left, view) - trumpTierOf(right, view)
+      if (tierDiff !== 0) return tierDiff
+    } else {
+      const suitDiff = suitOrderOf(left) - suitOrderOf(right)
+      if (suitDiff !== 0) return suitDiff
+    }
+    const rankDiff = rankOf(right) - rankOf(left)
+    return rankDiff !== 0 ? rankDiff : left.localeCompare(right)
+  }
+  if (mode === 'suit') {
+    const suitDiff = suitOrderOf(left) - suitOrderOf(right)
+    if (suitDiff !== 0) return suitDiff
+    const rankDiff = rankOf(right) - rankOf(left)
+    return rankDiff !== 0 ? rankDiff : left.localeCompare(right)
+  }
+  const rankDiff = rankOf(right) - rankOf(left)
+  if (rankDiff !== 0) return rankDiff
+  const suitDiff = suitOrderOf(left) - suitOrderOf(right)
+  return suitDiff !== 0 ? suitDiff : left.localeCompare(right)
 }
 
 /** `{BASE_URL}cards/{skin}/{key}.svg`；部署在 `/pokerapp/` 时即 `/pokerapp/cards/cc0-classic/SA.svg` */

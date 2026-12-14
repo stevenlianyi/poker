@@ -15,6 +15,7 @@ import pytest
 
 from game.base import EngineError
 from game.cards import RANK_TWO, SUIT_CLUB
+from game.families.gongzhu.reveal import isRevealable
 from tests.game.gongzhuFixture import cardMap, engineOf
 
 
@@ -179,6 +180,31 @@ def test_public_state_hides_other_hands() -> None:
             otherIDs = engine.to_state()["round"]["hands"][str(other)]
             dumped = json.dumps(state, ensure_ascii=False)
             assert not any(f'"{cardID}"' in dumped for cardID in otherIDs)
+
+
+def test_reveal_labels_use_chinese_card_names() -> None:
+    """明亮 / 暗亮按钮同样给中文牌名（改正 #6）。"""
+    engine = engineOf(seed=7, decks=1)
+    engine.start()
+    hands = {int(seat): list(ids) for seat, ids in engine.to_state()["round"]["hands"].items()}
+    table = cardMap(1)
+    owner = next(
+        seat
+        for seat in sorted(hands)
+        for cardID in hands[seat]
+        if isRevealable(table[cardID])
+    )
+    labels = [
+        item["label"]
+        for item in engine.legal_actions(owner)["actions"]
+        if item["action"] == "reveal"
+    ]
+    assert labels
+    assert any(label.startswith("明亮 ") for label in labels)
+    assert any(label.startswith("暗亮 ") for label in labels)
+    for label in labels:
+        face = label.split(" ", 1)[1]
+        assert face[0] in "黑红梅方" or face in ("大王", "小王")
 
 
 def test_legal_actions_only_for_current_seat() -> None:

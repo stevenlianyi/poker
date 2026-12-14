@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from game.cards import rankLabel
+from game.cards import cardKey, cardText, rankLabel
 from game.families.guandan.compare import strengthKey
 from game.families.guandan.patterns import (
     KIND_BOMB,
@@ -255,12 +255,12 @@ def describe(pattern: GuandanPattern | None) -> str:
 
 
 def declaredText(declared) -> str:
-    """逢人配播报文案：`H10#0 作 S9、H10#1 作 9`（07 §3.5「系统播报所代牌」）。"""
+    """逢人配播报文案：`红桃10 作 黑桃9、红桃10 作 9`（07 §3.5「系统播报所代牌」）。"""
     parts = []
     for item in declared or ():
-        cardKey = str(item.get("card") or "").split("#")[0]
+        key = str(item.get("card") or "")
         asLabel = str(item.get("as_label") or "配牌")
-        parts.append(f"{cardKey} 作 {asLabel}")
+        parts.append(f"{cardText(key)} 作 {asLabel}")
     return "、".join(parts)
 
 
@@ -429,7 +429,9 @@ def _declare(cards, pattern: GuandanPattern, level: int) -> list[dict]:
 
 
 def _targetLabel(rank, suit) -> str:
+    """所代牌的中文叫法（`S9` → `黑桃9`，只给点数时给 `9`）。"""
     if rank is None:
         return "配牌"
-    label = rankLabel(int(rank))
-    return f"{suit}{label}" if suit else label
+    if not suit:
+        return rankLabel(int(rank))
+    return cardText(cardKey(str(suit), int(rank)))

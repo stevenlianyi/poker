@@ -30,7 +30,7 @@ from game.base import (
     RuleEngine,
     makeEvent,
 )
-from game.cards import RANK_TWO, SUIT_CLUB, Card, buildDeck, deal, indexByID, shuffle, sortHand
+from game.cards import RANK_TWO, SUIT_CLUB, Card, buildDeck, cardText, deal, indexByID, shuffle, sortHand
 from game.families.gongzhu.compare import isPair, trickWinner
 from game.families.gongzhu.reveal import (
     REVEAL_BRIGHT,
@@ -401,7 +401,7 @@ class GongzhuEngine(RuleEngine):
                         "action": "reveal",
                         "mode": REVEAL_BRIGHT,
                         "cards": [cardID],
-                        "label": f"明亮 {cardID.split('#')[0]}",
+                        "label": f"明亮 {cardText(cardID)}",
                     }
                 )
                 if self.allow_dim_reveal:
@@ -410,7 +410,7 @@ class GongzhuEngine(RuleEngine):
                             "action": "reveal",
                             "mode": REVEAL_DIM,
                             "cards": [cardID],
-                            "label": f"暗亮 {cardID.split('#')[0]}",
+                            "label": f"暗亮 {cardText(cardID)}",
                         }
                     )
 
@@ -525,7 +525,7 @@ class GongzhuEngine(RuleEngine):
             raise EngineError("WRONG_CARD_COUNT", "没有选择要出的牌")
         missing = [cardID for cardID in cardIDs if cardID not in handMap]
         if missing:
-            raise EngineError("NOT_IN_HAND", f"{missing[0]} 不在你的手牌中")
+            raise EngineError("NOT_IN_HAND", f"{cardText(missing[0])} 不在你的手牌中")
         cards = [handMap[cardID] for cardID in cardIDs]
 
         lead = self._leadDict() if rnd.plays else None

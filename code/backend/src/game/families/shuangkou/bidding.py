@@ -18,7 +18,7 @@
 from __future__ import annotations
 
 from game.base import EngineError
-from game.cards import RANK_JOKER_BIG, RANK_JOKER_SMALL, rankLabel
+from game.cards import RANK_JOKER_BIG, RANK_JOKER_SMALL, cardText, rankLabel
 from game.families.shuangkou.trump import SUIT_GLYPHS, SUIT_NAMES, SUIT_ORDER, levelRank
 
 __all__ = [
@@ -166,7 +166,7 @@ class BiddingState:
                 jokerCount += 1
                 continue
             if int(card.rank) != levelValue:
-                raise EngineError("BAD_TRUMP", f"{card.key} 不是级牌，不能亮主")
+                raise EngineError("BAD_TRUMP", f"{cardText(card.key)} 不是级牌，不能亮主")
             suits.add(card.suit)
         if jokerCount and len(cards) != jokerCount:
             raise EngineError("BAD_TRUMP", "王不能与级牌混着亮")

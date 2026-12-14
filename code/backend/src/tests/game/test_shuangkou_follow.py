@@ -253,3 +253,29 @@ def test_enumerate_follows_includes_ruff_when_void():
     hand = cards("S2#0", "S2#1", "D3#0")
     options = enumerateFollows(hand, lead, trump)
     assert any(option["kind"] == "ruff" for option in options)
+
+
+# ---------------------------------------------------------------- 动作 label（改正 #6）
+
+
+def test_labels_use_chinese_card_names() -> None:
+    """`legal.actions[].label` 用中文牌名，不出现 `H9` 这类裸键。"""
+    trump = trumpOf(10, "S")
+    hand = cards("H9#0", "H9#1", "D4#0")
+    leads = [option["label"] for option in enumerateLeads(hand, trump)]
+    assert "出 红桃9" in leads
+    assert "出一对 红桃9 红桃9" in leads
+    assert "出 方片4" in leads
+
+    ## 领对子 ♥6 一对：跟牌 label 仍是中文
+    lead = _lead(cards("H6#0", "H6#1"), trump)
+    following = [option["label"] for option in enumerateFollows(hand, lead, trump)]
+    assert following
+    assert all(label.startswith("跟 ") for label in following)
+    assert "跟 红桃9 红桃9" in following
+
+    ## 缺门垫牌同样是中文
+    voidHand = cards("D4#0", "D3#0")
+    discards = [option["label"] for option in enumerateFollows(voidHand, lead, trump)]
+    assert discards
+    assert all(label.startswith("垫 ") for label in discards)

@@ -260,6 +260,8 @@ def test_public_state_carries_wild_and_tribute_views() -> None:
     payer = engine.currentTurn()
     action = engine.legal_actions(payer)["actions"][0]
     assert action["action"] == "tribute" and action["label"].startswith("进贡 ")
+    ## 改正 #6：label 里的牌名是中文（如「进贡 黑桃A」），不是裸键
+    assert action["label"].split(" ", 1)[1][0] in "黑红梅方"
 
     engine.apply(payer, {"action": "tribute", "cards": action["cards"]})
     view = engine.public_state(0)["tribute"]
@@ -295,4 +297,4 @@ def test_wild_declared_in_played_event() -> None:
     assert len(declared) == 1
     assert declared[0]["card"] == "H10#0"
     assert declared[0]["as_rank"] == 5
-    assert played["data"]["declared_text"] == "H10 作 S5"
+    assert played["data"]["declared_text"] == "红桃10 作 黑桃5"

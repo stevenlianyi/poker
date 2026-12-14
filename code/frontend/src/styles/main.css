@@ -715,11 +715,24 @@
   .hand-card-static {
     cursor: default;
   }
+  /* 重复牌浅扇（改正 #9）：最多 2 张，第二张向左上错开一条边 */
+  .hand-fan-back {
+    position: absolute;
+    bottom: 3px;
+    left: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .hand-fan-front {
+    position: relative;
+    z-index: 2;
+    margin-left: 8px;
+  }
   .hand-count {
     position: absolute;
     right: -2px;
     bottom: -2px;
-    z-index: 2;
+    z-index: 3;
     min-width: 18px;
     height: 18px;
     border: 1px solid rgba(201, 160, 99, 0.75);
@@ -1067,6 +1080,13 @@
   }
   .hand-scroll .card-face {
     width: 48px !important;
+  }
+  /* 横屏 48px 牌窄，浅扇位移收到 6px，避免角标压到下一组 */
+  .hand-fan-back {
+    bottom: 2px;
+  }
+  .hand-fan-front {
+    margin-left: 6px;
   }
   .hand-scroll > p {
     padding-top: 2px;

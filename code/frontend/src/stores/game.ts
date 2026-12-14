@@ -27,6 +27,7 @@ import type {
   TrumpView,
   WildView
 } from '../types'
+import { cardInfo } from '../utils/cards'
 
 /**
  * 牌桌状态（05 §4.5、04 §9）。
@@ -627,7 +628,7 @@ export const useGameStore = defineStore('game', () => {
         if (!silent) {
           const from = data.from_seat === undefined ? null : Number(data.from_seat)
           const to = data.to_seat === undefined ? null : Number(data.to_seat)
-          const card = String(data.card || '').split('#')[0]
+          const card = cardInfo(String(data.card || '')).alt
           flash(`${seatName(from)} 向 ${seatName(to)} 进贡 ${card}`, 'info')
         }
         requestRefresh()
@@ -640,7 +641,7 @@ export const useGameStore = defineStore('game', () => {
           if (data.skipped || !data.card) {
             flash(`${seatName(from)} 无合适牌，跳过还贡`, 'info')
           } else {
-            const card = String(data.card).split('#')[0]
+            const card = cardInfo(String(data.card)).alt
             flash(`${seatName(from)} 还贡 ${card} 给 ${seatName(to)}`, 'info')
           }
         }

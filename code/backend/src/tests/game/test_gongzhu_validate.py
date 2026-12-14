@@ -10,7 +10,7 @@ import pytest
 
 from game.base import EngineError
 from game.families.gongzhu.reveal import REVEAL_BRIGHT, REVEAL_DIM
-from game.families.gongzhu.validate import validatePlay
+from game.families.gongzhu.validate import enumerateFollows, enumerateLeads, validatePlay
 from tests.game.gongzhuFixture import cards
 
 
@@ -187,6 +187,35 @@ def test_card_not_in_hand() -> None:
     """出牌必须是本人手牌里的实例 ID。"""
     hand = cards("S5#0")
     _expect("NOT_IN_HAND", validatePlay, hand, cards("S5#1"), None, 2, {}, set())
+
+
+# ---------------------------------------------------------------- 动作 label 与错误提示（改正 #6）
+
+
+def test_legal_labels_use_chinese_card_names() -> None:
+    """`legal.actions[].label` 必须给中文牌名，不得出现 `C9` / `D4` 这类裸键。"""
+    hand = cards("C2#0", "S5#0", "D4#0")
+    leads = [option["label"] for option in enumerateLeads(hand, 2, {}, set(), mustLeadClub2=True)]
+    assert leads == ["首引 梅花2"]
+    assert "出 方片4" in [option["label"] for option in enumerateLeads(hand, 2, {}, set())]
+
+    following = enumerateFollows(hand, _lead(cards("SA#0")), 2, {}, set())
+    assert "跟 黑桃5" in [option["label"] for option in following]
+
+    voidHand = cards("D4#0", "H9#0")
+    discards = [
+        option["label"]
+        for option in enumerateFollows(voidHand, _lead(cards("SA#0", "SA#1")), 2, {}, set())
+    ]
+    assert discards == ["垫 方片4 红桃9"]
+
+
+def test_error_messages_use_chinese_card_names() -> None:
+    """含牌键的错误提示同样走中文（`SQ#0` → 黑桃Q）。"""
+    hand = cards("S5#0")
+    with pytest.raises(EngineError) as info:
+        validatePlay(hand, cards("SQ#1"), None, 2, {}, set())
+    assert "黑桃Q" in info.value.message
 
 
 # ---------------------------------------------------------------- 限制让位（无牌可出时）

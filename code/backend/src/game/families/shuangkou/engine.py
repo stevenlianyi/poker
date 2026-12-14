@@ -41,7 +41,7 @@ from game.base import (
     RuleEngine,
     makeEvent,
 )
-from game.cards import deal, indexByID, shuffle, sortHand
+from game.cards import cardText, deal, indexByID, shuffle, sortHand
 from game.families.shuangkou import bidding as biddingMod
 from game.families.shuangkou.bidding import BID_FLIP, BiddingState, flipTrump
 from game.families.shuangkou.bottom import bottomScore, buildShuangkouDeck, checkBottom
@@ -491,7 +491,7 @@ class ShuangkouEngine(RuleEngine):
         cardIDs = [str(item) for item in (action.get("cards") or [])]
         missing = [cardID for cardID in cardIDs if cardID not in handMap]
         if missing:
-            raise EngineError("NOT_IN_HAND", f"{missing[0]} 不在你的手牌中")
+            raise EngineError("NOT_IN_HAND", f"{cardText(missing[0])} 不在你的手牌中")
         cards = [handMap[cardID] for cardID in cardIDs]
 
         record = rnd.bidding.apply(seat, cards, str(action.get("action") or "reveal_trump"))
@@ -635,7 +635,7 @@ class ShuangkouEngine(RuleEngine):
             raise EngineError("BAD_BURY", "同一张牌不能扣两次")
         missing = [cardID for cardID in cardIDs if cardID not in handMap]
         if missing:
-            raise EngineError("NOT_IN_HAND", f"{missing[0]} 不在你的手牌中")
+            raise EngineError("NOT_IN_HAND", f"{cardText(missing[0])} 不在你的手牌中")
         cards = [handMap[cardID] for cardID in cardIDs]
 
         hand = rnd.hands[seat]
@@ -684,7 +684,7 @@ class ShuangkouEngine(RuleEngine):
             raise EngineError("WRONG_CARD_COUNT", "没有选择要出的牌")
         missing = [cardID for cardID in cardIDs if cardID not in handMap]
         if missing:
-            raise EngineError("NOT_IN_HAND", f"{missing[0]} 不在你的手牌中")
+            raise EngineError("NOT_IN_HAND", f"{cardText(missing[0])} 不在你的手牌中")
         cards = [handMap[cardID] for cardID in cardIDs]
 
         corrected = False

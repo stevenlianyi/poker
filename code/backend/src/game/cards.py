@@ -37,6 +37,8 @@ __all__ = [
     "buildDeck",
     "cardID",
     "cardKey",
+    "cardText",
+    "cardsText",
     "deal",
     "indexByID",
     "orderRank",
@@ -44,6 +46,8 @@ __all__ = [
     "rankOfLabel",
     "shuffle",
     "sortHand",
+    "suitName",
+    "SUIT_NAMES",
 ]
 
 # ---------------------------------------------------------------- 花色与点数
@@ -56,6 +60,14 @@ SUIT_JOKER = "JOKER"
 
 # 07 §0.1 的花色顺序（拱猪的亮牌面板与手牌排序都按这个顺序展示）
 SUITS = (SUIT_SPADE, SUIT_HEART, SUIT_CLUB, SUIT_DIAMOND)
+
+# 花色中文叫法（07 §0.1、05 §5.1）：动作 label、错误提示与桌头胶囊共用一套口径
+SUIT_NAMES = {
+    SUIT_SPADE: "黑桃",
+    SUIT_HEART: "红桃",
+    SUIT_CLUB: "梅花",
+    SUIT_DIAMOND: "方片",
+}
 
 RANK_JACK = 11
 RANK_QUEEN = 12
@@ -117,6 +129,36 @@ def cardKey(suit: str, rank: int) -> str:
 def cardID(suit: str, rank: int, deck: int = 0) -> str:
     """牌实例 ID（`SQ#0`）。"""
     return f"{cardKey(suit, rank)}#{int(deck)}"
+
+
+def suitName(suit: str | None) -> str:
+    """花色字母 → 中文叫法（`C` → `梅花`）；王与未知花色返回空串。"""
+    return SUIT_NAMES.get(str(suit or "").upper(), "")
+
+
+def cardText(value: str) -> str:
+    """牌键 / 牌实例 ID → 中文叫法（动作 label 与错误提示统一走这里）。
+
+    `C9` → `梅花9`、`SQ#0` → `黑桃Q`、`JOKER_BIG` → `大王`。
+    花色与点数按 07 §0.1 的口径（「梅花」不是「草花」，2 就是 2），
+    未知键原样返回：服务端下发什么就显示什么，不猜规则。
+    """
+    text = str(value or "").strip().upper()
+    key = text.split("#")[0]
+    if key == "JOKER_BIG":
+        return "大王"
+    if key == "JOKER_SMALL":
+        return "小王"
+    name = SUIT_NAMES.get(key[:1], "")
+    return f"{name}{key[1:]}" if name and len(key) > 1 else text
+
+
+def cardsText(cards) -> str:
+    """多张牌 → `梅花9 方片4`（接受 `Card` 或牌键字符串，空格分隔）。"""
+    parts = []
+    for card in cards or ():
+        parts.append(cardText(getattr(card, "key", card)))
+    return " ".join(parts)
 
 
 # ---------------------------------------------------------------- 牌

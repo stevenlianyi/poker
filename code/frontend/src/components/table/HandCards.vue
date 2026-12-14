@@ -3,14 +3,16 @@ import { computed, ref } from 'vue'
 
 import CardBadge from './CardBadge.vue'
 import CardFace from '../CardFace.vue'
-import { cardInfo, rankOf, splitCardKey, suitOrderOf } from '../../utils/cards'
+import type { HandSortMode } from '../../utils/cards'
+import { cardInfo, compareHandKeys, isTrumpKey, splitCardKey } from '../../utils/cards'
 import type { TrumpView, WildView } from '../../types'
 
 /**
  * 手牌（05 §4.5.4、§5.3）。
  *
- * - 默认点数降序 + 花色 `♠♥♣♦`；可切「按花色」；排序只改显示，不改牌 ID；
- * - 同一 `card_key` 折叠为一张 + `×n`，点角标展开；**任何情况下都保留数量**；
+ * - 默认点数降序 + 花色 `♠♥♣♦`；可切「按花色」；升级(双扣) 另有「主牌」档
+ *   （主牌归拢在最左，组内主花色靠左）；排序只改显示，不改牌 ID；
+ * - 同一 `card_key` 折叠为最多 2 张浅扇 + `×n`，点角标展开；**任何情况下都保留数量**；
  * - 升级(双扣)：主牌 / 级牌金框，无主局王牌金框（05 §4.5.2）；
  * - 掼蛋：级牌金框，红桃级牌（逢人配）额外 `badge-wild` 金虚线「配」，
  *   **永远显示原牌**，代哪张由服务端事件播报；
@@ -18,6 +20,8 @@ import type { TrumpView, WildView } from '../../types'
  * - 选中 `translateY(-10px)` + `shadow-gold`；不可用牌 `opacity-45`；
  * - ←→ 移动焦点，Enter 提交、Space 选中/取消、Esc 清空。
  */
+type SortMode = HandSortMode
+
 interface CardGroup {
   key: string
   ids: string[]
@@ -26,7 +30,7 @@ interface CardGroup {
 const props = withDefaults(
   defineProps<{
     cards: string[]
-    sortMode?: 'rank' | 'suit'
+    sortMode?: SortMode
     selected?: string[]
     brightCards?: string[]
     dimCards?: string[]
@@ -59,7 +63,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (event: 'update:selected', value: string[]): void
-  (event: 'update:sortMode', value: 'rank' | 'suit'): void
+  (event: 'update:sortMode', value: SortMode): void
   (event: 'submit'): void
 }>()
 
@@ -68,6 +72,9 @@ const container = ref<HTMLElement | null>(null)
 
 const playableSet = computed(() => new Set(props.playable))
 const dimEnabled = computed(() => props.interactive && playableSet.value.size > 0)
+
+/** 只有拿到服务端 `trump` 段（升级/双扣）才有「主牌」档与主牌金框 */
+const canSortByTrump = computed(() => Boolean(props.trump))
 
 /** 主牌 / 级牌金框（05 §4.5.2）：有主局看主花色与级牌，无主局只看王 */
 const goldKeys = computed(() => {
@@ -84,15 +91,9 @@ const goldKeys = computed(() => {
   }
   const view = props.trump
   if (!view) return result
-  const level = Number(view.level || 0)
   for (const id of props.cards) {
-    const info = cardInfo(id)
-    if (info.isJoker) {
-      result.add(info.key)
-      continue
-    }
-    if (view.no_trump) continue
-    if (info.suit === view.suit || (level > 0 && info.rank === level)) result.add(info.key)
+    const key = splitCardKey(id).key
+    if (isTrumpKey(key, view)) result.add(key)
   }
   return result
 })
@@ -131,18 +132,8 @@ const groups = computed<CardGroup[]>(() => {
     key,
     ids: [...ids].sort((left, right) => splitCardKey(left).deckIndex - splitCardKey(right).deckIndex)
   }))
-  list.sort((left, right) => {
-    if (props.sortMode === 'suit') {
-      const suitDiff = suitOrderOf(left.key) - suitOrderOf(right.key)
-      if (suitDiff !== 0) return suitDiff
-      const rankDiff = rankOf(right.key) - rankOf(left.key)
-      return rankDiff !== 0 ? rankDiff : left.key.localeCompare(right.key)
-    }
-    const rankDiff = rankOf(right.key) - rankOf(left.key)
-    if (rankDiff !== 0) return rankDiff
-    const suitDiff = suitOrderOf(left.key) - suitOrderOf(right.key)
-    return suitDiff !== 0 ? suitDiff : left.key.localeCompare(right.key)
-  })
+  const view = props.trump
+  list.sort((left, right) => compareHandKeys(left.key, right.key, props.sortMode, view))
   return list
 })
 
@@ -274,6 +265,17 @@ function onKeydown(event: KeyboardEvent): void {
       </p>
       <div class="flex items-center gap-1" role="group" aria-label="手牌排序">
         <button
+          v-if="canSortByTrump"
+          type="button"
+          class="sort-chip"
+          :class="sortMode === 'trump' ? 'sort-chip-on' : ''"
+          :aria-pressed="sortMode === 'trump'"
+          title="主牌归拢在最左，组内主花色靠左"
+          @click="emit('update:sortMode', 'trump')"
+        >
+          主牌
+        </button>
+        <button
           type="button"
           class="sort-chip"
           :class="sortMode === 'rank' ? 'sort-chip-on' : ''"
@@ -308,13 +310,30 @@ function onKeydown(event: KeyboardEvent): void {
         :class="dealing ? 'animate-deal' : ''"
         :style="dealStyle(groupIndex)"
       >
-        <!-- 折叠态：一张代表 + ×n（数量任何情况下都不隐藏） -->
+        <!-- 折叠态：最多 2 张浅扇 + ×n（数量任何情况下都不隐藏） -->
         <template v-if="group.ids.length === 1 || !isExpanded(group.key)">
+          <!-- 重复牌的第二张只做层叠提示，不进焦点链、不改变整组选中语义 -->
+          <div
+            v-if="group.ids.length > 1"
+            class="hand-fan-back"
+            aria-hidden="true"
+          >
+            <CardFace
+              :card-key="group.ids[1]"
+              :selected="groupSelected(group)"
+              :dim="isDimmed(group)"
+              :gold="isGold(group.key)"
+              eager
+            />
+          </div>
           <button
             type="button"
             data-hand-card
             class="hand-card-btn"
-            :class="interactive ? 'hand-card-live' : 'hand-card-static'"
+            :class="[
+              interactive ? 'hand-card-live' : 'hand-card-static',
+              group.ids.length > 1 ? 'hand-fan-front' : ''
+            ]"
             :aria-pressed="groupSelected(group)"
             :aria-label="cardButtonLabel(group.ids[0], group.ids.length)"
             @click="toggleGroup(group)"
@@ -420,7 +439,7 @@ function onKeydown(event: KeyboardEvent): void {
           type="button"
           class="hand-count"
           :aria-expanded="isExpanded(group.key)"
-          :aria-label="`${group.key} 共 ${group.ids.length} 张，点击${isExpanded(group.key) ? '折叠' : '展开'}`"
+          :aria-label="`${cardInfo(group.key).alt} 共 ${group.ids.length} 张，点击${isExpanded(group.key) ? '折叠' : '展开'}`"
           @click.stop="toggleExpand(group.key)"
         >
           ×{{ group.ids.length }}
