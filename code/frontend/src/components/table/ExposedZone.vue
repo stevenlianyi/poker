@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import CardBadge from './CardBadge.vue'
 import CardFace from '../CardFace.vue'
@@ -66,6 +66,8 @@ interface Zone {
   capturedCount: number
   dimCount: number
   cards: ZoneCard[]
+  /** 因放不下而折叠的早期牌数（只折叠最早打出的，保留最近的） */
+  folded: number
 }
 
 const emptyExposed: ExposedView = {
@@ -145,6 +147,45 @@ function nameOf(seat: number): string {
   return view.display_name || `座位${seat + 1}`
 }
 
+/* 每格能放几张：按格子实测宽高算「一行几张 × 几行」。
+ * 超出的部分折叠**最早打出**的牌，只留最近的（格子里显式标 `+N`）。 */
+const zoneRoot = ref<HTMLElement | null>(null)
+const capacity = ref<Record<string, number>>({})
+const CARD_GAP = 2
+const CARD_ASPECT = 1.4
+const LABEL_HEIGHT = 18
+let capacityObserver: ResizeObserver | null = null
+
+function recomputeCapacity(): void {
+  const root = zoneRoot.value
+  if (!root) return
+  const cardWidth = window.innerWidth >= 768 ? 52 : 44
+  const cardHeight = Math.round(cardWidth * CARD_ASPECT)
+  const next: Record<string, number> = {}
+  root.querySelectorAll<HTMLElement>('.exposed-slot').forEach((slot) => {
+    const key = ['top', 'left', 'right', 'self'].find((item) => slot.classList.contains(`exposed-${item}`))
+    if (!key) return
+    const perRow = Math.max(1, Math.floor((slot.clientWidth + CARD_GAP) / (cardWidth + CARD_GAP)))
+    const rows = Math.max(1, Math.floor((slot.clientHeight - LABEL_HEIGHT + CARD_GAP) / (cardHeight + CARD_GAP)))
+    next[key] = perRow * rows
+  })
+  capacity.value = next
+}
+
+onMounted(() => {
+  recomputeCapacity()
+  if (!zoneRoot.value) return
+  capacityObserver = new ResizeObserver(() => recomputeCapacity())
+  capacityObserver.observe(zoneRoot.value)
+  window.addEventListener('resize', recomputeCapacity)
+})
+
+onBeforeUnmount(() => {
+  capacityObserver?.disconnect()
+  capacityObserver = null
+  window.removeEventListener('resize', recomputeCapacity)
+})
+
 const zones = computed<Zone[]>(() => {
   const base = props.lookSeat === null || props.lookSeat === undefined ? 0 : props.lookSeat
   const order = [
@@ -173,6 +214,8 @@ const zones = computed<Zone[]>(() => {
     for (const card of extras) {
       if (!cards.includes(card)) cards.push(card)
     }
+    const cap = capacity.value[slot.key]
+    const shown = cap && cards.length > cap ? cards.slice(cards.length - cap) : cards
     return {
       key: slot.key,
       area: slot.area,
@@ -183,7 +226,8 @@ const zones = computed<Zone[]>(() => {
       playedCount: view.value.played_counts[slot.seat] || played.length,
       capturedCount: view.value.captured_counts[slot.seat] || captured.length,
       dimCount: seatView?.reveal?.dim || 0,
-      cards: cards.map((card) => ({ card, badges: badgesOf(slot.seat, card, bright) }))
+      cards: shown.map((card) => ({ card, badges: badgesOf(slot.seat, card, bright) })),
+      folded: cards.length - shown.length
     }
   })
 })
@@ -200,7 +244,7 @@ const roleOf = (zone: Zone): string => (zone.key === 'self' ? '自己' : zone.ke
 </script>
 
 <template>
-  <div class="exposed-zone">
+  <div ref="zoneRoot" class="exposed-zone">
     <div
       v-for="zone in zones"
       :key="zone.key"
@@ -220,6 +264,13 @@ const roleOf = (zone: Zone): string => (zone.key === 'self' ? '自己' : zone.ke
       </p>
 
       <div v-if="zone.cards.length" class="exposed-cards">
+        <span
+          v-if="zone.folded > 0"
+          class="exposed-folded"
+          :title="`放不下，已折叠最早打出的 ${zone.folded} 张（完整牌面看结算）`"
+        >
+          +{{ zone.folded }}
+        </span>
         <div v-for="item in zone.cards" :key="`${zone.seat}-${item.card}`" class="relative">
           <CardFace :card-key="item.card" width-class="w-[44px] md:w-[52px]" dim />
           <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
