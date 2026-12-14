@@ -1133,6 +1133,27 @@ async def _invalid_timeout(actor: RoomActor) -> None:
     assert actor.status == "waiting"
 
 
+def test_game_start_not_ready_lists_seats():
+    """`NOT_READY` 带上未准备的座位号（对外 1 起，和界面「座位 N」一致）。"""
+    actor = buildActor()
+    try:
+        asyncio.run(_not_ready_lists_seats(actor))
+    finally:
+        actor.dispose()
+
+
+async def _not_ready_lists_seats(actor: RoomActor) -> None:
+    sockets = await seatAll(actor, [ALICE, BOB, CAROL, DAVE])
+    for loginID in (ALICE, CAROL):  # 只准备 1、3 号座
+        await actor.handle(loginID, {"v": 1, "type": "seat.ready", "data": {"ready": True}})
+    await actor.handle(ALICE, {"v": 1, "type": "game.start", "data": {}})
+    error = lastError(sockets[ALICE])
+    assert error["code"] == "NOT_READY"
+    assert error["message"] == "还有玩家没有点准备：座位 2、4"
+    assert actor.status == "waiting"
+    assert actor.live_counts() == (4, 0)  # 准备状态不因报错被清掉
+
+
 def markEngineNotReady(monkeypatch, familyCode: str) -> None:
     """把某族临时标为「引擎未实现」，验证 `RULE_ENGINE_NOT_READY` 守卫（S11 起三族都已接入）。"""
     from dataclasses import replace

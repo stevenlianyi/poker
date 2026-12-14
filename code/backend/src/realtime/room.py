@@ -66,6 +66,12 @@ def _maskName(loginID: str) -> str:
     return f"{text[:3]}****{text[-4:]}"
 
 
+def _notReadyMessage(seatIndexes: list[int]) -> str:
+    """`NOT_READY` 文案：带上未准备的座位号（对外 1 起，与界面「座位 N」一致）。"""
+    labels = "、".join(str(index + 1) for index in sorted(seatIndexes))
+    return f"还有玩家没有点准备：座位 {labels}"
+
+
 @dataclass
 class PlayerSlot:
     seat: int
@@ -784,8 +790,9 @@ class RoomActor:
         if len(seats) < SEAT_COUNT:
             await self.sendError(login_id, "NOT_ENOUGH", "还差人，需要 4 位玩家都入座")
             return
-        if any(slot.login_id not in self.ready for slot in seats):
-            await self.sendError(login_id, "NOT_READY", "还有玩家没有点准备")
+        missing = [slot.seat for slot in seats if slot.login_id not in self.ready]
+        if missing:
+            await self.sendError(login_id, "NOT_READY", _notReadyMessage(missing))
             return
 
         timeoutPayload = (data or {}).get("turn_timeout")
