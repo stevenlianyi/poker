@@ -6,7 +6,7 @@
 #   POKER_WEB_ROOT=... bash nginx_render.sh --reload   # 校验通过后 reload
 #
 # 环境变量：
-#   POKER_WEB_ROOT   静态站点根（其下有 pokerapp/）
+#   POKER_WEB_ROOT   静态站点根（其下有 pokerapp/ 与 pokermobile/；后者可缺省，缺省时该前缀 404）
 #   POKER_API_PORT   后端端口（默认 8010）
 #   NGINX_CONF_DIR   片段输出目录（默认 /usr/local/nginx/conf.d）
 #   NGINX_BIN        nginx 二进制（默认 /usr/local/nginx/nginx，找不到则用 PATH 里的 nginx）

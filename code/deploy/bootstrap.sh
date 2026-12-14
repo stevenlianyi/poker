@@ -49,10 +49,10 @@ else
 fi
 
 log "2/6 目录"
-mkdir -p "$APP_ROOT/src" "$APP_ROOT/log" "$APP_ROOT/data" "$BACKUP_ROOT" "$WEB_ROOT/pokerapp"
-chown -R "$POKER_USER" "$APP_ROOT" "$WEB_ROOT/pokerapp"
+mkdir -p "$APP_ROOT/src" "$APP_ROOT/log" "$APP_ROOT/data" "$BACKUP_ROOT" "$WEB_ROOT/pokerapp" "$WEB_ROOT/pokermobile"
+chown -R "$POKER_USER" "$APP_ROOT" "$WEB_ROOT/pokerapp" "$WEB_ROOT/pokermobile"
 chmod 750 "$BACKUP_ROOT"
-chmod -R a+rX "$WEB_ROOT/pokerapp"
+chmod -R a+rX "$WEB_ROOT/pokerapp" "$WEB_ROOT/pokermobile"
 echo "APP_ROOT=$APP_ROOT  WEB_ROOT=$WEB_ROOT  BACKUP_ROOT=$BACKUP_ROOT"
 
 log "3/6 Python venv"

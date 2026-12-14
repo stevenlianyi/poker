@@ -88,11 +88,18 @@ rsync -a --delete \
 
 log "回退前端产物"
 rsync -a --delete "$TMP/web/pokerapp/" "$WEB_ROOT/pokerapp/"
+if [ -d "$TMP/web/pokermobile" ]; then
+  rsync -a --delete "$TMP/web/pokermobile/" "$WEB_ROOT/pokermobile/"
+else
+  echo "提示：该备份不含手机端站点（I3A 之前），$WEB_ROOT/pokermobile 保持原样"
+fi
 
 if [ -n "${POKER_USER:-}" ] && [ "$(id -u)" = "0" ]; then
   chown -R "$POKER_USER" "$SRC" "$WEB_ROOT/pokerapp"
+  [ -d "$WEB_ROOT/pokermobile" ] && chown -R "$POKER_USER" "$WEB_ROOT/pokermobile"
 fi
 chmod -R a+rX "$WEB_ROOT/pokerapp"
+[ -d "$WEB_ROOT/pokermobile" ] && chmod -R a+rX "$WEB_ROOT/pokermobile"
 chmod 640 "$SRC/.env" 2>/dev/null || true
 
 log "启动 $SERVICE"

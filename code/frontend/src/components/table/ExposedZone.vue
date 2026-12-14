@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import CardBadge from './CardBadge.vue'
 import CardFace from '../CardFace.vue'
@@ -30,6 +30,14 @@ const props = withDefaults(
     bottomCards?: string[]
     /** 底牌归属：庄家 */
     dealerSeat?: number | null
+    /** 固定摊牌宽度（px）；不传则走断点 40/34（手机端传 44，05 §7 不压缩） */
+    cardWidth?: number
+    /**
+     * 网格版式：`grid` 是桌面三行（对家上 / 左家左 / 右家右 / 自己下）；
+     * `compact` 是手机横屏两行（左上对家右 / 自己 + 圆心），只为在 667×375 里
+     * 保住 44px 牌面的完整高度，方位语义不变。
+     */
+    layout?: 'grid' | 'compact'
   }>(),
   {
     lookSeat: null,
@@ -39,7 +47,9 @@ const props = withDefaults(
     reveal: null,
     tribute: null,
     bottomCards: () => [],
-    dealerSeat: null
+    dealerSeat: null,
+    cardWidth: 0,
+    layout: 'grid'
   }
 )
 
@@ -161,10 +171,26 @@ const CARD_WIDTH_LG = 40
 const CARD_WIDTH_SM = 34
 let capacityObserver: ResizeObserver | null = null
 
+/** 当前牌宽：显式传值优先（手机端 44px），否则按断点 40/34 */
+const resolvedCardWidth = computed(() =>
+  props.cardWidth > 0
+    ? Math.max(44, props.cardWidth)
+    : window.innerWidth >= 768
+      ? CARD_WIDTH_LG
+      : CARD_WIDTH_SM
+)
+
+const compact = computed(() => props.layout === 'compact')
+
 function recomputeCapacity(): void {
   const root = zoneRoot.value
   if (!root) return
-  const cardWidth = window.innerWidth >= 768 ? CARD_WIDTH_LG : CARD_WIDTH_SM
+  /* 紧凑版式每席只有一行牌，靠横向滚动看全（不折叠、不出 `+N`），不用算容量 */
+  if (compact.value) {
+    if (Object.keys(capacity.value).length) capacity.value = {}
+    return
+  }
+  const cardWidth = resolvedCardWidth.value
   const cardHeight = Math.round(cardWidth * CARD_ASPECT)
   const next: Record<string, number> = {}
   root.querySelectorAll<HTMLElement>('.exposed-slot').forEach((slot) => {
@@ -183,6 +209,12 @@ onMounted(() => {
   capacityObserver = new ResizeObserver(() => recomputeCapacity())
   capacityObserver.observe(zoneRoot.value)
   window.addEventListener('resize', recomputeCapacity)
+})
+
+/** 显式牌宽变化（两端切换 / 断点变化）后重算每格容量 */
+watch(resolvedCardWidth, () => {
+  recomputeCapacity()
+  window.setTimeout(recomputeCapacity, 30)
 })
 
 onBeforeUnmount(() => {
@@ -263,7 +295,7 @@ const roleOf = (zone: Zone): string => (zone.key === 'self' ? '自己' : zone.ke
 </script>
 
 <template>
-  <div ref="zoneRoot" class="exposed-zone">
+  <div ref="zoneRoot" class="exposed-zone" :class="compact ? 'exposed-zone-compact' : ''">
     <div
       v-for="zone in zones"
       :key="zone.key"
@@ -296,7 +328,12 @@ const roleOf = (zone: Zone): string => (zone.key === 'self' ? '自己' : zone.ke
           class="relative"
           :class="item.prominent ? 'exposed-card-score' : ''"
         >
-          <CardFace :card-key="item.card" width-class="w-[34px] md:w-[40px]" :dim="!item.prominent" />
+          <CardFace
+            :card-key="item.card"
+            :width="cardWidth"
+            :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
+            :dim="!item.prominent"
+          />
           <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
             <CardBadge
               v-for="badge in item.badges"

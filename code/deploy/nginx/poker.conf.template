@@ -1,14 +1,15 @@
 # 好友扑克 · Nginx 片段（由 ops/nginx_render.sh 渲染 <WEB_ROOT> 与 <API_PORT>）
 #
 # 用法：把渲染后的文件 include 进主机现有 80 与 443 的 server 块（复用主机证书，
-# 不新开端口、不新建 server）。片段内所有 location 都以 /pokerapp /pokerapi /pokerws
-# 前缀隔离，与同机其他站点互不影响。
+# 不新开端口、不新建 server）。片段内所有 location 都以 /pokerapp /pokermobile
+# /pokerapi /pokerws 前缀隔离，与同机其他站点互不影响。
 #
-# 缓存口径（plan/01 §11、05 §5.2）：
+# 缓存口径（plan/01 §11、05 §4.9）：
 #   /pokerapp/assets/ 与 /pokerapp/cards/  文件名带内容哈希 / 皮肤版本目录 → 一年 immutable
 #   /pokerapp/audio/                         文件名不带版本目录 → 30 天（08 §7）
+#   /pokermobile/ 下同名目录                 与桌面端完全一致（两份产物各自带 cards/audio）
 #   其余未版本化静态文件                       → 5 分钟 + 协商
-#   /pokerapp/index.html 与 SPA 回退入口        → 不缓存，发版即生效
+#   /pokerapp/index.html、/pokermobile/mobile.html 与各自 SPA 回退入口 → 不缓存，发版即生效
 
 # ---------------------------------------------------------------- REST
 location /pokerapi/ {
@@ -82,5 +83,53 @@ location /pokerapp/ {
     root <WEB_ROOT>;
     index index.html;
     try_files $uri $uri/ /pokerapp/index.html;
+    add_header Cache-Control "no-cache, must-revalidate" always;
+}
+
+# ---------------------------------------------------------------- 手机端（05 §4.9）
+# 同一后端、同一套 REST/WS；产物是独立的 dist-mobile，入口文件名固定为 mobile.html
+location = /pokermobile {
+    return 301 /pokermobile/;
+}
+
+location ^~ /pokermobile/assets/ {
+    root <WEB_ROOT>;
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    access_log off;
+}
+
+location ^~ /pokermobile/cards/ {
+    root <WEB_ROOT>;
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    access_log off;
+}
+
+location ^~ /pokermobile/audio/ {
+    root <WEB_ROOT>;
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=2592000" always;
+    access_log off;
+}
+
+location ~* ^/pokermobile/.+\.(?:js|css|svg|png|jpe?g|webp|ico|woff2?|ttf|txt)$ {
+    root <WEB_ROOT>;
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=300, must-revalidate" always;
+    access_log off;
+}
+
+# 手机端入口：不缓存，发版即生效（文件名不是 index.html，必须单独写）
+location = /pokermobile/mobile.html {
+    root <WEB_ROOT>;
+    add_header Cache-Control "no-cache, must-revalidate" always;
+}
+
+# 手机端 SPA 回退：一律回 mobile.html，绝不回桌面的 index.html
+location /pokermobile/ {
+    root <WEB_ROOT>;
+    index mobile.html;
+    try_files $uri $uri/ /pokermobile/mobile.html;
     add_header Cache-Control "no-cache, must-revalidate" always;
 }

@@ -8,7 +8,8 @@
 #
 # 产物：
 #   <POKER_BUILD_OUT>/poker_backend_<version>.tar.gz   # 根层 = 后端 src 内容，不含 .env
-#   <POKER_BUILD_OUT>/poker_web_<version>.tar.gz       # 根层 = 前端 dist 内容
+#   <POKER_BUILD_OUT>/poker_web_<version>.tar.gz       # 根层 = 桌面端 dist 内容（index.html）
+#   <POKER_BUILD_OUT>/poker_mobile_<version>.tar.gz    # 根层 = 手机端 dist-mobile 内容（mobile.html）
 #
 # 纪律：发布包里绝不允许出现 .env / __pycache__ / .pytest_cache / *.pyc。
 
@@ -44,7 +45,7 @@ PKG_VERSION=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$FRONTEND_DIR/package.js
 
 mkdir -p "$OUT_DIR"
 
-log "前端构建（version=$VERSION）"
+log "前端构建（version=$VERSION，桌面 + 手机两份产物）"
 (
   cd "$FRONTEND_DIR"
   if [ "$CLEAN" = "1" ]; then
@@ -53,8 +54,13 @@ log "前端构建（version=$VERSION）"
     npm ci
   fi
   npm run build
+  npm run build:mobile
 )
 [ -f "$FRONTEND_DIR/dist/index.html" ] || die "前端构建未产出 dist/index.html"
+[ -f "$FRONTEND_DIR/dist-mobile/mobile.html" ] || die "手机端构建未产出 dist-mobile/mobile.html"
+# 两份产物互不包含对方 HTML（05 §4.9）：桌面包里不能有 mobile.html，手机包里不能有 index.html
+[ ! -f "$FRONTEND_DIR/dist/mobile.html" ] || die "dist 里混入了 mobile.html"
+[ ! -f "$FRONTEND_DIR/dist-mobile/index.html" ] || die "dist-mobile 里混入了 index.html"
 
 log "后端整理（排除 .env / 缓存）"
 STAGE=$(mktemp -d "$OUT_DIR/.stage.XXXXXX")
@@ -85,9 +91,11 @@ done
 
 BACKEND_TAR="$OUT_DIR/poker_backend_${VERSION}.tar.gz"
 WEB_TAR="$OUT_DIR/poker_web_${VERSION}.tar.gz"
+MOBILE_TAR="$OUT_DIR/poker_mobile_${VERSION}.tar.gz"
 
 tar czf "$BACKEND_TAR" -C "$STAGE/backend" .
 tar czf "$WEB_TAR" -C "$FRONTEND_DIR/dist" .
+tar czf "$MOBILE_TAR" -C "$FRONTEND_DIR/dist-mobile" .
 
 # 先落盘再 grep：`tar | grep -q` 会因 SIGPIPE 让管道整体失败（pipefail）
 tar tzf "$BACKEND_TAR" > "$STAGE/backend-list.txt"
@@ -99,4 +107,4 @@ if ! grep -qx '\./main/app.py' "$STAGE/backend-list.txt"; then
 fi
 
 log "完成"
-printf 'version=%s\nbackend=%s\nweb=%s\n' "$VERSION" "$BACKEND_TAR" "$WEB_TAR"
+printf 'version=%s\nbackend=%s\nweb=%s\nmobile=%s\n' "$VERSION" "$BACKEND_TAR" "$WEB_TAR" "$MOBILE_TAR"

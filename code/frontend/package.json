@@ -8,8 +8,10 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:mobile": "vite --mode pokermobile",
     "typecheck": "vue-tsc --noEmit",
     "build": "vue-tsc --noEmit && vite build",
+    "build:mobile": "vue-tsc --noEmit && vite build --mode pokermobile",
     "test": "vitest run",
     "preview": "vite preview"
   },

@@ -47,6 +47,8 @@ const props = withDefaults(
     scoreChips?: boolean
     /** 手牌标题与排序 chip 是否自带一行；桌面骨架把排序 chip 放到自家小条右端 */
     showHeader?: boolean
+    /** 固定牌宽（px）；不传则走默认断点宽度（手机端传 48，05 §7 不压缩） */
+    cardWidth?: number
   }>(),
   {
     sortMode: 'rank',
@@ -60,7 +62,8 @@ const props = withDefaults(
     trump: null,
     wild: null,
     scoreChips: false,
-    showHeader: true
+    showHeader: true,
+    cardWidth: 0
   }
 )
 
@@ -323,6 +326,7 @@ function onKeydown(event: KeyboardEvent): void {
           >
             <CardFace
               :card-key="group.ids[1]"
+              :width="cardWidth"
               :selected="groupSelected(group)"
               :dim="isDimmed(group)"
               :gold="isGold(group.key)"
@@ -343,6 +347,7 @@ function onKeydown(event: KeyboardEvent): void {
           >
             <CardFace
               :card-key="group.ids[0]"
+              :width="cardWidth"
               :selected="groupSelected(group)"
               :dim="isDimmed(group)"
               :gold="isGold(group.key)"
@@ -400,6 +405,7 @@ function onKeydown(event: KeyboardEvent): void {
           >
             <CardFace
               :card-key="id"
+              :width="cardWidth"
               :selected="isSelected(id)"
               :dim="isDimmed(group)"
               :gold="isGold(group.key)"

@@ -1,0 +1,499 @@
+/**
+ * 手机版增量样式（桌面构建不引入本文件，05 §4.9）。
+ *
+ * 只解决 PC 样式没覆盖的事：
+ * 1. 视口与安全区：iOS 地址栏 / 刘海 / 底部手势条（dvh + env(safe-area-inset-*)）；
+ * 2. 触控手感：去掉点击高亮与双击缩放延迟、按钮按下缩放、输入框 16px 防聚焦放大；
+ * 3. 牌桌排布：横屏三段式下的摊牌区、手牌、动作槽间距（桌面骨架样式一律不在这里复用）。
+ */
+
+/* ---------------- 基础：视口 / 触控 ---------------- */
+/* 声明暗色主题。Chrome Android 的「自动深色主题」会给未声明的页面强行反色：
+ * 它只反 color 与 background-color，不反渐变背景图，于是浅色文字被反成深色、
+ * 深色渐变底保持原样 —— 表现为「整页只剩背景、一个字都看不见」。 */
+:root {
+  color-scheme: dark;
+}
+
+/* Chrome 判断页面明暗只看 background-color（渐变不算），这里兜一层底色。 */
+html {
+  background-color: #071a12;
+}
+
+/* Chrome Android 会对「长文本块」做字体自动放大，锁死为 100%。 */
+html,
+body {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.m-root {
+  min-height: 100%;
+  /* 触控：去掉 iOS/Android 的灰色点击高亮与 300ms 双击缩放 */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  /* 牌桌与列表都是「点」不是「选」，避免长按弹出选择框 */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 输入框必须允许选择与光标 */
+.m-root input,
+.m-root textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 视口高度三级链：100vh → 100dvh → var(--app-vh)。
+ * 1) 旧内核不认 dvh，100vh 那行是硬回退；
+ * 2) --app-vh 由 installViewportHeight() 一次性写入（见 composables/useViewportHeight.ts），
+ *    只在横竖屏切换或高度变化超过阈值时重算，地址栏收放不再引起整页抖动；
+ * 3) 变量兜底必须写 100vh，写 100dvh 会让整条声明在旧内核上失效。 */
+.m-app {
+  height: 100vh;
+  height: 100dvh;
+  height: var(--app-vh, 100vh);
+  overflow: hidden;
+}
+/* 内页内容在自身区域内滚动，页面级永远不出纵向滚动条；TabBar 固定在底部。
+ * 牌桌自带 .m-dvh + overflow-hidden 三段式排布，不参与内页滚动。 */
+.m-app > :first-child:not(.m-table) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.m-app > :first-child:not(.m-table)::-webkit-scrollbar {
+  display: none;
+}
+.m-dvh {
+  height: 100vh;
+  height: 100dvh;
+  height: var(--app-vh, 100vh);
+}
+
+/* 底部固定 TabBar 的内容让位（安全区叠加在 64px 之上） */
+.m-tabbar-hold {
+  padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+}
+
+.m-safe-b {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.m-safe-t {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.m-safe-x {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.m-safe-l {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+.m-safe-r {
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* ---------------- 输入与按钮 ---------------- */
+/* iOS 只有在输入框字号 ≥16px 时才不放大页面；select 不会触发放大，不跟着抬。 */
+.m-root input,
+.m-root textarea {
+  font-size: 16px;
+}
+
+/* Chrome Android 的 select 默认画成系统白底控件，原生箭头在暗底上也看不见。 */
+.m-root select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23DCC08A' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  background-size: 10px 7px;
+  padding-right: 22px;
+}
+.m-root .field {
+  padding: 0.78rem 0.9rem;
+  border-radius: 14px;
+}
+
+/* 按压反馈：移动端没有 hover，用 active 缩放给出「按下去」的手感 */
+.m-press {
+  transition: transform 0.14s ease, filter 0.14s ease, background-color 0.14s ease;
+}
+.m-press:active:not(:disabled) {
+  transform: scale(0.975);
+  filter: brightness(1.04);
+}
+
+/* ---------------- 卡片与列表 ---------------- */
+.m-card {
+  border-radius: 16px;
+  border: 1px solid rgba(247, 243, 232, 0.1);
+  background: linear-gradient(160deg, rgba(16, 51, 39, 0.72), rgba(9, 32, 23, 0.66));
+}
+.m-card-flat {
+  border-radius: 14px;
+  border: 1px solid rgba(247, 243, 232, 0.09);
+  background: rgba(247, 243, 232, 0.035);
+}
+
+/* 横向滑动：隐藏滚动条，保留惯性 */
+.m-hscroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.m-hscroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* 竖向滚动区：隐藏滚动条（iOS 上本来就不显示，Android 会画粗条） */
+.m-vscroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.m-vscroll::-webkit-scrollbar {
+  width: 4px;
+}
+.m-vscroll::-webkit-scrollbar-thumb {
+  background: rgba(201, 160, 99, 0.22);
+  border-radius: 999px;
+}
+
+/* ---------------- 牌桌（05 §4.9 三段式） ---------------- */
+/* 牌桌是沉浸场景：禁掉整屏的选择/长按菜单，避免拖手牌时弹「拷贝」 */
+.m-table {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+/* 顶部信息带 / 底部槽位：少用 backdrop-blur（中低端安卓掉帧），用半透明纯色替代 */
+.m-bar-top {
+  background: rgba(7, 26, 18, 0.94);
+  border-bottom: 1px solid rgba(201, 160, 99, 0.16);
+}
+.m-bar-bottom {
+  background: rgba(7, 26, 18, 0.96);
+  border-top: 1px solid rgba(201, 160, 99, 0.16);
+}
+
+/* 中央内层摊牌矩形：桌面是「对家上 / 左家左 / 右家右 / 自己下」三行，
+ * 横屏 375 高塞不下三行 44px 牌（每张 62px 高），于是改成两行两列：
+ *   第一行 左家 | 对家 | 右家，第二行 自己（跨两列）+ 圆心。
+ * 方位语义不变，牌宽 44px、牌高 62px 一张不压缩；标签改到牌左侧横排，
+ * 每席一行、超出横向滚动（不换行、不折叠），保证每张牌都完整可见。 */
+.m-table .exposed-zone {
+  padding: 2px 4px 4px;
+  gap: 3px;
+}
+.m-table .exposed-zone-compact {
+  grid-template-areas:
+    'left top right'
+    'self self center';
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+}
+.m-table .exposed-zone-compact .exposed-slot {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+.m-table .exposed-zone-compact .exposed-left,
+.m-table .exposed-zone-compact .exposed-self {
+  justify-content: flex-start;
+}
+.m-table .exposed-zone-compact .exposed-top {
+  justify-content: center;
+}
+.m-table .exposed-zone-compact .exposed-right {
+  justify-content: flex-end;
+}
+.m-table .exposed-zone-compact .exposed-label {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  max-width: 76px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+.m-table .exposed-zone-compact .exposed-cards {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: none;
+  flex-wrap: nowrap;
+  align-content: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.m-table .exposed-zone-compact .exposed-cards > div {
+  flex: 0 0 auto;
+}
+.m-table .exposed-zone-compact .exposed-center {
+  align-self: center;
+  justify-self: end;
+}
+.m-table .exposed-zone-compact .exposed-folded {
+  align-self: center;
+}
+.m-table .exposed-center {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+}
+.m-table .exposed-center-value {
+  font-size: 16px;
+}
+.m-table .exposed-center-label {
+  font-size: 9px;
+  line-height: 11px;
+}
+.m-table .exposed-label {
+  gap: 4px;
+  font-size: 9px;
+  line-height: 12px;
+}
+.m-table .exposed-cards {
+  gap: 2px;
+}
+.m-table .exposed-folded {
+  height: 18px;
+  min-width: 20px;
+  font-size: 9px;
+}
+
+/* 手牌：48px 单行横向滚动，不换行、不压缩（05 §2.5 / §7） */
+.m-table .hand-scroll {
+  padding-top: 6px;
+  padding-bottom: 2px;
+  gap: 3px;
+  /* 牌少时居中；牌多到需要横滚时退回左对齐，否则开头几张会被推到滚动区外 */
+  justify-content: safe center;
+}
+.m-table .hand-count {
+  right: -1px;
+  bottom: -1px;
+  min-width: 16px;
+  height: 16px;
+  font-size: 9px;
+  line-height: 14px;
+}
+
+/* 动作条：独立底部槽位，永远不覆盖手牌。
+ * 原因提示一行（可截断），按钮一行横向滚动 —— 竖屏 375 也不会把最后一个按钮挤掉。 */
+.m-action-slot .action-bar-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  border-top: 0;
+  background: transparent;
+  padding-top: 0;
+}
+.m-action-slot .action-bar-shell > div:last-child {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.m-action-slot .action-bar-shell > div:last-child::-webkit-scrollbar {
+  display: none;
+}
+.m-action-slot .action-bar-shell button {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.m-action-slot .action-reason {
+  font-size: 11px;
+  line-height: 1.35;
+}
+.m-action-slot .action-hint {
+  display: none;
+}
+
+/* 座位小条：竖条与横条都用紧凑版，昵称可折行但不撑破 62px */
+.m-seat-bar {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  border-radius: 10px;
+  border: 1px solid rgba(247, 243, 232, 0.1);
+  background: rgba(7, 26, 18, 0.5);
+  padding: 4px 6px;
+}
+.m-seat-bar-turn {
+  border-color: rgba(201, 160, 99, 0.65);
+  background: rgba(201, 160, 99, 0.08);
+}
+.m-seat-bar-empty {
+  border-style: dashed;
+  border-color: rgba(247, 243, 232, 0.14);
+  background: rgba(7, 26, 18, 0.25);
+}
+.m-seat-side {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(247, 243, 232, 0.1);
+  background: rgba(7, 26, 18, 0.5);
+  padding: 6px 3px;
+  text-align: center;
+}
+.m-seat-side-turn {
+  border-color: rgba(201, 160, 99, 0.65);
+  background: rgba(201, 160, 99, 0.08);
+}
+.m-seat-avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.m-seat-avatar-on {
+  background: rgba(201, 160, 99, 0.22);
+  color: #f0e4c8;
+}
+.m-seat-avatar-off {
+  border: 1px dashed rgba(247, 243, 232, 0.2);
+  color: rgba(168, 191, 180, 0.5);
+}
+.m-seat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  padding: 0 3px;
+  font-size: 8px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.m-seat-badge-dealer {
+  background: #c9a063;
+  color: #2a1e0c;
+  font-weight: 700;
+}
+.m-seat-badge-host {
+  border-color: rgba(201, 160, 99, 0.5);
+  background: rgba(201, 160, 99, 0.16);
+  color: #f0e4c8;
+}
+.m-seat-badge-ready {
+  border-color: rgba(59, 158, 114, 0.7);
+  background: rgba(46, 125, 91, 0.28);
+  color: #d7f3e5;
+  font-weight: 600;
+}
+.m-seat-badge-offline {
+  border-color: rgba(217, 83, 79, 0.5);
+  background: rgba(192, 57, 43, 0.16);
+  color: #f8c3bf;
+}
+.m-seat-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  border: 1px solid rgba(201, 160, 99, 0.5);
+  border-radius: 999px;
+  background: rgba(7, 26, 18, 0.9);
+  padding: 0 3px;
+  font-family: 'Noto Serif SC', Georgia, serif;
+  font-size: 9px;
+  line-height: 14px;
+  color: #f0e4c8;
+}
+.m-seat-timer-urgent {
+  border-color: rgba(217, 83, 79, 0.8);
+  background: rgba(90, 20, 16, 0.9);
+  color: #f8c3bf;
+}
+
+/* 事件横幅 */
+@keyframes m-banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+.m-banner {
+  animation: m-banner-in 0.2s ease-out both;
+}
+
+/* ---------------- 底部抽屉 ---------------- */
+.m-sheet {
+  border-top-left-radius: 20px;
+  border-top-right-radius: 20px;
+  border: 1px solid rgba(201, 160, 99, 0.22);
+  border-bottom: none;
+  background: linear-gradient(180deg, #0f3d2e 0%, #08211a 100%);
+  box-shadow: 0 -20px 50px -20px rgba(0, 0, 0, 0.8);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.sheet-enter-active,
+.sheet-leave-active {
+  transition: opacity 0.2s ease;
+}
+.sheet-enter-active .m-sheet,
+.sheet-leave-active .m-sheet {
+  transition: transform 0.24s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.sheet-enter-from,
+.sheet-leave-to {
+  opacity: 0;
+}
+.sheet-enter-from .m-sheet,
+.sheet-leave-to .m-sheet {
+  transform: translateY(100%);
+}
+
+.m-grabber {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(247, 243, 232, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

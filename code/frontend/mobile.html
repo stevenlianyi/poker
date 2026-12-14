@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- 手机端：铺满刘海屏、禁止双指缩放（牌桌是点选而非缩放）05 §4.9 -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0A2419" />
+    <!-- 声明暗色页面：Chrome Android 的自动深色主题只反转文字色与纯色背景，
+         不反转渐变背景，会把浅色文字反成深色 —— 深底深字，整页只剩背景。 -->
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="好友扑克" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="description" content="好友扑克手机版：升级(双扣)、拱猪、掼蛋，横屏打牌。" />
+    <title>好友扑克 · 手机版</title>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- 启动自检（纯 ES5、不依赖构建产物）：脚本 404 或运行时抛错时 Vue 挂不上，
+         页面只剩背景。2.5 秒后 #app 仍为空则用「浅底深字」把原因写在屏幕上，
+         即便浏览器做了自动反色也看得见，便于截图排查。 -->
+    <div
+      id="pk-boot"
+      style="display: none; position: fixed; inset: 0; z-index: 99999; overflow: auto; padding: 22px 18px; background: #fff8e6; color: #141c18; font: 14px/1.65 system-ui, -apple-system, 'Microsoft YaHei', sans-serif; -webkit-text-size-adjust: 100%"
+    >
+      <h1 style="margin: 0 0 10px; font-size: 17px">页面没能启动</h1>
+      <p style="margin: 0 0 12px">请把下面这段文字截图发给开发者。</p>
+      <pre
+        id="pk-boot-msg"
+        style="margin: 0 0 14px; padding: 10px; border-radius: 10px; background: #f2e6c9; color: #7a2d20; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all"
+      ></pre>
+      <pre
+        id="pk-boot-env"
+        style="margin: 0 0 14px; color: #4a4a4a; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all"
+      ></pre>
+      <button
+        type="button"
+        onclick="location.replace(location.pathname + '?_=' + Date.now())"
+        style="padding: 12px 18px; border: none; border-radius: 10px; background: #96682c; color: #fff8e6; font: 600 15px/1 system-ui, sans-serif"
+      >
+        强制重新加载
+      </button>
+    </div>
+
+    <script>
+      ;(function () {
+        var problems = []
+        var shown = false
+        var box = document.getElementById('pk-boot')
+        var msg = document.getElementById('pk-boot-msg')
+        var env = document.getElementById('pk-boot-env')
+
+        function show() {
+          if (shown || !box) return
+          shown = true
+          box.style.display = 'block'
+          msg.textContent = problems.length
+            ? problems.join('\n')
+            : '脚本已加载，但页面内容是空的（可能是样式或初始化卡住了）。'
+          env.textContent =
+            'UA: ' + navigator.userAgent +
+            '\nURL: ' + location.href +
+            '\n时间: ' + new Date().toLocaleString()
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            var el = event.target
+            if (el && el.tagName === 'SCRIPT') {
+              problems.push('脚本加载失败: ' + (el.src || '(inline)'))
+            } else if (event.message) {
+              problems.push(
+                'JS 错误: ' + event.message + '\n  @ ' + (event.filename || '') + ':' + (event.lineno || 0)
+              )
+            }
+            setTimeout(show, 0)
+          },
+          true
+        )
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event.reason
+          problems.push('未处理的异常: ' + ((reason && (reason.message || reason)) || 'unknown'))
+          setTimeout(show, 0)
+        })
+
+        setTimeout(function () {
+          var app = document.getElementById('app')
+          if (!app || app.children.length === 0) show()
+        }, 2500)
+      })()
+    </script>
+
+    <script type="module" src="/src/mobile/main.ts"></script>
+  </body>
+</html>

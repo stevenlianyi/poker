@@ -8,7 +8,7 @@
 # 产物（每份一个目录，目录权限 750）：
 #   <BACKUP_ROOT>/<stamp>/db.sql           # 不含 DROP，只建表与插数（回滚红线：禁止 DROP）
 #   <BACKUP_ROOT>/<stamp>/backend.tar.gz   # 根层 = 后端 src，排除 .env 与缓存
-#   <BACKUP_ROOT>/<stamp>/web.tar.gz       # 根层 = pokerapp 站点目录
+#   <BACKUP_ROOT>/<stamp>/web.tar.gz       # 根层 = pokerapp / pokermobile 两个站点目录（手机端未部署时只含 pokerapp）
 #   <BACKUP_ROOT>/<stamp>/meta.txt         # 版本号、时间戳、服务名（不含主机与口令）
 #
 # 保留份数：POKER_BACKUP_KEEP（默认 10）。口令只从 src/.env 读，不打印。
@@ -72,7 +72,13 @@ tar czf "$DEST/backend.tar.gz" \
 chmod 640 "$DEST/backend.tar.gz"
 
 log "前端产物打包"
-tar czf "$DEST/web.tar.gz" -C "$WEB_ROOT" pokerapp
+WEB_DIRS=(pokerapp)
+if [ -d "$WEB_ROOT/pokermobile" ]; then
+  WEB_DIRS+=(pokermobile)
+else
+  echo "  提示：未找到 $WEB_ROOT/pokermobile，本次备份只含桌面端（I3A 之前的历史站点）"
+fi
+tar czf "$DEST/web.tar.gz" -C "$WEB_ROOT" "${WEB_DIRS[@]}"
 chmod 640 "$DEST/web.tar.gz"
 
 VERSION=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$SRC/config/basicSettings.py" | head -1)

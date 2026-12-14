@@ -57,6 +57,15 @@ poker/
 | 三个玩法的逐条规则 | [plan/07-规则细则.md](plan/07-规则细则.md) |
 | 视觉、牌面资源与牌桌交互规范 | [plan/05. UI设计规范.md](plan/05.%20UI设计规范.md) |
 
+## 双端入口与路径
+
+| 端 | 本地开发 | 构建命令 | 线上入口 | 产物入口 |
+| --- | --- | --- | --- | --- |
+| 桌面 | `npm run dev`（`code/frontend/`） | `npm run build` | `/pokerapp/` | `dist/index.html` |
+| 手机 | `npm run dev:mobile`（`code/frontend/`） | `npm run build:mobile` | `/pokermobile/` | `dist-mobile/mobile.html` |
+
+两端共用同一套 REST/WS、Pinia store 与牌面/音效资源；两份产物互不包含对方的 HTML。手机端只有 `/login`、`/groups`、`/`（大厅）、`/room/:code`、`/history` 五条路由，规则模板 / 皮肤 / 成员管理统一给「请用电脑打开」；牌桌只在横屏工作（`667×375`），竖屏出横屏引导。发版脚本 `code/deploy/{build,release,rollback}.sh` 同时处理两端，详见 [docs/部署.md](docs/部署.md)。
+
 ## 本地启动
 
 后端（所有命令都在 `code/backend/src` 下执行）：
@@ -97,3 +106,9 @@ powershell -File tools/genTableCode.ps1
 Python 3.11 + FastAPI（单进程，房态在内存）· MySQL 8 · WebSocket · Vue 3 + TypeScript + Vite + Tailwind Pinia · systemd + Nginx。
 
 账号沿用 contentHub（手机号登录 + 本地 JWT），组织单位是**好友群**，不是公司也不是家庭。
+
+## 变更记录
+
+| 日期 | 变更 |
+| --- | --- |
+| 2026-12-14 | **I3A 手机端独立客户端**：新增 `code/frontend/mobile.html` → `src/mobile/`（五条打牌闭环路由、横屏三段式牌桌 + 独立动作槽、竖屏横屏引导、桌面专属功能提示），`vite.config.ts` 按 mode 切 `base`/`outDir`/入口，新增 `dev:mobile`、`build:mobile`；`ExposedZone` 增 `cardWidth`/`layout` 两个可选属性（桌面调用不变），`HandCards` 增 `cardWidth`。01/06/05/docs 的路径前缀与部署口径改为 `/pokerapp/` + `/pokermobile/` 双入口，`build.sh`/`release.sh`/`rollback.sh`/`backup.sh` 与 Nginx 模板同步支持第二份产物。协议、后端、表结构零改动。 |
