@@ -156,12 +156,15 @@ const capacity = ref<Record<string, number>>({})
 const CARD_GAP = 2
 const CARD_ASPECT = 1.4
 const LABEL_HEIGHT = 18
+/** 摊牌区牌宽：比手牌小一档，格子能多放几张（牌面太小反而看不清，40/34 是底线） */
+const CARD_WIDTH_LG = 40
+const CARD_WIDTH_SM = 34
 let capacityObserver: ResizeObserver | null = null
 
 function recomputeCapacity(): void {
   const root = zoneRoot.value
   if (!root) return
-  const cardWidth = window.innerWidth >= 768 ? 52 : 44
+  const cardWidth = window.innerWidth >= 768 ? CARD_WIDTH_LG : CARD_WIDTH_SM
   const cardHeight = Math.round(cardWidth * CARD_ASPECT)
   const next: Record<string, number> = {}
   root.querySelectorAll<HTMLElement>('.exposed-slot').forEach((slot) => {
@@ -291,7 +294,7 @@ const roleOf = (zone: Zone): string => (zone.key === 'self' ? '自己' : zone.ke
           class="relative"
           :class="item.prominent ? 'exposed-card-score' : ''"
         >
-          <CardFace :card-key="item.card" width-class="w-[44px] md:w-[52px]" :dim="!item.prominent" />
+          <CardFace :card-key="item.card" width-class="w-[34px] md:w-[40px]" :dim="!item.prominent" />
           <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
             <CardBadge
               v-for="badge in item.badges"
