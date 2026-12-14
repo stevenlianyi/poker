@@ -122,7 +122,11 @@ class Bot:
                 f"match_over={data.get('match_over')}",
                 flush=True,
             )
+            self._maybeAct()
             return
+        # 事件到达即尝试行动，避免只靠 120ms 全量 resync 拖慢长局；actKey 去重。
+        if msgType in ACT_EVENTS and self.snapshot is not None:
+            self._maybeAct()
 
     # ---------------------------------------------------------------- 行动
 
@@ -178,6 +182,38 @@ class Bot:
                 self.revealed += 1
                 self._send("game.action", {"action": "reveal", "mode": pick.get("mode"), "cards": pick.get("cards")})
                 return
+
+        # 非出牌阶段兜底：升级亮主/扣底、掼蛋进贡/还贡。机器人只回传服务端给的
+        # 合法动作原样（扣底的 cards 为空时按 count 从自己手牌取前 N 张）。
+        if turn == seat and not plays:
+            # 掼蛋跟牌可过：没有任何出牌动作时按服务端给的「过」推进（仍不自造规则）
+            if any(item.get("action") == "pass" for item in actions):
+                passKey = f"pass:{snap.get('round_no')}:{trick.get('trick_no')}:{len(trick.get('plays') or [])}"
+                if self.actKey != passKey:
+                    self.actKey = passKey
+                    self._send("game.action", {"action": "pass", "cards": []})
+                    return
+            special = next(
+                (
+                    item
+                    for item in actions
+                    if item.get("action") in ("reveal_trump", "counter_trump", "bury_bottom", "tribute", "return_tribute")
+                ),
+                None,
+            )
+            if special is not None:
+                actionID = str(special.get("action") or "")
+                cards = [str(card) for card in (special.get("cards") or [])]
+                if actionID == "bury_bottom" and not cards:
+                    cards = [str(card) for card in (snap.get("hand") or [])][: int(special.get("count") or 0)]
+                actKey = f"act:{snap.get('round_no')}:{phase}:{actionID}:{len(cards)}"
+                if self.actKey != actKey:
+                    self.actKey = actKey
+                    self._send(
+                        "game.action",
+                        {"action": actionID, "cards": cards, "mode": special.get("mode")},
+                    )
+                    return
 
         if plays and turn == seat:
             self.actKey = key
