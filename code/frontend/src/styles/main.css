@@ -289,6 +289,10 @@
   /* 05 §7：手牌横向滚动但不压缩宽度（48px 是硬下限） */
   .hand-scroll {
     display: flex;
+    /* 手牌多于一行宽度时收缩到可用宽度并在内部横滚；
+       缺 min-width:0 会按 max-content 撑开、把左右两端顶出毡面（拱猪 26 张必现） */
+    min-width: 0;
+    max-width: 100%;
     gap: 0.25rem;
     overflow-x: auto;
     overflow-y: hidden;
