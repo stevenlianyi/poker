@@ -483,7 +483,10 @@ export interface RevealView {
   bright_total: number
   dim_total: number
   pending_seats: number[]
+  /** 已显式「不亮牌」的座位（07 §2.5，I2）；老快照可能没有该字段 */
+  skipped_seats?: number[]
   allow_dim: boolean
+  allow_no_reveal?: boolean
 }
 
 export interface MatchRank {

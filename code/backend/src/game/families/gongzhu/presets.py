@@ -17,6 +17,7 @@ PRESETS = (
             "decks": 2,
             "players": 4,
             "allow_dim_reveal": True,
+            "allow_no_reveal": True,
             "target_score": 1000,
             "round_limit": 0,
             "team_mode": "solo",

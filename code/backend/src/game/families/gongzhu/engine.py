@@ -42,10 +42,9 @@ from game.families.gongzhu.reveal import (
     initialStates,
     isHeart,
     isPig,
-    isRevealable,
     isSheep,
     isTransformer,
-    revealableIDs,
+    pendingRevealableIDs,
     stateOf,
     validateReveal,
 )
@@ -83,6 +82,8 @@ class GongzhuRound:
     reveal_by_seat: list[set[str]] = field(
         default_factory=lambda: [set() for _ in range(SEAT_COUNT)]
     )
+    # 已显式「不亮牌」的座位（07 §2.5，I2）：按座位整局生效，只记表态、不改牌的三态
+    reveal_skipped: set[int] = field(default_factory=set)
 
 
 class GongzhuEngine(RuleEngine):
@@ -96,6 +97,7 @@ class GongzhuEngine(RuleEngine):
         self.decks = int(self.params.get("decks") or 1)
         self.players = int(self.params.get("players") or SEAT_COUNT)
         self.allow_dim_reveal = bool(self.params.get("allow_dim_reveal", True))
+        self.allow_no_reveal = bool(self.params.get("allow_no_reveal", True))
         self.target_score = int(self.params.get("target_score") or 0)
         self.round_limit = int(self.params.get("round_limit") or 0)
         self.team_mode = str(self.params.get("team_mode") or "solo")
@@ -350,12 +352,11 @@ class GongzhuEngine(RuleEngine):
         if rnd is None:
             return {}
         counts = countStates(rnd.states)
+        # 已声明「不亮牌」的座位不算待表态（07 §2.5，I2）
         pending = [
             seat
             for seat, hand in enumerate(rnd.hands)
-            if any(
-                isRevealable(card) and stateOf(rnd.states, card.id) == REVEAL_NONE for card in hand
-            )
+            if seat not in rnd.reveal_skipped and pendingRevealableIDs(hand, rnd.states)
         ]
         return {
             "open": bool(rnd.reveal_open) and self.phase == PHASE_REVEAL,
@@ -363,7 +364,9 @@ class GongzhuEngine(RuleEngine):
             "bright_total": counts["bright"],
             "dim_total": counts["dim"],
             "pending_seats": pending,
+            "skipped_seats": sorted(rnd.reveal_skipped),
             "allow_dim": self.allow_dim_reveal,
+            "allow_no_reveal": self.allow_no_reveal,
         }
 
     def _resultView(self) -> dict | None:
@@ -393,26 +396,30 @@ class GongzhuEngine(RuleEngine):
         actions: list[dict] = []
 
         if self.phase == PHASE_REVEAL and rnd.reveal_open:
-            for cardID in revealableIDs(sortHand(hand)):
-                if stateOf(rnd.states, cardID) != REVEAL_NONE:
-                    continue
-                actions.append(
-                    {
-                        "action": "reveal",
-                        "mode": REVEAL_BRIGHT,
-                        "cards": [cardID],
-                        "label": f"明亮 {cardText(cardID)}",
-                    }
-                )
-                if self.allow_dim_reveal:
+            pending = pendingRevealableIDs(sortHand(hand), rnd.states)
+            # 已显式「不亮牌」的座位本局不再亮，也不再出现「不亮牌」按钮（07 §2.5，I2）
+            if pending and seat not in rnd.reveal_skipped:
+                for cardID in pending:
                     actions.append(
                         {
                             "action": "reveal",
-                            "mode": REVEAL_DIM,
+                            "mode": REVEAL_BRIGHT,
                             "cards": [cardID],
-                            "label": f"暗亮 {cardText(cardID)}",
+                            "label": f"明亮 {cardText(cardID)}",
                         }
                     )
+                    if self.allow_dim_reveal:
+                        actions.append(
+                            {
+                                "action": "reveal",
+                                "mode": REVEAL_DIM,
+                                "cards": [cardID],
+                                "label": f"暗亮 {cardText(cardID)}",
+                            }
+                        )
+                # 文案必须带对象，与升级「不亮主」区分（05 §4.5.2）
+                if self.allow_no_reveal:
+                    actions.append({"action": "reveal_skip", "cards": [], "label": "不亮牌"})
 
         if seat == rnd.turn:
             if not rnd.plays:
@@ -451,6 +458,8 @@ class GongzhuEngine(RuleEngine):
         actionID = str((action or {}).get("action") or "")
         if actionID == "reveal":
             return self._applyReveal(int(seat), action or {})
+        if actionID == "reveal_skip":
+            return self._applySkipReveal(int(seat))
         if actionID == "play":
             return self._applyPlay(int(seat), action or {})
         if actionID == "pass":
@@ -464,6 +473,8 @@ class GongzhuEngine(RuleEngine):
         hand = rnd.hands[seat]
         cardIDs = [str(item) for item in (action.get("cards") or [])]
         mode = str(action.get("mode") or REVEAL_BRIGHT)
+        if seat in rnd.reveal_skipped:
+            raise EngineError("BAD_REVEAL", "你已经选择不亮牌，本局不能再亮")
         validateReveal(rnd.states, [card.id for card in hand], cardIDs, mode, self.allow_dim_reveal)
         rnd.states = applyReveal(rnd.states, cardIDs, mode)
         rnd.reveal_by_seat[seat] |= set(cardIDs)
@@ -501,7 +512,77 @@ class GongzhuEngine(RuleEngine):
                     cards=[forced],
                 )
             )
+        # 所有座位都表态后亮牌窗自动关闭（I2 拍板，07 §2.5「亮牌窗关闭」）
+        events.extend(self._maybeCloseReveal())
         return events
+
+    def _applySkipReveal(self, seat: int) -> list[dict]:
+        """显式「不亮牌」（07 §2.5，I2）：按座位整局生效，不改牌的三态。
+
+        逼亮**不豁免**已声明的座位（拍板口径）：跳过只是不再主动亮，
+        若其手里最后一张可亮牌成为全场最后一张，仍由 `forcedCard` 强制明亮。
+        """
+        if self.phase != PHASE_REVEAL or not self.round.reveal_open:
+            raise EngineError("REVEAL_CLOSED", "亮牌阶段已结束")
+        if not self.allow_no_reveal:
+            raise EngineError("BAD_REVEAL", "本场不允许「不亮牌」，只能亮或直接等首引")
+        rnd = self.round
+        if seat in rnd.reveal_skipped:
+            raise EngineError("BAD_REVEAL", "你已经选择不亮牌了")
+        pending = pendingRevealableIDs(rnd.hands[seat], rnd.states)
+        if not pending:
+            raise EngineError("BAD_REVEAL", "你手里没有可亮的牌")
+        rnd.reveal_skipped.add(seat)
+
+        events = [
+            makeEvent(
+                "event.reveal_skipped",
+                {"seat": seat, "skipped_seats": sorted(rnd.reveal_skipped)},
+                seat=seat,
+                action="reveal_skip",
+                # 只记动作，不带牌面、不带剩余张数（隐私边界同暗亮，07 §2.5.1）
+                cards=[],
+            )
+        ]
+        events.extend(self._maybeCloseReveal())
+        return events
+
+    def _revealSettled(self) -> bool:
+        """四个座位是否都已表态：亮完手里的可亮牌、显式不亮、或本来就无可亮牌。"""
+        rnd = self.round
+        for seat, hand in enumerate(rnd.hands):
+            if seat in rnd.reveal_skipped:
+                continue
+            if pendingRevealableIDs(hand, rnd.states):
+                return False
+        return True
+
+    def _maybeCloseReveal(self) -> list[dict]:
+        """全员表态后自动关窗（I2 拍板）；首引 `play` 仍是兜底关闭路径。"""
+        if self.phase != PHASE_REVEAL or not self.round.reveal_open:
+            return []
+        if not self._revealSettled():
+            return []
+        return self._closeReveal()
+
+    def _closeReveal(self) -> list[dict]:
+        rnd = self.round
+        if self.phase != PHASE_REVEAL:
+            return []
+        rnd.reveal_open = False
+        self.phase = PHASE_PLAY
+        return [
+            makeEvent(
+                "event.reveal_closed",
+                {"revealed_summary": self._revealSummary()},
+                action="reveal_closed",
+            ),
+            makeEvent(
+                "event.phase_changed",
+                {"phase": "play", "turn_seat": rnd.turn, "deadline": None},
+                action="phase",
+            ),
+        ]
 
     def _ownerOf(self, cardID: str) -> int | None:
         for seat, hand in enumerate(self.round.hands):
@@ -542,22 +623,7 @@ class GongzhuEngine(RuleEngine):
 
         # 校验通过后才关亮牌窗：非法动作不得把 REVEAL 推进成 PLAY（07 §2.5「开局后不可亮」）
         if self.phase == PHASE_REVEAL:
-            rnd.reveal_open = False
-            self.phase = PHASE_PLAY
-            events.append(
-                makeEvent(
-                    "event.reveal_closed",
-                    {"revealed_summary": self._revealSummary()},
-                    action="reveal_closed",
-                )
-            )
-            events.append(
-                makeEvent(
-                    "event.phase_changed",
-                    {"phase": "play", "turn_seat": rnd.turn, "deadline": None},
-                    action="phase",
-                )
-            )
+            events.extend(self._closeReveal())
 
         for card in cards:
             hand.remove(card)
@@ -717,6 +783,7 @@ class GongzhuEngine(RuleEngine):
                 "target_score": self.target_score,
                 "round_limit": self.round_limit,
                 "allow_dim_reveal": self.allow_dim_reveal,
+                "allow_no_reveal": self.allow_no_reveal,
                 "reveal": self._revealDetail(rnd),
             }
         )
@@ -815,6 +882,7 @@ class GongzhuEngine(RuleEngine):
                 "reveal_by_seat": {
                     str(seat): sorted(cardIDs) for seat, cardIDs in enumerate(rnd.reveal_by_seat)
                 },
+                "reveal_skipped": sorted(rnd.reveal_skipped),
                 "first_lead_seat": rnd.first_lead_seat,
                 "must_lead_club2": rnd.must_lead_club2,
                 "reveal_open": rnd.reveal_open,

@@ -447,6 +447,21 @@ export const useGameStore = defineStore('game', () => {
         requestRefresh()
         break
       }
+      case 'event.reveal_skipped': {
+        // 07 §2.5（I2）：显式「不亮牌」按座位整局生效，只播报座位、不带牌面
+        const skipped = Array.isArray(data.skipped_seats)
+          ? (data.skipped_seats as unknown[]).map((item) => Number(item))
+          : []
+        if (view.reveal) {
+          view.reveal.skipped_seats = skipped
+          view.reveal.pending_seats = (view.reveal.pending_seats || []).filter(
+            (item) => !skipped.includes(item)
+          )
+        }
+        if (!silent) flash(`${seatName(seatNo)} 不亮牌`, 'action')
+        requestRefresh()
+        break
+      }
       case 'event.reveal_forced': {
         if (seatNo !== null && view.seats[seatNo]) {
           view.seats[seatNo].reveal.bright += 1

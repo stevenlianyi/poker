@@ -15,7 +15,7 @@
 | 4 | [04-协议设计.md](04-协议设计.md) | REST 资源与落地表、认证、WS 信封与快照、三族事件、错误码、6 位邀请码、观战与客队权限 | 草案 v0.1（2026-12-12；S4 转让端点、S5 快照预览已回写） |
 | 5 | [05. UI设计规范.md](05.%20UI设计规范.md) | 设计系统（默认配色）、页面规格、牌面规格、响应式、牌桌交互 | 草案 v0.1（2026-12-11；2026-12-13 大厅右栏邀请码与群管理入口已回写） |
 | 6 | [06-实施计划.md](06-实施计划.md) | S1–S15 交付物与验收、测试矩阵、发版与回滚 | 草案 v0.1（2026-12-12；S14 验收已回写） |
-| 7 | [07-规则细则.md](07-规则细则.md) | **三个玩法的逐条规则**（牌具、牌型、比较器、计分、结算、边界、金用例）——语义唯一权威 | v0.3.9（2026-12-14；拱猪胜负口径已回写） |
+| 7 | [07-规则细则.md](07-规则细则.md) | **三个玩法的逐条规则**（牌具、牌型、比较器、计分、结算、边界、金用例）——语义唯一权威 | v0.4.0（2026-12-14；拱猪「不亮牌」选项已回写） |
 | 8 | [08-音效规划.md](08-音效规划.md) | 音效键、事件触发、优先级、并发降级、资源规格与缓存（音效唯一权威） | 草案 v0.1（2026-12-13；S14A 已实施） |
 | 9 | [step-prompts.md](step-prompts.md) | 分步实施提示语（S0–S15，含插入步骤 S14A）：每步单独开一个对话，含前置、必读、任务、验收与硬约束 | v0.1（2026-12-13；S14A 已回写） |
 
@@ -82,9 +82,9 @@ WebSocket 入口固定 `/ws`（生产 `/pokerws`），握手参数固定 `token`
 - 服务端会话（6）：`room.welcome`、`state.snapshot`、`state.delta`、`chat.message`、`error`、`pong`。
 - 通用事件（14）：`event.seat_changed`、`event.ready_changed`、`event.game_started`、`event.dealt`、`event.phase_changed`、`event.turn_changed`、`event.played`、`event.passed`、`event.trick_settled`、`event.round_settled`、`event.game_finished`、`event.room_closed`、`event.spectate_changed`、`event.auto_action`。
 - 升级(双扣)（5）：`event.bid_opened`、`event.trump_declared`、`event.bottom_buried`、`event.bottom_revealed`、`event.dealer_changed`。
-- 拱猪（4）：`event.reveal_opened`、`event.revealed`、`event.reveal_forced`、`event.reveal_closed`。
+- 拱猪（5）：`event.reveal_opened`、`event.revealed`、`event.reveal_forced`、`event.reveal_skipped`、`event.reveal_closed`。
 - 掼蛋（5）：`event.tribute_opened`、`event.tributed`、`event.returned`、`event.tribute_resisted`、`event.ace_result`。
-- 动作 id（8，`game.action.action`）：`reveal_trump`、`counter_trump`、`bury_bottom`、`reveal`、`tribute`、`return_tribute`、`play`、`pass`。
+- 动作 id（9，`game.action.action`）：`reveal_trump`、`counter_trump`、`bury_bottom`、`reveal`、`reveal_skip`、`tribute`、`return_tribute`、`play`、`pass`。
 - 信封字段（5）：`v`、`type`、`seq`、`ts`、`data`。
 
 ### E. capability 字段（snake_case，冻结）
@@ -94,7 +94,7 @@ WebSocket 入口固定 `/ws`（生产 `/pokerws`），握手参数固定 `token`
 - `patterns[]` 元素键：`id`、`name`、`requires`（可选）。
 - `params[]` 元素键：`key`、`type`、`default`、`allowed`、`min`、`max`、`label`。
 - `scoring` 键：`model`、`score_unit`（升级(双扣)另有 `promotion_step`、`bottom_multiplier`、`bottom_trigger`、`score_cards`；拱猪另有 `zero_sum`、`reveal_weight`、`slam_flip`、`all_red_flip`、`transformer_blank_squeeze_base`；掼蛋另有 `straight_min_length`、`bomb_levels`）。
-- 参数键（模板 `configJson` 同集合）：升级(双扣) `decks/players/level_start/allow_counter/no_trump_enabled/level_as_trump_in_no_trump/sweep_strict/max_consecutive_dealer/ace_must_win/turn_timeout`；拱猪 `decks/players/allow_dim_reveal/target_score/round_limit/team_mode/reveal_rate_mode/pair_vs_non_pair_mode/color_restricted_discard/turn_timeout`；掼蛋 `decks/players/level_start/ace_must_play/pass_ace_requires/reset_after_three_ace_fail/streak_bonus/anti_tribute_mode/report_threshold/return_max/return_restriction/turn_timeout`。
+- 参数键（模板 `configJson` 同集合）：升级(双扣) `decks/players/level_start/allow_counter/no_trump_enabled/level_as_trump_in_no_trump/sweep_strict/max_consecutive_dealer/ace_must_win/turn_timeout`；拱猪 `decks/players/allow_dim_reveal/allow_no_reveal/target_score/round_limit/team_mode/reveal_rate_mode/pair_vs_non_pair_mode/color_restricted_discard/turn_timeout`；掼蛋 `decks/players/level_start/ace_must_play/pass_ace_requires/reset_after_three_ace_fail/streak_bonus/anti_tribute_mode/report_threshold/return_max/return_restriction/turn_timeout`。
 - 快照 5 键（camelCase，唯一例外）：`snapshotVersion`、`ruleFamilyCode`、`templateID`、`params`、`frozenAt`。
 
 ### F. 错误码（冻结，HTTP 64 个 / WS 46 个）
@@ -108,7 +108,7 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 - 端口与路径前缀：应用 `127.0.0.1:8010`（`POKER_API_PORT`），静态 `/pokerapp/`、接口 `/pokerapi/`、实时 `/pokerws/`。
 - 协议版本 `v=1`；分页参数 `limit` + `before_id`；单页上限 100。
 - 牌实例 ID 格式 `{card_key}#{deck_index}`；56 个 `card_key` 见 05 §5.1。
-- 金用例计数口径 **60 条**（07 §5.4）。
+- 金用例计数口径 **62 条**（07 §5.4）。
 - 音效静态路径 `/pokerapp/audio/sfx/` 与 25 个键名文件名一一对应（08 §3/§6），改名即为破坏性变更。
 
 ## 未决问题（❓，均有安全默认值，不阻塞 S1）
@@ -182,3 +182,4 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 | 2026-12-13 | **座位可选与保留**：等待阶段第 2、3 位可 `seat.take{seat}` 换到空座，第 1、4 位固定（`SEAT_NOT_SELECTABLE`），快照新增 `can_pick_seat`；取消断线座位到期回收，`seat_reserve_seconds` / `SEAT_RESERVE_SECONDS` 移除，座位长期保留。01 §10/§12、04 §9/§10、05 §4.5.3、step-prompts S6 同步。 |
 | 2026-12-13 | **S14A 实施**：纯前端音效系统（`feat(S14A): frontend sound effects with CC0 synthesized assets`）。新增 08 §3 的 25 键自制 CC0 合成音（`scripts/gen_sfx.py` + `public/audio/sfx/*.mp3` + `LICENSE.md`，总计约 87KB）、`src/audio/{soundKeys,audioManager,useGameSounds,soundPrefs}.ts` 与映射单测；`game.ts` 事件接线、`ScoreBoard` 音效面板、`ChatDrawer` 聚焦静音，偏好复用既有 `GET/PATCH /api/prefs`。协议、后端与表结构零改动；Nginx 加 `/pokerapp/audio/` 30 天缓存。05 §4.8/§8/§9、06 §17A、00 §12、step-prompts 状态同步。 |
 | 2026-12-14 | **I0 拱猪胜负口径**（`fix(I0): gongzhu winner by positive score and peak threshold`）：`07-规则细则.md` v0.3.9 —— §2.1/§2.11/§5 胜负表改为「单局分最高且为正者为本局赢家；全场排名按累计分**从高到低**（分高者优）；`|累计分| >= targetScore`（默认 ±1000 峰值）仍为本场结束条件、越界者判负」。两个边界经 Steven 拍板：① 无人得正分时**本局无赢家**（`winCount` 不累加，`winner_seat` 仅回填本局最高分座位供排序/落库）；② 越界**不改变名次口径**（仍按累计分高低，不额外置底），正向越界是否置底列为 07 §6 P1 #8 待确认。`04-协议设计.md` §7 拱猪排行口径同步为累计分降序；引擎 `gongzhu/session.py`（`ranking`/`winnerSeat`/`loserSeat`/`winCounts`/新增 `roundWinnerSeat`）、`gongzhu/engine.py` `_settleRound`、前端 `ResultModal`/`GameOverOverlay`/`HistoryView` 文案与 `historyService`/`mysqlCommon` 排行排序同步翻转；计分公式、事件形状与 `winner_seat` 字段名不变。 |
+| 2026-12-14 | **I2 拱猪「不亮牌」选项**（`feat(I2): gongzhu explicit no-reveal option`）：`07-规则细则.md` v0.4.0 —— §2.5 新增「不亮牌」（**按座位整局**生效：点一次后该座位本局全部可亮牌都不亮，可推进到出牌）、§2.10 补不亮牌与逼亮的关系（**保留逼亮、不设豁免**：已声明不亮的座位，其最后一张可亮牌仍会被强制明亮，`event.reveal_forced` 照发）、§2.11 新增参数 `allow_no_reveal`（与 `allow_dim_reveal` 正交、无互斥）、§5.4 补 2 条金用例（逼亮对不亮者仍生效 / 全员表态后自动关窗），金用例 60→62（拱猪 26→28）。**冻结协议变更**：动作 id 8→9（新增 `reveal_skip`）、拱猪事件 4→5（新增 `event.reveal_skipped`）、拱猪参数键新增 `allow_no_reveal`；`04-协议设计.md` §9.5/§9.6 同步。亮牌窗关闭粒度按拍板改为**所有座位都表态后自动关闭**，首引 `play` 仍是兜底关闭路径。 |

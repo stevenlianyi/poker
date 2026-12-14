@@ -52,6 +52,8 @@ function sameSet(left: string[], right: string[]): boolean {
 }
 
 const reveals = computed(() => props.legal.filter((item) => item.action === 'reveal'))
+/** 拱猪：显式「不亮牌」（07 §2.5，I2）——按座位整局生效，文案取服务端 label（05 §4.5.2） */
+const skips = computed(() => props.legal.filter((item) => item.action === 'reveal_skip'))
 const plays = computed(() => props.legal.filter((item) => item.action === 'play'))
 /** 升级(双扣)：亮主 / 反主，每个候选一个按钮（服务端已按可亮性枚举） */
 const bids = computed(() =>
@@ -69,6 +71,7 @@ const others = computed(() =>
     (item) =>
       ![
         'reveal',
+        'reveal_skip',
         'play',
         'reveal_trump',
         'counter_trump',
@@ -94,8 +97,8 @@ const reasonLine = computed(() => {
   if (props.reason) return props.reason
   if (props.phase === 'settled') return '本局已结算，等待房主开下一局'
   if (!props.legal.length) return '等待其他玩家'
-  if (props.phase === 'reveal' && reveals.value.length) {
-    return '亮牌阶段：可以亮牌，也可以直接等首引'
+  if (props.phase === 'reveal' && (reveals.value.length || skips.value.length)) {
+    return '亮牌阶段：可明亮/暗亮，也可以点「不亮牌」放弃本局亮牌'
   }
   if (props.phase === 'bid' && bids.value.length) {
     return '亮主阶段：可以亮主/反主，也可以不亮'
@@ -198,6 +201,18 @@ function actBury(item: LegalAction): void {
         type="button"
         class="btn-ghost rounded-xl px-3 py-2 text-[13px] font-medium"
         :class="isRevealSelected(item) ? 'ring-1 ring-gold-300' : ''"
+        :disabled="disabled"
+        @click="emit('act', item)"
+      >
+        {{ item.label }}
+      </button>
+
+      <!-- 拱猪「不亮牌」：与明亮/暗亮同排，不新增底栏（动作条浮层化留给 I3） -->
+      <button
+        v-for="item in skips"
+        :key="`skip-${item.action}`"
+        type="button"
+        class="btn-ghost rounded-xl px-3 py-2 text-[13px] font-medium"
         :disabled="disabled"
         @click="emit('act', item)"
       >

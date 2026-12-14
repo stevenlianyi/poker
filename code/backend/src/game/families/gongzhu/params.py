@@ -32,6 +32,15 @@ PARAMS = (
         "scope": "template",
     },
     {
+        # I2：显式「不亮牌」（07 §2.5）。与 allow_dim_reveal 正交——两者可任意组合
+        # （都开 / 只暗亮 / 只不亮 / 都关），不构成互斥，因此不进 CONFLICTS。
+        "key": "allow_no_reveal",
+        "type": "bool",
+        "default": True,
+        "label": "允许不亮牌",
+        "scope": "template",
+    },
+    {
         "key": "target_score",
         "type": "int",
         "default": 1000,
@@ -88,6 +97,7 @@ PARAMS = (
 )
 
 # 猪羊一家按抓到的猪/羊自动分队，07 §2.9 明确「禁止明牌」，与允许暗亮互斥。
+# `allow_no_reveal`（I2）与 `allow_dim_reveal` 无互斥关系，故不在此登记。
 CONFLICTS = (
     {
         "when": {"team_mode": "pig_sheep"},

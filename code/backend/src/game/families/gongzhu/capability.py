@@ -4,7 +4,8 @@
 计分 07 §2.8、变体开关 07 §2.9、开桌参数 07 §2.11。
 
 「除羊全明」「分牌全亮」（07 §2.5 变体）一期不开放，因此 switches 只有
-`allow_dim_reveal` 与 `color_restricted_discard` 两个（03 §2.5）。
+`allow_dim_reveal`、`allow_no_reveal`（I2：显式「不亮牌」出口）与
+`color_restricted_discard` 三个（03 §2.5）。
 """
 
 from __future__ import annotations
@@ -29,9 +30,9 @@ PATTERNS = [
     {"id": "pair", "name": "对子", "requires": {"decks": [2]}},
 ]
 
-ACTIONS = ["reveal", "play"]
+ACTIONS = ["reveal", "reveal_skip", "play"]
 
-SWITCHES = ["allow_dim_reveal", "color_restricted_discard"]
+SWITCHES = ["allow_dim_reveal", "allow_no_reveal", "color_restricted_discard"]
 
 SCORING = {
     "model": "penalty_accumulate",

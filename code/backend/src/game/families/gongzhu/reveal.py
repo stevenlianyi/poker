@@ -9,6 +9,8 @@
 | `bright` | 明亮（亮出牌面） | 4 | 有（07 §2.5/2.6） |
 
 隐私红线：`dim` 不得向他人泄露牌面，`public_state` 只给「n 张暗亮」计数。
+「不亮牌」（`reveal_skip`，I2）**不新增第四态**：声明不亮的牌仍是 `none`，跳过只由
+`engine` 的按座位集合记录，本模块不做跳过判定，逼亮（`forcedCard`）也不豁免。
 本模块只做状态与权重计算，不碰 IO。
 """
 
@@ -39,6 +41,7 @@ __all__ = [
     "forcedCard",
     "initialStates",
     "isRevealable",
+    "pendingRevealableIDs",
     "revealableIDs",
     "stateOf",
     "transformerWeight",
@@ -106,6 +109,19 @@ def initialStates(cards) -> dict[str, str]:
 
 def stateOf(states: dict[str, str], cardID: str) -> str:
     return (states or {}).get(cardID, REVEAL_NONE)
+
+
+def pendingRevealableIDs(cards, states: dict[str, str]) -> list[str]:
+    """该手牌里**还没亮**的可亮牌实例 ID（保持输入顺序）。
+
+    「不亮牌」（I2）不改变这个口径：声明不亮的牌仍是 `none`，因此仍算「未表态的牌」，
+    逼亮若落在它身上照旧强制明亮（07 §2.5「逼亮」不设豁免）。
+    """
+    return [
+        card.id
+        for card in cards
+        if isRevealable(card) and stateOf(states, card.id) == REVEAL_NONE
+    ]
 
 
 def weight(state: str) -> int:
