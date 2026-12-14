@@ -18,7 +18,7 @@ S      = 猪分 + 羊分 + 红桃分
 
 from __future__ import annotations
 
-from game.cards import RANK_ACE, RANK_JACK, RANK_KING, RANK_QUEEN, RANK_TWO
+from game.cards import RANK_ACE, RANK_JACK, RANK_KING, RANK_QUEEN, RANK_TWO, rankLabel
 from game.families.gongzhu.reveal import (
     isHeart,
     isHeartAce,
@@ -36,6 +36,7 @@ __all__ = [
     "SHEEP_POINT",
     "heartBase",
     "heartPoints",
+    "scoreCardsOf",
     "settleRound",
     "settleSeat",
 ]
@@ -74,6 +75,36 @@ def heartPoints(rank: int) -> int:
 def heartBase(cards) -> int:
     """红桃基础分（负数）：逐张相加，一副合计 −200、两副 −400。"""
     return sum(heartPoints(card.rank) for card in cards if isHeart(card))
+
+
+def scoreCardsOf(cards) -> list[dict]:
+    """按收到的牌列出分牌归属（05 §4.5.5、07 §2.3）：猪 / 羊 / 变压器 / 红桃。
+
+    只给**单张基础分**（07 §2.3 分值表）；亮牌权重与变压器倍率仍由结算汇总，
+    前端只负责显示「谁收到了什么」。
+    """
+    result: list[dict] = []
+    for card in list(cards or ()):
+        if isPig(card):
+            result.append({"card": card.id, "kind": "pig", "label": "猪", "points": PIG_POINT})
+        elif isSheep(card):
+            result.append(
+                {"card": card.id, "kind": "sheep", "label": "羊", "points": SHEEP_POINT}
+            )
+        elif isTransformer(card):
+            result.append(
+                {"card": card.id, "kind": "transformer", "label": "变压器", "points": 0}
+            )
+        elif isHeart(card) and heartPoints(card.rank) != 0:
+            result.append(
+                {
+                    "card": card.id,
+                    "kind": "heart",
+                    "label": f"红桃{rankLabel(card.rank)}",
+                    "points": heartPoints(card.rank),
+                }
+            )
+    return result
 
 
 def settleSeat(cards, states: dict, decks: int) -> dict:
@@ -133,6 +164,8 @@ def settleSeat(cards, states: dict, decks: int) -> dict:
         "heart_count": len(heartCards),
         "transformer_count": len(transformerCards),
         "captured_count": len(captured),
+        # 结算与摊牌区共用：分牌的具体牌面与归属（05 §4.5.5、改正 #2）
+        "score_cards": scoreCardsOf(captured),
     }
 
 

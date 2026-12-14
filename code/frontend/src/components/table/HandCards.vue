@@ -45,6 +45,8 @@ const props = withDefaults(
     wild?: WildView | null
     /** 拱猪分牌角标开关（07 §2.3 只属于拱猪，其他族不渲染） */
     scoreChips?: boolean
+    /** 手牌标题与排序 chip 是否自带一行；桌面骨架把排序 chip 放到自家小条右端 */
+    showHeader?: boolean
   }>(),
   {
     sortMode: 'rank',
@@ -57,7 +59,8 @@ const props = withDefaults(
     dealToken: 0,
     trump: null,
     wild: null,
-    scoreChips: false
+    scoreChips: false,
+    showHeader: true
   }
 )
 
@@ -258,7 +261,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <template>
   <div class="flex min-h-0 flex-col">
-    <div class="flex items-center justify-between gap-2 px-1">
+    <div v-if="showHeader" class="flex items-center justify-between gap-2 px-1">
       <p class="text-[10px] tracking-[0.18em] text-ink-300/55">
         手牌 {{ cards.length }} 张
         <span v-if="selected.length" class="ml-1 text-gold-300">已选 {{ selected.length }}</span>

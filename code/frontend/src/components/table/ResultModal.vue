@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { ArrowRight, Home, ListOrdered } from 'lucide-vue-next'
 
 import ModalShell from '../common/ModalShell.vue'
+import CardFace from '../CardFace.vue'
 import type { MatchView, RoundResult, SeatView } from '../../types'
 import { cardInfo } from '../../utils/cards'
 
@@ -26,6 +27,15 @@ interface SeatDetail {
   sheep_count?: number
   heart_count?: number
   transformer_count?: number
+  /** 分牌的具体牌面与归属（`gongzhu/score.py` 的 `score_cards`，05 §4.5.5） */
+  score_cards?: ScoreCardItem[]
+}
+
+interface ScoreCardItem {
+  card: string
+  kind: string
+  label: string
+  points: number
 }
 
 const props = withDefaults(
@@ -181,6 +191,20 @@ function brightList(seat: number): string {
   const list = revealDetail.value[String(seat)]?.bright
   return Array.isArray(list) ? list.map((id) => cardInfo(String(id)).alt).join(' ') : ''
 }
+
+/** 分牌归属：结算按席位列出「谁收到了什么」（改正 #2，05 §4.5.5） */
+function scoreCards(detail: SeatDetail | undefined): ScoreCardItem[] {
+  const list = detail?.score_cards
+  return Array.isArray(list) ? list : []
+}
+
+function scoreCardText(item: ScoreCardItem): string {
+  if (item.kind === 'transformer') return '变压器'
+  const points = Number(item.points || 0)
+  const sign = points > 0 ? '+' : points < 0 ? '−' : ''
+  if (item.kind === 'point') return `${sign}${Math.abs(points)}`
+  return `${item.label} ${sign}${Math.abs(points)}`
+}
 </script>
 
 <template>
@@ -294,6 +318,18 @@ function brightList(seat: number): string {
         <p v-if="brightList(row.seat)" class="mt-1 truncate text-[10px] text-gold-400/70">
           明亮牌面：{{ brightList(row.seat) }}
         </p>
+        <div v-if="scoreCards(row.detail).length" class="mt-1 flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] text-ink-300/55">收到</span>
+          <span
+            v-for="item in scoreCards(row.detail)"
+            :key="item.card"
+            class="flex flex-col items-center gap-0.5"
+            :title="`${row.name} 收到 ${cardInfo(item.card).alt}（${scoreCardText(item)}）`"
+          >
+            <CardFace :card-key="item.card" width-class="w-[22px]" dim />
+            <span class="text-[9px] leading-none text-ink-300/70">{{ scoreCardText(item) }}</span>
+          </span>
+        </div>
       </div>
     </div>
 

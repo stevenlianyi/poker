@@ -34,6 +34,7 @@ __all__ = [
     "deckCount",
     "isPointCard",
     "pointCards",
+    "scoreCardsOf",
 ]
 
 # 底牌下限（07 §1.1：任何情况下 ≥4 张）
@@ -132,6 +133,20 @@ def cardPoints(card) -> int:
 
 def pointCards(cards) -> list:
     return [card for card in cards if isPointCard(card)]
+
+
+def scoreCardsOf(cards) -> list[dict]:
+    """按收到的牌列出 5/10/K 分牌（05 §4.5.5）：牌面 + 牌名 + 分值（07 §1.1）。"""
+    return [
+        {
+            "card": card.id,
+            "kind": "point",
+            "label": rankLabel(card.rank),
+            "points": cardPoints(card),
+        }
+        for card in list(cards or ())
+        if isPointCard(card)
+    ]
 
 
 def bottomScore(cards) -> int:

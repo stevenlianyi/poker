@@ -42,9 +42,15 @@ from game.base import (
     makeEvent,
 )
 from game.cards import cardText, deal, indexByID, shuffle, sortHand
+from game.exposed import exposedView
 from game.families.shuangkou import bidding as biddingMod
 from game.families.shuangkou.bidding import BID_FLIP, BiddingState, flipTrump
-from game.families.shuangkou.bottom import bottomScore, buildShuangkouDeck, checkBottom
+from game.families.shuangkou.bottom import (
+    bottomScore,
+    buildShuangkouDeck,
+    checkBottom,
+    scoreCardsOf,
+)
 from game.families.shuangkou.follow import (
     enumerateFollows,
     enumerateLeads,
@@ -100,6 +106,8 @@ class ShuangkouRound:
     lead_pattern: Pattern | None = None
     plays: list = field(default_factory=list)
     captured: list[list] = field(default_factory=list)
+    # 本局各席已打出的牌（含已被收走的）：摊牌区与重连补齐都用它（05 §4.5.5）
+    played: list[list] = field(default_factory=list)
     defender_points: int = 0
     last_winner: int | None = None
     last_lead_count: int = 0
@@ -206,6 +214,7 @@ class ShuangkouEngine(RuleEngine):
                 levelAsTrump=self.level_as_trump,
             ),
             captured=[[] for _ in range(SEAT_COUNT)],
+            played=[[] for _ in range(SEAT_COUNT)],
         )
         self.round = rnd
         self.phase = PHASE_BID
@@ -296,6 +305,7 @@ class ShuangkouEngine(RuleEngine):
                 "legal": {"actions": []},
                 "trick": None,
                 "reveal": None,
+                "exposed": exposedView(played=[]),
                 "level_no": self.session.currentLevel(),
                 "trump_mode": None,
                 "trump_suit": None,
@@ -335,6 +345,7 @@ class ShuangkouEngine(RuleEngine):
             "legal": self.legal_actions(viewer) if viewer is not None else {"actions": []},
             "trick": self._trickView(),
             "reveal": None,
+            "exposed": self._exposedView(),
             "level_no": rnd.level,
             "trump_mode": rnd.trump_mode or None,
             "trump_suit": rnd.trump_suit,
@@ -350,6 +361,22 @@ class ShuangkouEngine(RuleEngine):
             "result": self._resultView(),
             "finished": self.is_finished(),
         }
+
+    def _exposedView(self) -> dict:
+        """按席位摊开的已公开牌面（05 §4.5.5）：已打出 / 已收，5·10·K 分牌带收到者。"""
+        rnd = self.round
+        if rnd is None:
+            return exposedView(played=[])
+        scoreCards = [
+            {**item, "seat": seat}
+            for seat, cards in enumerate(rnd.captured)
+            for item in scoreCardsOf(cards)
+        ]
+        return exposedView(
+            played=[[card.id for card in cards] for cards in rnd.played],
+            captured=[[card.id for card in cards] for cards in rnd.captured],
+            scoreCards=scoreCards,
+        )
 
     def _levelDeltas(self) -> list[int]:
         if not self._settlement:
@@ -710,6 +737,7 @@ class ShuangkouEngine(RuleEngine):
             rnd.lead_cards = list(cards)
             rnd.lead_pattern = pattern
         rnd.plays.append({"seat": seat, "cards": list(cards), "pattern": pattern})
+        rnd.played[seat].extend(cards)
 
         events = [
             makeEvent(
@@ -996,6 +1024,10 @@ class ShuangkouEngine(RuleEngine):
                 "captured": {
                     str(seat): [card.id for card in cards]
                     for seat, cards in enumerate(rnd.captured)
+                },
+                "played": {
+                    str(seat): [card.id for card in cards]
+                    for seat, cards in enumerate(rnd.played)
                 },
                 "defender_points": rnd.defender_points,
                 "last_winner": rnd.last_winner,

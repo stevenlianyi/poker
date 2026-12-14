@@ -20,7 +20,9 @@ __all__ = ["SNAPSHOT_SCHEMA_VERSION", "buildSnapshot", "roomView", "seatView", "
 # `teams` / `bottom` 接到引擎的 TRUMP 上下文（升级(双扣) 无主局 `trump_suit=null`）
 # v3（S11）：新增 `wild`（掼蛋逢人配口径），`tribute` 接到引擎的贡牌阶段；
 # `seats[].team_no` 改由引擎座位上下文给出（掼蛋固定对家）
-SNAPSHOT_SCHEMA_VERSION = 3
+# v4（I3）：新增 `exposed`（按席位摊开的已公开牌面：已打出 / 已收 / 分牌归属），
+# 供桌面四方位摊牌区与重连补齐使用（05 §4.5.5）
+SNAPSHOT_SCHEMA_VERSION = 4
 
 
 def _ruleBrief(actor) -> dict:
@@ -154,6 +156,8 @@ def buildSnapshot(actor, viewerSeat: int | None, viewerLoginID: str = "") -> dic
         "hand": list((engineState or {}).get("hand") or []),
         "legal": legal,
         "trick": (engineState or {}).get("trick"),
+        # 按席位摊开的已公开牌面（05 §4.5.5）：已打出 / 已收 / 分牌归属
+        "exposed": (engineState or {}).get("exposed"),
         "bottom": (engineState or {}).get("bottom"),
         "score": (engineState or {}).get("score"),
         # 掼蛋逢人配口径（05 §4.5.2：级牌 + 红桃级牌），其余族为 null

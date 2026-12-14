@@ -42,6 +42,7 @@ from game.base import (
     makeEvent,
 )
 from game.cards import buildDeck, cardText, cardsText, deal, indexByID, shuffle, sortHand
+from game.exposed import exposedView
 from game.families.guandan import tribute as tributeMod
 from game.families.guandan.follow import (
     enumerateFollows,
@@ -98,6 +99,8 @@ class GuandanRound:
     reports: dict = field(default_factory=dict)
     plays_made: int = 0
     passes_made: int = 0
+    # 本局各席已打出的牌：摊牌区与重连补齐都用它（05 §4.5.5）
+    played: list[list] = field(default_factory=list)
 
 
 class GuandanEngine(RuleEngine):
@@ -190,6 +193,7 @@ class GuandanEngine(RuleEngine):
             first_lead=defaultLead,
             hands=hands,
             turn=defaultLead,
+            played=[[] for _ in range(SEAT_COUNT)],
         )
         plan = tributeMod.TributePlan(
             tributeMod.MODE_NONE, (), False, defaultLead, (), (), ""
@@ -329,6 +333,7 @@ class GuandanEngine(RuleEngine):
                 "seats": [],
                 "legal": {"actions": []},
                 "trick": None,
+                "exposed": exposedView(played=[]),
                 "level_no": self.session.levelInPlay(),
                 "wild": self._wildView(),
                 "trump_mode": None,
@@ -379,6 +384,7 @@ class GuandanEngine(RuleEngine):
             "seats": seatsView,
             "legal": self.legal_actions(viewer) if viewer is not None else {"actions": []},
             "trick": self._trickView(),
+            "exposed": self._exposedView(),
             "level_no": rnd.level,
             "wild": self._wildView(),
             "trump_mode": None,
@@ -458,6 +464,13 @@ class GuandanEngine(RuleEngine):
             ],
             "passed": sorted(int(seat) for seat in rnd.passed),
         }
+
+    def _exposedView(self) -> dict:
+        """按席位摊开的已公开牌面（05 §4.5.5）：掼蛋无收牌，只有已打出的牌。"""
+        rnd = self.round
+        if rnd is None:
+            return exposedView(played=[])
+        return exposedView(played=[[card.id for card in cards] for cards in rnd.played])
 
     def _levelDeltas(self) -> list[int]:
         if not self._settlement:
@@ -756,6 +769,7 @@ class GuandanEngine(RuleEngine):
             rnd.lead_cards = list(cards)
             rnd.lead_pattern = pattern
         rnd.plays.append({"seat": seat, "cards": list(cards), "pattern": pattern})
+        rnd.played[seat].extend(cards)
         rnd.last_play = {"seat": seat, "cards": list(cards), "pattern": pattern}
         rnd.plays_made += 1
         rnd.passed = set()
@@ -1071,6 +1085,10 @@ class GuandanEngine(RuleEngine):
                     for play in rnd.plays
                 ],
                 "passed": sorted(int(seat) for seat in rnd.passed),
+                "played": {
+                    str(seat): [card.id for card in cards]
+                    for seat, cards in enumerate(rnd.played)
+                },
                 "ranks": list(rnd.ranks),
                 "tribute": rnd.tribute.asView() if rnd.tribute else None,
                 "tributed": [dict(item) for item in rnd.tributed],

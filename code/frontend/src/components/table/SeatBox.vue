@@ -8,7 +8,12 @@ import type { SeatView } from '../../types'
 /**
  * 单个座位（05 §4.5.1）。
  *
- * 昵称、身份徽标（房主/群主/客队/庄家/观战人数）、手牌张数、连接状态；
+ * 三种形态，`position` 决定：
+ * - `top` → `.seat-plate`：贴毡面顶部居中（≤440px），只留头像/昵称/徽标/张数；
+ * - `left` / `right` → `.seat-side`：左右留白带（96–140px）里的横卡，带累计分/本局分；
+ * - `self` → 内联小条（毡面底部左侧），手牌另起一行居中。
+ *
+ * 昵称、身份徽标（房主/群主/客队/庄家/首引/观战人数）、手牌张数、连接状态；
  * 轮到该座 `breathe` 光环；倒计时只在服务端给了 `deadline` 时渲染（≤5s 变红）。
  */
 const props = withDefaults(
@@ -24,6 +29,7 @@ const props = withDefaults(
     /** 仅本人可判定：群主徽标（协议未下发他人群角色） */
     isGroupOwner?: boolean
     secondsLeft?: number | null
+    /** 兼容旧调用：牌位形态已由 `position` 决定 */
     compact?: boolean
     /** 观战选目标 / 等待阶段选空座 */
     clickable?: boolean
@@ -50,7 +56,10 @@ const canPick = computed(() =>
   props.clickable && (props.pickMode === 'seat' ? !occupied.value : occupied.value)
 )
 const initial = computed(() => (props.seat.display_name || '?').slice(0, 1))
-const backs = computed(() => Math.min(Math.max(props.seat.hand_count, 0), 5))
+/** 牌背只在自己这一条上画（左右带太窄，张数用文字表达） */
+const backs = computed(() =>
+  props.position === 'self' ? Math.min(Math.max(props.seat.hand_count, 0), 4) : 0
+)
 const total = computed(() => props.seat.total_score || 0)
 const roundScore = computed(() => props.seat.round_score || 0)
 const bright = computed(() => props.seat.reveal?.bright || 0)
@@ -91,10 +100,11 @@ function pick(): void {
   <component
     :is="clickable ? 'button' : 'div'"
     :type="clickable ? 'button' : undefined"
-    class="seat-box"
     :class="[
-      `seat-${position}`,
-      compact ? 'seat-compact' : '',
+      position === 'top' ? 'seat-plate' : position === 'self' ? 'seat-box' : 'seat-side',
+      position === 'top' ? 'seat-plate-top' : '',
+      position === 'left' ? 'seat-side-left' : '',
+      position === 'right' ? 'seat-side-right' : '',
       occupied ? '' : 'seat-empty',
       isTurn ? 'seat-turn animate-breathe' : '',
       canPick ? 'seat-pickable' : ''
@@ -110,18 +120,18 @@ function pick(): void {
 
     <div class="min-w-0 flex-1">
       <p class="flex min-w-0 flex-wrap items-center gap-1">
-        <span class="truncate text-[12px] font-medium text-cream-100 sm:text-[13px]">
+        <span class="truncate text-[12px] font-medium text-cream-100 sm:text-[13px]" :title="seat.display_name || '牌友'">
           {{ occupied ? seat.display_name || '牌友' : '空座' }}
         </span>
+        <span v-if="isDealer" class="seat-badge seat-badge-dealer" title="庄家/首引">{{ dealerLabel }}</span>
         <span v-if="seat.is_host" class="seat-badge seat-badge-host" title="房主">
           <Crown class="h-2.5 w-2.5" />房主
         </span>
-        <span v-if="seat.ready" class="seat-badge seat-badge-ready">
-          <CheckCircle2 class="h-2.5 w-2.5" />已准备
-        </span>
         <span v-if="isGroupOwner" class="seat-badge badge-group">群主</span>
         <span v-if="seat.is_guest" class="seat-badge badge-guest">客队</span>
-        <span v-if="isDealer" class="seat-badge seat-badge-dealer" title="庄家/首引">{{ dealerLabel }}</span>
+        <span v-if="seat.ready && position === 'top'" class="seat-badge seat-badge-ready">
+          <CheckCircle2 class="h-2.5 w-2.5" />已准备
+        </span>
         <span v-if="rankLabel" class="seat-badge seat-badge-rank" :title="`本局名次：${rankLabel}`">
           {{ rankLabel }}
         </span>
@@ -146,11 +156,14 @@ function pick(): void {
         </span>
       </p>
 
-      <p v-else class="mt-0.5 text-[10px]" :class="canPick ? 'text-gold-300/80' : 'text-ink-300/45'">
+      <p v-else class="mt-0.5" :class="canPick ? 'text-[11px] font-semibold text-gold-200' : 'text-[10px] text-ink-300/45'">
         {{ canPick ? '点击入座' : '等待入座' }}
       </p>
 
-      <p v-if="occupied" class="seat-score mt-0.5 flex items-center gap-1.5 font-num text-[11px] leading-none">
+      <p
+        v-if="occupied && position !== 'top'"
+        class="seat-score mt-0.5 flex flex-wrap items-center gap-1.5 font-num text-[11px] leading-none"
+      >
         <span :class="total >= 0 ? 'text-jade-400' : 'text-vermilion-400'">
           {{ total > 0 ? '+' : '' }}{{ total }}
         </span>
@@ -160,14 +173,9 @@ function pick(): void {
       </p>
     </div>
 
-    <!-- 他人手牌只给张数与牌背，永不给牌面（04 §9.6） -->
-    <div v-if="occupied && !compact" class="seat-backs" aria-hidden="true">
-      <CardFace
-        v-for="index in backs"
-        :key="index"
-        card-key="BACK_BLUE"
-        width-class="w-[14px]"
-      />
+    <!-- 他人手牌只给张数与牌背，永不给牌面（04 §9.6）；牌位(top)与左右带不占位 -->
+    <div v-if="occupied && backs > 0" class="seat-backs" aria-hidden="true">
+      <CardFace v-for="index in backs" :key="index" card-key="BACK_BLUE" width-class="w-[12px]" />
       <span v-if="seat.hand_count > backs" class="text-[10px] text-ink-300/60">
         +{{ seat.hand_count - backs }}
       </span>

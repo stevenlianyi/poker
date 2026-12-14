@@ -475,6 +475,27 @@ export interface TrickView {
   lead_cards?: string[]
   is_pair?: boolean
   plays: TrickPlay[]
+  /** 本墩赢家（`event.trick_settled` 带下；「上一墩 X 收 N 张」按它取名字） */
+  winner_seat?: number | null
+}
+
+/** 摊牌区里的分牌（05 §4.5.5）：牌面 + 收到者座位 + 基础分（07 §2.3 / §1.1） */
+export interface ExposedScoreCard {
+  seat: number
+  card: string
+  /** pig / sheep / transformer / heart（拱猪）、point（双扣 5·10·K） */
+  kind: string
+  label: string
+  points: number
+}
+
+/** 按席位摊开的已公开牌面（快照 `exposed`，05 §4.5.5）：他人手牌永不出现 */
+export interface ExposedView {
+  played_by_seat: string[][]
+  captured_by_seat: string[][]
+  played_counts: number[]
+  captured_counts: number[]
+  score_cards: ExposedScoreCard[]
 }
 
 export interface RevealView {
@@ -578,6 +599,8 @@ export interface Snapshot {
   hand: string[]
   legal: { actions: LegalAction[] }
   trick: TrickView | null
+  /** 按席位摊开的已公开牌面（05 §4.5.5）；老快照可能没有该字段 */
+  exposed?: ExposedView | null
   bottom?: { count: number; buried: boolean; score?: number | null } | null
   /** 掼蛋：贡牌阶段状态（`mode/pairs/resisted/stage`） */
   tribute?: TributeView | null

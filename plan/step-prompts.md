@@ -31,7 +31,8 @@
 | I0 | 拱猪计分与赢家口径修正 | M6 · 修正批次 | ⬜ 未开始 |
 | I1 | 牌面文字与手牌整理 | M6 · 修正批次 | ⬜ 未开始 |
 | I2 | 拱猪亮牌阶段「不亮牌」选项 | M6 · 修正批次 | ⬜ 未开始 |
-| I3 | 桌面摊牌展示（三族通用） | M6 · 修正批次 | ⬜ 未开始 |
+| I3 | 桌面骨架对齐 majiang + 桌面摊牌展示（三族通用） | M6 · 修正批次 | ✅ 2026-12-14 |
+| I3A | 移动端独立客户端（`mobile.html` → `/pokermobile/`） | M6 · 修正批次 | ⬜ 未开始 |
 | I4 | 升级跟牌部分缺门无出牌按键 | M6 · 修正批次 | ⬜ 未开始 |
 | I5 | 升级亮主「不亮」体验确认 | M6 · 修正批次 | ⬜ 未开始 |
 | I6 | 验收与回归 | M6 · 修正批次 | ⬜ 未开始 |
@@ -39,6 +40,8 @@
 > 每完成一步：回写本表状态、`plan/README.md` 的文档状态与变更记录；文档先行，代码随后。
 >
 > I0–I6 为试玩问题修正批次，问题台账见 [改正错误.md](改正错误.md)；每步的「必须先读」均含该文档对应条目，实现前先按条目核对根因。
+>
+> **I3A 起手机端改走独立客户端**（`mobile.html` → `/pokermobile/`，05 §4.9）。S7/S9/S15 里「375×667 与 667×375 完成整场」的验收口径只代表当时桌面入口自带的窄屏单列版，不再是现行口径；现行口径为「桌面 1440/1280/1024/768 完成整场 + 手机 667×375 横屏完成整场、375×667 出横屏引导」。
 
 ## 全局约定（每步都适用）
 
@@ -50,7 +53,7 @@
 | 前端根 | `code/frontend/` |
 | 配置 | `config/basicSettings.py` 只放默认值；`config/localSettings.py` 结构照抄 majiang：env 覆盖默认值、按环境分组、口令不落默认；生产路径与凭据一律走环境变量注入 |
 | Python | 3.11+；venv 建在 `code/backend/.venv`；启动 `python -m uvicorn main.app:app --port 8010` |
-| Node | 20+；`npm run build` 产出 `code/frontend/dist` |
+| Node | 20+；桌面 `npm run build` → `code/frontend/dist`（`/pokerapp/`）；手机 `npm run build:mobile` → `code/frontend/dist-mobile`（`/pokermobile/`） |
 | MySQL | 8.0；库 `poker_data` / 测试 `poker_test`；账号 `pkapp`；utf8mb4 |
 | 表定义 | `code/backend/src/database/*.txt` 唯一数据源；`auto_generated/` 禁止手改 |
 | 数据访问 | 只经 `common/mysqlCommon.py`；**禁止裸 SQL 与 ORM**；无外键 |
@@ -59,7 +62,7 @@
 | 邀请码 | `^[1-9][0-9]{5}$`，全局唯一，房关闭即失效 |
 | 命名 | 协议/规则 JSON `snake_case`；DB 列 `camelCase`（`recID`/`delFlag`/`regYMDHMS` 风格）；族标识 `shuangkou` / `gongzhu` / `guandan` |
 | 时间 | DB 列 `VARCHAR(16)`，Asia/Shanghai；WS 倒计时用 epoch 秒 |
-| REST | 后端前缀 `/api`；部署时 Nginx 以 `/pokerapi/` 去前缀转发；前端资源基准 `/pokerapp/` |
+| REST | 后端前缀 `/api`；部署时 Nginx 以 `/pokerapi/` 去前缀转发；桌面资源基准 `/pokerapp/`，手机端资源基准 `/pokermobile/` |
 | WS | `/ws/rooms/{room_code}?token=...`；信封 `{type, data, seq, ts}`；`seq` 按房间单调递增，重连带 `lastSeq` 取整包快照后补增量 |
 | 快照 | `state.snapshot` 固定含 `room / seats / self_seat / legal / turn / deadline / lastSeq / schemaVersion`；三族差异放 `game` 子对象；`deadline` 仅限时开启时非空 |
 | 消息名 | 客户端 `room.join`、`seat.take`、`seat.leave`、`seat.ready`、`game.start`、`game.action`、`room.chat`、`room.close`、`spectate.target`、`ping`；服务端 `room.welcome`、`state.snapshot`、`event.*`、`error`、`pong`。S0 固化进 04，后续不得改名 |
@@ -68,9 +71,10 @@
 | 限时 | 默认 `turnTimeout.enabled=false`：不下发 `deadline`、不显示倒计时、不自动出牌、不判逃跑；开启只接受 10–120 秒 |
 | 观战 | 满座才可观战；一人只跟随 1 名在座玩家；每座最多 10 人；只存内存不落库；断线保留 60 秒 |
 | 客队 | 凭码直接进房（**不需要房主审批**），可入座、可聊天；不能开桌、不能看该群列表/战绩 |
+| 桌面布局 | 牌桌桌面骨架（单行顶栏 / 观战条 / 毡面 + 内层出牌矩形 / 四席位 / 底部手牌 / 浮层动作条 / 浮层聊天）一律以 `05. UI设计规范.md` §4.5.1 为准，参照 `majiang` 实现；骨架改版只在 I3 落地，I0–I2、I4、I5 不得顺手改，I6 按 §4.5.1 逐项验收。手机端不适用此骨架，另出独立客户端（`mobile.html`，05 §4.9，见 I3A） |
 | 货币 | 全栈不得出现筹码、房卡、充值、上下分、金币、彩池等字样或图标 |
 | 版本 | `config/basicSettings.py` 的 `VERSION` 为唯一权威，前端 `package.json` 与登录页镜像 |
-| 测试 | 后端 `pytest`；前端 `npm run build`（S14A 起含 `npm run test`）；规则金用例以 `07 §5.4` 为准，一条不通即不验收 |
+| 测试 | 后端 `pytest`；前端 `npm run build`（S14A 起含 `npm run test`；I3A 起另需 `npm run build:mobile`）；规则金用例以 `07 §5.4` 为准，一条不通即不验收 |
 | 提交 | 每步一个可回退 commit：`feat(S8): gongzhu engine and gold cases`；不混无关格式改动 |
 | 依赖方向 | `main → processor → (game \| common)`；`realtime → (game \| common)`；`game` 不得 import 上层、不得触库、不得读环境变量 |
 
@@ -96,7 +100,8 @@
 - I0 · 拱猪计分与赢家口径修正
 - I1 · 牌面文字与手牌整理
 - I2 · 拱猪亮牌阶段「不亮牌」选项
-- I3 · 桌面摊牌展示（三族通用）
+- I3 · 桌面骨架对齐 majiang 与桌面摊牌展示（三族通用）
+- I3A · 移动端独立客户端（`mobile.html` → `/pokermobile/`）
 - I4 · 升级跟牌部分缺门无出牌按键
 - I5 · 升级亮主「不亮」体验确认
 - I6 · 验收与回归
@@ -635,7 +640,7 @@ S7 通过；05/07 已冻结；`pk_game/pk_game_player/pk_game_round` 已建。
 S8 通过；WS 快照与事件在本地可复现。
 
 ## 必须先读
-- plan/05. UI设计规范.md §4.5（4.5.1–4.5.4）、§4.8、§5.3、§6、§7、§8
+- plan/05. UI设计规范.md §4.5（4.5.1–4.5.5）、§4.8、§5.3、§6、§7、§8
 - plan/04-协议设计.md（WS 消息/事件、错误码）
 - plan/07-规则细则.md §2.5.1（亮牌三态与 UI 要求）
 - ../../majiang/code/frontend/src/{stores/game.ts, components/table/*, views/RoomView.vue}
@@ -649,7 +654,7 @@ S8 通过；WS 快照与事件在本地可复现。
 6. `Badge`：拱猪明亮实线金底“亮”、暗亮虚线琥珀“暗”、分牌 `score-chip`；角标为独立 DOM，不插在牌面 `v-if` 链中间。
 7. 状态：等待（四座牌背 + 准备/开始）、发牌逐张 `deal .18s`（reduced-motion 瞬时）、轮到你、询问窗口、结算 `ResultModal`、整场 `GAME OVER`、提前收桌、断线、观战横幅。
 8. `SpectatePanel`：4 张座位卡 + 围观 x/10、满员置灰、切换/取消跟随；观战者不渲染手牌与动作条。
-9. `ChatDrawer`：桌面右栏 / 手机底部抽屉、200 字、系统播报与玩家消息不同底色（本期不做音效）。
+9. `ChatDrawer`：桌面右栏 / 手机底部抽屉、200 字、系统播报与玩家消息不同底色（本期不做音效）。**注：桌面版式在 I3 改为右侧浮层抽屉（05 §4.5.1/§4.8），本步按当时版式实现即可，不必提前改。**
 10. 响应式与可访问性：375×667 与 667×375 完成整场；手牌 ≥48px 只滚动不压缩；动作条 `env(safe-area-inset-bottom)`；`alt` 文案按 05 §8。
 
 ## 验收清单
@@ -1100,7 +1105,7 @@ S15 已试玩；先按 plan/改正错误.md 第 4 条核对现象与根因。用
 - [ ] 一局 deltas = [-400, 0, +20, -120] 时 winner_seat 为 +20 的座位，不再是最低分座位。
 - [ ] ranking 从高到低，rank=1 与 winner_seat 一致；winCounts 只在正分胜时计数。
 - [ ] 累计分越过 ±1000 时 shouldEnd 结束且越界者排名末位（按拍板口径）。
-- [ ] ResultModal 总账文案为「分高者优」，赢家高亮落在 win seat。
+- [ ] ResultModal 总账文案为「分高者优」，赢家高亮落在 win seat；仍是 05 §4.5.3 的结算浮层，不新增整页跳转。
 - [ ] `cd code/backend/src && pytest -q` 全绿（无新增 skip）。
 - [ ] `cd code/frontend && npm run build` 通过。
 
@@ -1108,6 +1113,7 @@ S15 已试玩；先按 plan/改正错误.md 第 4 条核对现象与根因。用
 - 规则语义只在 07 定义，先改文档再改代码；不得只改代码放过文档。
 - 计分公式（score.py 羊 +100/猪负/红桃负）不改，只改胜负判定方向。
 - 不改 protocol 冻结字段与事件形状；winner_seat 字段名保持。
+- 本步不动牌桌骨架：只改 ResultModal 的文案与赢家高亮，位置沿用 05 §4.5.3 的结算浮层；桌面骨架改版（05 §4.5.1）统一在 I3 做，毡面、牌位、手牌行一律不动。
 - 一个 commit：`fix(I0): gongzhu winner by positive score and peak threshold`。
 
 ## 完成后必须输出
@@ -1126,13 +1132,14 @@ S15 已试玩；先按 plan/改正错误.md 第 4 条核对现象与根因。用
 【好友扑克 · I1 · 牌面文字与手牌整理】
 
 ## 目标
-一次完成三件事：(a) 牌面裸键 C9/D4 显示为中文叫法（梅花9/方片4，三族）；(b) 升级手牌新增「主牌」排序档，主牌归拢、主花色靠左；(c) 重复牌最多错开显示 2 张、角标保留 ×N，三族都应用。对应 plan/改正错误.md 第 6、8、9 条。
+一次完成三件事：(a) 牌面裸键 C9/D4 显示为中文叫法（梅花9/方片4，三族）；(b) 升级手牌新增「主牌」排序档，主牌归拢、主花色靠左；(c) 重复牌最多错开显示 2 张、角标保留 ×N，三族都应用。对应 plan/改正错误.md 第 6、8、9 条。手牌的位置与尺寸保持现状（底部居中一行），本步只改组件内部渲染与排序；桌面骨架改版在 I3 落地，届时按 05 §4.5.1 摆放。
 
 ## 前置
 I0 通过；先按 plan/改正错误.md 第 6/8/9 条核对现象与根因。术语已拍板用「梅花」不改 `SUIT_NAMES`；重复牌已拍板「最多错开 2 张、保留 ×、三族都应用」。
 
 ## 必须先读
 - plan/改正错误.md 第 6、8、9 条
+- plan/05. UI设计规范.md §4.5.1（手牌行位置与尺寸）、§4.5.4（手牌与选择）、§4.5.5（摊牌区，确认手牌与摊牌不重排）
 - code/frontend/src/utils/cards.ts（SUIT_NAMES 第 11 行、cardInfo().alt 第 130 行、rankOf/suitOrderOf）
 - code/frontend/src/components/table/HandCards.vue（goldKeys 72-98、groups 122-147、排序 chip 275-294、折叠 311-364、×N 角标 417-427）
 - code/frontend/src/views/RoomView.vue（sortMode 33/36-38/207-209/442-458）
@@ -1154,12 +1161,14 @@ I0 通过；先按 plan/改正错误.md 第 6/8/9 条核对现象与根因。术
 - [ ] SUIT_NAMES 保持「梅花」，05/07 文档无需改口径。
 - [ ] 升级手牌可切「主牌/花色/点数」三档；主牌归拢在最左、主花色靠左；无 trump 玩法不显示主牌档。
 - [ ] 重复牌折叠态最多错开 2 张、角标 ×2/×4 保留且可点展开；窄屏与展开态不错位。
+- [ ] 手牌行仍保持底部居中一行（牌宽 64/72/48px），三档 chip 与 ×N 角标不把该行撑高或换行；I3 骨架改版后仍按 05 §4.5.1 居中。
 - [ ] `pytest -q` 全绿；`npm run build` 通过。
 
 ## 硬约束
 - 前端不得本地推断牌型；合法性仍以服务端 legal.actions 为准。
 - 不改协议字段与事件形状，只改 label/message 文案与排序展示。
 - 术语统一「梅花/方片」，禁止引入「草花/方块/红心」。
+- 本步不改牌桌骨架：手牌行位置、毡面、牌位、动作条一律保持现状；桌面骨架改版统一在 I3 做，届时按 05 §4.5.1 落地。
 - 一个 commit：`feat(I1): readable card labels and hand sorting`。
 
 ## 完成后必须输出
@@ -1178,7 +1187,7 @@ I0 通过；先按 plan/改正错误.md 第 6/8/9 条核对现象与根因。术
 【好友扑克 · I2 · 拱猪亮牌阶段「不亮牌」选项】
 
 ## 目标
-为拱猪亮牌阶段手里有可亮牌（猪/羊/变压器/红桃 A）的座位提供显式「不亮」选项，使其不必被强制明亮也能进入出牌。对应 plan/改正错误.md 第 7 条。
+为拱猪亮牌阶段手里有可亮牌（猪/羊/变压器/红桃 A）的座位提供显式「不亮牌」选项，使其不必被强制明亮也能进入出牌。对应 plan/改正错误.md 第 7 条。
 
 ## 前置
 I1 通过；先按 plan/改正错误.md 第 7 条核对。必须先由用户拍板三件事：(a)「不亮」是按座位整局都不亮还是对单张不亮；(b) 是否废除「已亮 3 张第 4 张强制明亮」（07 §2.5 第 432 行、§2.10 第 646 行）还是仅显式不亮时豁免；(c) 新增动作 id 是否走冻结协议升级。未拍板不得改代码。
@@ -1198,12 +1207,13 @@ I1 通过；先按 plan/改正错误.md 第 7 条核对。必须先由用户拍�
 2. reveal.py：validateReveal 接受「空牌=不亮」语义（或新增独立校验）；forcedCard 对已选择不亮的持有者失效；forcedCard 的统计范围明确为全局还是按座位（按拍板）。
 3. engine.py：legal_actions 在有可亮牌座位生成显式「不亮」动作；apply 分发该动作；GongzhuRound 增加按座位的「已表态/跳过」集合；_applyReveal 去掉无条件的自动补明（或按豁免条件门控）；亮牌窗关闭粒度按拍板决定（保持首引 play 关闭，或所有座位表态后关闭）。
 4. params.py：新增跳过开关（如 allow_no_reveal）及与 allow_dim_reveal 的冲突规则。
-5. 前端：ActionBar.vue 的 others 兜底或显式分支渲染「不亮」按钮，提示文案同步；stores/game.ts 增 skip 发送与事件处理；RoomView.vue 确认兜底透传覆盖新动作 id。
+5. 前端：ActionBar.vue 的 others 兜底或显式分支渲染「不亮牌」按钮（文案必须带对象，与升级「不亮主」区分，05 §4.5.2），提示文案同步；stores/game.ts 增 skip 发送与事件处理；RoomView.vue 确认兜底透传覆盖新动作 id。按钮加在当前动作条的明亮/暗亮同一排，不新增底栏或独立面板（动作条浮层化在 I3 落地，本步不提前改）。
 6. 测试：更新 test_gongzhu_reveal.py 中「逼亮为基线」的断言（58-80 行）为拍板口径；新增「显式不亮」与「不亮者不被强制补明」用例；跑 pytest 与 npm run build。
 
 ## 验收清单
 - [ ] 07 与 README 冻结项口径按拍板更新，版本/变更记录回写。
-- [ ] 有可亮牌座位出现「不亮」按钮，点击后该座位不再出现明亮/暗亮按钮且可推进到出牌。
+- [ ] 有可亮牌座位出现「不亮牌」按钮，点击后该座位不再出现明亮/暗亮按钮且可推进到出牌。
+- [ ] 「不亮牌」按钮与明亮/暗亮同排，未新增底栏、未遮挡手牌（动作条浮层化在 I3 统一改版）。
 - [ ] 选择不亮的持有者不会被 forcedCard 强制补明（按拍板）。
 - [ ] 亮牌窗能正常关闭进入 PHASE_PLAY，四家无卡死。
 - [ ] 与第 11 条「不亮主」语义不混淆，文档与按钮文案区分清楚。
@@ -1213,6 +1223,7 @@ I1 通过；先按 plan/改正错误.md 第 7 条核对。必须先由用户拍�
 - 冻结协议变更必须先改 plan/README.md 与 04，再改代码。
 - 暗亮只有计数、不下发牌面的隐私边界不变。
 - 不得用 pass 动作充当不亮（拱猪明确拒绝 pass）。
+- 本步不改牌桌骨架：动作条保持现状（浮层化在 I3 落地），新按钮只加在当前动作条内，不新增底栏。
 - 一个 commit：`feat(I2): gongzhu explicit no-reveal option`。
 
 ## 完成后必须输出
@@ -1223,56 +1234,130 @@ I1 通过；先按 plan/改正错误.md 第 7 条核对。必须先由用户拍�
 
 ---
 
-## I3 · 桌面摊牌展示（三族通用）
+## I3 · 桌面骨架对齐 majiang + 桌面摊牌展示（三族通用）
 
-> **什么时候做**：I2 通过后。跨三族数据契约变更，先在 05/07 补设计口径。
+> **什么时候做**：I2 通过后。桌面骨架重构 + 跨三族数据契约变更，先在 05 补设计口径（§4.5.1/§4.5.5）。
 
 ````text
-【好友扑克 · I3 · 桌面摊牌展示（三族通用）】
+【好友扑克 · I3 · 桌面骨架对齐 majiang + 桌面摊牌展示（三族通用）】
 
 ## 目标
-为升级/双扣、拱猪、掼蛋三族新增麻将式桌面摊牌区：按席位摊开已出/已收牌面；修上一墩收牌姓名；把红桃/猪/羊/变压器分牌标明是谁收到；明亮牌显示牌面。对应 plan/改正错误.md 第 1、2、3、5 条。
+两件事一起做，因为共用同一块牌桌舞台：
+
+1. **桌面骨架**：把牌桌从「顶栏多行卡片 + 整卡座位 + 右栏聊天 + 底部 dock」改成 majiang 式一屏牌桌——单行顶栏、观战条独占一行、全宽毡面（`max-w-[1120px]`、圆角 28px）、内层出牌矩形、四席位牌位贴毡面留白带、自己只留内联小条 + 底部居中手牌、动作条改浮层、聊天改右侧浮层抽屉。版式唯一权威是 plan/05. UI设计规范.md §4.5.1，参照实现是 `../../majiang/code/frontend/src/views/RoomView.vue`。
+2. **四方位摊牌区**：在内层矩形里按席位摊开已出/已收牌面，修上一墩收牌姓名，把红桃/猪/羊/变压器分牌标明收到者，明亮牌显示牌面。口径见 05 §4.5.5。
+
+对应 plan/改正错误.md 第 1、2、3、5 条。本步**只做桌面端**：手机端不套这套骨架，另出独立客户端（I3A / 05 §4.9）。
 
 ## 前置
-I2 通过；先按 plan/改正错误.md 第 1/2/3/5 条核对。已确认第 5 条适用三族，非拱猪专属。
+I2 通过；先按 plan/改正错误.md 第 1/2/3/5 条核对。已确认第 5 条适用三族，非拱猪专属。用户已拍板两条版式口径：(a) 桌面布局必须参照 majiang，不再沿用「整卡 SeatBox + 右栏聊天 + 底部 dock」的旧版式；(b) 摊牌区落在毡面内层出牌矩形内，四方位为对家上 / 左家左 / 右家右 / 自己下，圆心居中。
 
 ## 必须先读
 - plan/改正错误.md 第 1、2、3、5 条
-- plan/05. UI设计规范.md（牌桌布局、摊牌区缺口径）、plan/07-规则细则.md §1.3/§2.5（各族明牌来源）
+- plan/05. UI设计规范.md §4.5.1（桌面骨架：结构图 + 尺寸表）、§4.5.2（族信息胶囊）、§4.5.3（状态）、§4.5.5（四方位摊牌区）、§4.8（聊天浮层）、§7（断点降级）、§9（验收项 11–13）
+- plan/07-规则细则.md §1.3/§2.5（各族明牌来源）
+- 参照实现（只读）：../../majiang/code/frontend/src/views/RoomView.vue（header/观战条/毡面/底部手牌/动作条浮层）、components/table/{ScoreBoard,PlayerSeat,DiscardRiver,HandTiles}.vue
 - code/backend/src/game/base.py（public_state 契约）、code/backend/src/realtime/snapshot.py（buildSnapshot/ seatView 69-180）
 - 三族 engine.py 的 public_state/_trickView/to_state：shuangkou 285-352/380-393/956-1005、gongzhu 268-324/333-346/783-820、guandan 319-392/440-460/1042-1079
 - gongzhu/engine.py _resultView 369-381（缺 detail）、_revealDetail 753-766
+- code/frontend/src/views/RoomView.vue（room-stage 骨架 341-422、room-dock 424-480）、components/table/{SeatBox,TrickArea,ChatDrawer,ScoreBoard}.vue、styles/main.css（`.room-stage` 414-467、`.room-dock` 697-718、`.hand-*` 710-747）
 - code/frontend/src/stores/game.ts（event.played 461-492、trick_settled 497-516、normalizeSnapshot 121-142、applySnapshot 337-348）
 - types.ts TrickView 472-478、SeatView 430-453、Snapshot 554-593
-- components/table/TrickArea.vue、RoomView.vue 372-383、CardFace.vue、CardBadge.vue
+- components/table/TrickArea.vue、CardFace.vue、CardBadge.vue
 
 ## 任务
-1. 先在 plan/05. UI设计规范.md 与 07 补摊牌区设计/规则口径（位置、按席位分组、明牌来源、暗亮只显计数），升版本并回写变更记录。
-2. 后端为三族补公开的按席位累计出牌字段（如 played_by_seat 或 trick.history），供桌面摊牌与重连补齐；双扣/拱猪把 captured 从 to_state() 提升到公开视图，至少含红桃/猪/羊/变压器四类分牌牌面；掼蛋用事件日志累计。各族已有明牌来源（拱猪 bright_cards/detail.reveal、掼蛋 tribute、双扣 bottom）纳入同一摊牌视图。
-3. gongzhu/engine.py _resultView 带 detail，避免快照刷新冲掉结算亮牌明细。
-4. 前端 store：event.trick_settled 保存 winner_seat 进 lastTrick 并累计 played_by_seat；RoomView 传 :last-trick-winner；TrickArea.vue 的 winnerName 改用 winner_seat（修第 1 条）。
-5. 新增桌面摊牌区组件（落点 RoomView 牌桌舞台或 TrickArea 附近），按席位摊开牌面并标注归属姓名；复用 CardFace/CardBadge；明亮牌用 CardFace 显示、分牌标注收到者（修第 2/3 条）；暗亮仍只显计数。
-6. 测试：三族各补快照字段与摊牌数据用例；跑 pytest 与 npm run build；WS 走局核对上一墩姓名、分牌归属、明亮牌面与摊牌区。
+1. 先回写 plan/05. UI设计规范.md（§4.5.1 骨架、§4.5.2 族信息胶囊、§4.5.3 状态、§4.5.5 摊牌区、§4.8 聊天、§7 断点、§9 验收），07 只补「明牌来源」一句、不改规则；口径确认后再动代码。
+2. 顶栏：牌桌路由不渲染 AppHeader；ScoreBoard 改单行（`min-h-14`，左组 房名/邀请码/群徽标/模板胶囊，右组 局数·庄家·余牌·连接·皮肤/音效/聊天/收桌），族内信息收成毡面右上留白带的 `.table-chip` 胶囊行，删除现有第二行 `score-stats` 统计块。
+3. 观战条：从「牌桌内横幅」改为顶栏下方独立一行 `h-9`，文案「正在观战：X · n/10」+「切换」+「取消跟随」；观战时以被关注者为底边本家视角（`right/across/left` 顺时针）。
+4. 毡面骨架：新增 `.felt-panel`（`max-w-[1120px]`、`rounded-[28px]`、`shadow-table`、`p-3`、撑满高度）与内层 `.felt-inner`（`rounded-2xl`、`bg-felt-950/25`、`1px rgba(247,243,232,.06)`）；页面容器改 `h-screen overflow-hidden`，拆掉 `.room-dock` 骨架（手牌与动作条按第 5 条移入毡面内），动作条改 `absolute inset-x-0 bottom-24` 浮层。
+5. 四席改造：对家改小名牌 `seat-plate`（贴毡面顶部居中、≤440px、只留头像/昵称/徽标/张数）；左家/右家改 `96–140px` 竖留白带内的横卡；自己改毡面底部内联小条（头像 + 昵称 + 累计分/本局分）+ 下一行居中手牌；SeatBox 不再渲染整卡玻璃面板，`.room-stage` 网格按 05 §4.5.1 重排（top / left+river+right / self+hand）。
+6. 摊牌区：新增 `components/table/ExposedZone.vue`，3×3 网格四方位 + 圆心（余牌数 / 第 M 墩）；按席位摊开已公开牌面并贴「昵称 · 出 N / 收 N」；分牌 `score-chip` 标收到者；明亮牌 `CardFace` + `badge-reveal`、暗亮只显计数；`TrickArea` 只保留内层上缘的「上一墩 X 收 N 张」文字条，不重复渲染牌面。
+7. 数据契约：后端为三族补按席位公开字段（`played_by_seat` 或 `trick.history`）；双扣/拱猪把 `captured` 从 `to_state()` 提升到公开视图，至少含红桃/猪/羊/变压器四类分牌牌面；掼蛋用事件日志累计；已有明牌来源（拱猪 `bright_cards`/`detail.reveal`、掼蛋 `tribute`、双扣 `bottom`）纳入同一摊牌视图。
+8. `gongzhu/engine.py _resultView` 带 `detail`，避免快照刷新冲掉结算亮牌明细。
+9. 前端 store 与聊天：`event.trick_settled` 保存 `winner_seat` 进 `lastTrick` 并累计 `played_by_seat`；RoomView 传 `:last-trick-winner`；`TrickArea.winnerName` 改用 `winner_seat`（修第 1 条）；聊天由右栏改右侧浮层抽屉（顶栏入口 + 遮罩）。
+10. 测试与走局：三族各补快照字段与摊牌数据用例；`pytest -q` + `npm run build`；1440×900 截图与 05 §4.5.1 逐项对照，并在 1440/1280/1024/768 各过一遍（手机端见 I3A）。
 
 ## 验收清单
-- [ ] 05/07 已补摊牌区口径并升版本。
+- [ ] 05 §4.5.1/§4.5.2/§4.5.3/§4.5.5/§4.8/§7/§9 已按本步回写并升版本，与 07、本文件无冲突。
+- [ ] 1440×900 下骨架与参照图同构：顶栏单行（左右两组）、观战条独占一行、毡面圆角 28px + 内层出牌矩形、对家牌位贴顶居中、左右横卡垂直居中、自己内联小条 + 底部居中手牌、动作条浮层不占布局。
+- [ ] 桌面端整页无纵向滚动条，牌桌一屏装完；1024/1280/1440 均成立，768 走同一入口的窄版降级（骨架结构不变）；手机端不在本步范围（见 I3A）。
+- [ ] 聊天为右侧浮层抽屉，开关前后毡面宽度不变；族信息胶囊单行可横向滚动，未把顶栏撑成两行。
 - [ ] 「上一墩 X 收 N 张」中 X 为本墩赢家（winner_seat），不再是首引者。
-- [ ] 红桃/猪/羊/变压器分牌在桌面/结算标明收到者姓名。
+- [ ] 红桃/猪/羊/变压器分牌在桌面摊牌区与结算都标明收到者姓名。
 - [ ] 明亮牌显示牌面、暗亮只显计数，隐私边界不变。
-- [ ] 三族均有按席位摊牌区，重连后能由快照补齐历史牌面。
+- [ ] 三族均有四方位摊牌区，重连后能由快照补齐历史牌面。
 - [ ] 拱猪结算亮牌明细在快照刷新后不丢失。
-- [ ] pytest -q 全绿；npm run build 通过。
+- [ ] `cd code/backend/src && pytest -q` 全绿；`cd code/frontend && npm run build` 通过。
 
 ## 硬约束
+- 版式以 05 §4.5.1/§4.5.5 为唯一权威；majiang 只作参照实现，不得照搬麻将的牌种、吃碰杠胡与字段。
+- 桌面骨架只在 `lg+`（≥1024px）成立；`<1024` 在同一入口内收窄，不改结构、不转单列；手机端不在本步范围，不动 `mobile.html`（I3A 才建）。
 - 手牌明文只给本人；摊牌区只展示已打出/已公开（明亮/贡牌/底牌）牌面，不得泄露他人手牌。
 - 三族字段形状尽量统一，族差异放各自子对象，不改既有 trick 核心字段。
 - 前端不本地推断规则，只消费服务端公开字段。
-- 一个 commit：`feat(I3): cross-family exposed cards on table`。
+- 一个 commit：`feat(I3): majiang-style table skeleton and exposed cards`。
 
 ## 完成后必须输出
-1. 文件清单（05/07/三族 engine/snapshot/store/新组件/测试）。
-2. 验收结果（三族走局截图或文字描述 + pytest/build）。
-3. 遗留问题（回放 ReplayBoard 是否同步摊牌等）。
+1. 文件清单（05/07/三族 engine/snapshot/ScoreBoard/SeatBox/ExposedZone/RoomView/main.css/store/测试）。
+2. 验收结果（1440×900 截图与 05 §4.5.1 逐项对照结论 + 5 视口结论 + 三族走局 + pytest/build）。
+3. 遗留问题（回放 ReplayBoard 是否同步摊牌、TrickArea 与摊牌区的边界、桌面窄窗是否还要再收一档；手机端另出独立客户端，见 I3A）。
+````
+
+---
+
+## I3A · 移动端独立客户端（`mobile.html` → `/pokermobile/`）
+
+> **什么时候做**：I3 通过后。桌面骨架定稿再出手机端，避免两端同时改版互相返工。
+
+````text
+【好友扑克 · I3A · 移动端独立客户端】
+
+## 目标
+手机端不套 05 §4.5.1 的桌面骨架（四席 + 内层矩形 + 整排手牌 + 浮层动作条在 375×667 里会被压到不可用），照 majiang 的做法单出一套移动客户端：`mobile.html` 独立入口、`npm run build:mobile` 独立产物 `dist-mobile`、部署 `/pokermobile/`；路由只保留打牌闭环，牌桌横屏三段式 + 独立动作槽。口径以 05 §4.9（移动客户端）、§7（三端策略）为准。
+
+## 前置
+I3 通过（桌面骨架与摊牌区已定稿）；05 §1/§3/§4.5/§4.9/§5.2/§7/§9 已按双端回写；01/06 的路径前缀尚未含 `/pokermobile/`，本步一并补。
+
+## 必须先读
+- plan/05. UI设计规范.md §4.9（移动客户端入口/构建/路由/布局）、§7（三端策略）、§5.2（手机牌宽 48px、摊牌 44px）、§4.5.5（摊牌方位顺序）
+- plan/01-系统架构设计.md 路径前缀段（373、391、483 行）、plan/06-实施计划.md（198、330、420 行）
+- 参照实现（只读）：../../majiang/code/frontend/{vite.config.ts、mobile.html}、src/mobile/{main.ts、router.ts、App.vue、views/MobileRoomView.vue、components/LandscapeGate.vue、composables/useViewportHeight.ts、composables/useOrientation.ts、styles/mobile.css}
+- code/frontend/{vite.config.ts、index.html、package.json}、src/{main.ts、router/index.ts、styles/main.css}
+- code/frontend/src/components/table/{ActionBar.vue、ResultModal.vue、SpectatePanel.vue、CardFace.vue}
+- code/deploy/{build.sh、release.sh}、code/deploy/nginx/poker.conf.template、docs/部署.md
+
+## 任务
+1. 先回写 05 §4.9 与 §7，并核对 01/06 的路径前缀不冲突；文档先行。
+2. 双入口：新增 `mobile.html`（`viewport-fit=cover`、`maximum-scale=1`、`color-scheme: dark`、iOS 全屏 meta）；`vite.config.ts` 按 mode 切 `base`（`/pokerapp/` ↔ `/pokermobile/`）、`outDir`（`dist` ↔ `dist-mobile`）与 `rollupOptions.input`（`index.html` ↔ `mobile.html`）；`package.json` 增 `dev:mobile`、`build:mobile`。
+3. 视图根：新建 `src/mobile/{main.ts、App.vue、router.ts、views/、components/、styles/mobile.css}`；共用 `src/{stores、api、audio、types、utils}` 与 `src/styles` 主题，移动端只做增量覆盖；复用桌面 `ActionBar`/`ResultModal`/`SpectatePanel`/`CardFace`。
+4. 路由范围：只保留 `/login`、`/groups`、`/`、`/room/:code`、`/history`；规则模板、皮肤、成员管理不实现，落 `DesktopOnlySheet`「这项请在电脑上操作」；守卫与桌面同源。
+5. 移动牌桌：纵向三段（顶栏信息带 → 左右 62px 竖条 + 对家横条 + 中央内层摊牌 → 自己小条 + 手牌），动作条占**独立底部槽位**、不覆盖手牌；牌桌只在横屏可用，竖屏给横屏引导（尽力全屏 + 锁横屏，失败引导手动旋转，可「先这样看」）；`100dvh` + `env(safe-area-inset-*)`，首帧写入 `--app-vh` 防地址栏抖动。
+6. 摊牌区复用：四方位顺序与桌面一致（对家上 / 左家左 / 右家右 / 自己下），手牌 48px、摊牌 44px 不压缩，圆心保留余牌数与第 M 墩。
+7. 部署与发版：`nginx/poker.conf.template` 增 `/pokermobile/`（`index mobile.html`、SPA 回退 mobile.html、`assets/` 长缓存）；`build.sh` 同时产出 dist 与 dist-mobile 并各自打 tar；`release.sh` 分别原子替换两个目录；`docs/部署.md` 缓存表、回滚与验收命令同步。
+8. 回归：桌面端零变化（`npm run build` 产物结构与 `/pokerapp/` 行为不变）；`npm run build:mobile` 通过；两端各登录 / 开桌 / 打完一局。
+9. 文档回写：01 路径前缀、06 实施计划、README 前缀清单与变更记录、本文件状态表 I3A。
+
+## 验收清单
+- [ ] `npm run build` 与 `npm run build:mobile` 均通过；产物分别为 `dist/index.html`、`dist-mobile/mobile.html`，资源路径分别带 `/pokerapp/`、`/pokermobile/`。
+- [ ] `/pokermobile/` 可登录、可进群、可开桌、可在 667×375 横屏打完一局，WS 连同一后端。
+- [ ] 375×667 竖屏进牌桌只出横屏引导；「先这样看」可用，转横屏自动消失。
+- [ ] 移动端动作条占独立槽位不遮手牌；手牌 48px 单行横向滚动、摊牌 44px，四方位顺序与桌面一致。
+- [ ] 规则模板 / 皮肤 / 成员管理在移动端给「请用电脑」，无半成品页面。
+- [ ] 桌面端零回归：`/pokerapp/` 入口、布局与产物解压结构与 I3 验收时一致。
+- [ ] Nginx 两前缀均可访问，`/pokermobile/assets|cards|audio/` 长缓存，SPA 回退各指自己的 HTML。
+- [ ] 01/06/README/05/本文件的状态与路径前缀已回写。
+
+## 硬约束
+- 移动端不改协议、不改后端、不改表结构；只加前端入口与视图。
+- 桌面骨架（05 §4.5.1）不为手机让步；手机也不复用桌面 §4.5.1 骨架，两端排布各自独立。
+- 两份产物互不包含对方 HTML；任一端都不出现整页纵向滚动条。
+- 手机端不得出现桌面专属入口（皮肤 / 规则编辑 / 成员管理只给提示）。
+- 一个 commit：`feat(I3A): standalone mobile client at /pokermobile/`。
+
+## 完成后必须输出
+1. 文件清单（mobile.html、vite/package、src/mobile/*、deploy/nginx/docs、文档回写）。
+2. 验收结果（两个 build 摘要 + 两端走局 + 竖屏引导 + 桌面零回归证据）。
+3. 遗留问题（是否需要 App 壳 / 二维码入口、移动端回放是否后续补）。
 ````
 
 ---
@@ -1318,6 +1403,7 @@ I3 通过；先按 plan/改正错误.md 第 10 条核对。确认根因在后端
 - 规则语义先改 07 再改代码；不动计分与比较口径。
 - 前端不改，仍只消费 legal.actions。
 - 保持现有金用例全绿，不放松其他跟牌约束。
+- 本步不动牌桌骨架与摊牌区：I3 定稿的单行顶栏、毡面、四席牌位、浮层动作条一律不改，「出牌」按钮出现在该浮层内。
 - 一个 commit：`fix(I4): shuangkou partial-void follow with side cards`。
 
 ## 完成后必须输出
@@ -1351,14 +1437,16 @@ I4 通过；先按 plan/改正错误.md 第 11 条核对。已核实功能已实
 - plan/README.md 第 85 行冻结动作 id
 
 ## 任务
-1. 实测一局：轮到亮主时确认动作条出现「不亮」按钮；有可亮牌与无可亮牌两种情况都点一次，确认都能推进 bid_turn，四家表态后进入扣底与出牌；无人亮主时翻底定主生效。
+1. 实测一局：轮到亮主时确认动作条出现「不亮主」按钮（文案按 05 §4.5.2，必须与拱猪「不亮牌」区分）；有可亮牌与无可亮牌两种情况都点一次，确认都能推进 bid_turn，四家表态后进入扣底与出牌；无人亮主时翻底定主生效。
 2. 若实测正常：不改代码，只回写 plan/改正错误.md 第 11 条状态为「已确认无需改」并在输出说明。
-3. 若「不亮」看不到/点不到：排查可见性与样式（btn-ghost 次级、混在一排亮主按钮里），做最小增强让它更醒目；动作 id 复用 reveal_trump+空牌保持不变。
-4. 仅当用户明确要求「不亮」成为独立动作时：新增 skip_bid id，改 bidding.py/engine.py、plan/README.md 第 85 行与 plan/04-协议设计.md、ActionBar.vue、stores/game.ts、types.ts，并补测试；否则不做。
-5. 跑 pytest 与 npm run build。
+3. 若「不亮主」看不到/点不到：排查可见性与样式（btn-ghost 次级、混在一排亮主按钮里），做最小增强让它更醒目；动作 id 复用 reveal_trump+空牌保持不变；增强只落在 I3 定稿的动作条浮层内（05 §4.5.1），不新增底栏或面板。
+4. 文案统一：服务端 `bidding.py skipOption()` 的 label 若仍是「不亮」，改为「不亮主」并同步相关测试；前端只渲染服务端 label，不自行改字。
+5. 仅当用户明确要求「不亮主」成为独立动作时：新增 skip_bid id，改 bidding.py/engine.py、plan/README.md 第 85 行与 plan/04-协议设计.md、ActionBar.vue、stores/game.ts、types.ts，并补测试；否则不做。
+6. 跑 pytest 与 npm run build。
 
 ## 验收清单
-- [ ] 亮主阶段「不亮」按钮实测可见可点，有/无可亮牌都能提交并推进。
+- [ ] 亮主阶段「不亮主」按钮实测可见可点，有/无可亮牌都能提交并推进。
+- [ ] 按钮文案为「不亮主」、拱猪为「不亮牌」，两处同屏或前后出现不会混淆（05 §4.5.2）。
 - [ ] 四家表态后进入扣底与出牌，无人亮主时翻底定主，无卡死。
 - [ ] 与拱猪第 7 条「不亮分牌」语义区分清楚，未误改拱猪逻辑。
 - [ ] 改正错误.md 第 11 条状态按实测回写。
@@ -1368,6 +1456,7 @@ I4 通过；先按 plan/改正错误.md 第 11 条核对。已核实功能已实
 - 功能已实现，优先确认与最小增强，禁止无依据重写亮主流程。
 - 改独立动作 id 必须先改冻结协议文档（README/04）。
 - 不改翻底定主与坐庄规则。
+- 本步不改牌桌骨架；按钮位置与样式沿用 I3 定稿的动作条浮层（05 §4.5.1）。
 - 一个 commit（仅当有改动）：`fix(I5): make no-bid option discoverable`。
 
 ## 完成后必须输出
@@ -1386,35 +1475,42 @@ I4 通过；先按 plan/改正错误.md 第 11 条核对。已核实功能已实
 【好友扑克 · I6 · 验收与回归】
 
 ## 目标
-对 plan/改正错误.md 全部 11 条逐条回归验收，三族各走一局并检查回放，确认修正无回归、文档口径一致。
+对 plan/改正错误.md 全部 11 条逐条回归验收，三族各走一局并检查回放，桌面与移动两端各打完一局，确认修正无回归、文档口径一致。
 
 ## 前置
 I0–I5 均通过且状态已回写；全部代码改动已提交为各自可回退 commit。
 
 ## 必须先读
 - plan/改正错误.md 全文（11 条 + 关联与待确认汇总）
-- plan/step-prompts.md 当前状态表与附录 A（I0–I6 行）
+- plan/step-prompts.md 当前状态表与附录 A（I0–I6、I3A 行）
+- plan/05. UI设计规范.md §4.5.1（桌面骨架）、§4.5.5（四方位摊牌区）、§4.9（移动客户端）、§7（三端策略）、§9（验收项 11–15）
 - plan/README.md 变更记录
 - docs/开发指南.md（发版前自检）
 
 ## 任务
 1. 后端全量：`cd code/backend/src && pytest -q`，要求全绿、无新增 skip。
-2. 前端：`cd code/frontend && npm run build`（含 vue-tsc 类型检查）通过。
+2. 前端双端构建：`cd code/frontend && npm run build`（含 vue-tsc）与 `npm run build:mobile` 均通过，产物分别落 `dist`、`dist-mobile`。
 3. 三族各走完整一局并回放，逐条核对改正现象：拱猪核对第 1/3/4/7 条，升级核对第 8/10/11 条，三族共同核对第 5/6/9 条，拱猪分牌核对第 2 条。
-4. 核对规则/协议文档口径：07 §1.3/§1.6/§2.5/§2.11、05 摊牌区、README 冻结 id 与代码一致。
-5. 回写 plan/step-prompts.md 状态表 I0–I6 为已完成日期、plan/改正错误.md 各条状态、plan/README.md 变更记录与文档状态；写发布记录（如 plan/v0.2.x-修正批次.md）。
-6. 更新版本号三处（config/basicSettings.py VERSION、package.json、登录页 __APP_VERSION__）。
+4. 核对文档口径：07 §1.3/§1.6/§2.5/§2.11、05 §4.5.1 桌面骨架与 §4.5.5 摊牌区、05 §4.9 移动客户端、README 冻结 id 与代码一致。
+5. 双端布局回归：桌面 1440/1280/1024/768 四视口截图按 05 §4.5.1 逐项核对（顶栏单行、观战条独立一行、毡面圆角与内层矩形、四席牌位、手牌行、动作条浮层、聊天浮层抽屉），并确认桌面端整页无纵向滚动；移动端 667×375 横屏打完一局、375×667 竖屏只出横屏引导。
+6. 两文档一致性自检：05 §4.5.1/§4.5.2/§4.5.3/§4.5.5/§4.9/§4.8/§7/§9 与本文件 I0–I6/I3A（布局口径、每步范围、按钮文案）无冲突；有冲突先改文档再收尾。
+7. 回写 plan/step-prompts.md 状态表 I0–I6 为已完成日期、plan/改正错误.md 各条状态、plan/README.md 变更记录与文档状态；写发布记录（如 plan/v0.2.x-修正批次.md）。
+8. 更新版本号三处（config/basicSettings.py VERSION、package.json、登录页 __APP_VERSION__）。
 
 ## 验收清单
 - [ ] 11 条改正逐条有验收结论（通过/遗留），与台账状态一致。
-- [ ] pytest -q 全绿、npm run build 通过。
+- [ ] `pytest -q` 全绿、`npm run build` 与 `npm run build:mobile` 均通过。
 - [ ] 三族各一局可打完并回放，无卡死、无规则回归。
 - [ ] 文档口径（07/05/README）与代码一致，版本号三处一致。
+- [ ] 桌面 1440/1280/1024/768 截图与 05 §4.5.1 逐项一致（顶栏单行、观战条、毡面内层、四席牌位、手牌行、动作条浮层、聊天浮层），桌面端均无整页纵向滚动。
+- [ ] 移动端 `/pokermobile/` 667×375 横屏打完一局，375×667 竖屏只出横屏引导，动作槽不遮手牌（05 §4.9）。
+- [ ] 05 与本文件对桌面布局、移动客户端、I0–I6/I3A 每步范围的描述一致，无互相矛盾的条款。
 - [ ] 状态表、变更记录、发布记录均已回写。
 
 ## 硬约束
 - 发版前必须有可回滚备份点；不删除台账中未解决的问题，只改状态。
 - 任一金用例不通即不验收，先修再发。
+- 桌面骨架与 05 §4.5.1 不一致不算验收通过；不得以「功能可用」放过版式偏差。
 - 一个 commit：`release(I6): fix batch v0.2.x trial acceptance`。
 
 ## 完成后必须输出
@@ -1449,7 +1545,8 @@ I0–I5 均通过且状态已回写；全部代码改动已提交为各自可回
 | I0 | M6 · 修正批次 | 拱猪计分与赢家口径修正（改正 #4） |
 | I1 | M6 · 修正批次 | 牌面文字与手牌整理（改正 #6/#8/#9） |
 | I2 | M6 · 修正批次 | 拱猪亮牌阶段「不亮牌」选项（改正 #7） |
-| I3 | M6 · 修正批次 | 桌面摊牌展示（改正 #1/#2/#3/#5） |
+| I3 | M6 · 修正批次 | 桌面骨架对齐 majiang + 桌面摊牌展示（改正 #1/#2/#3/#5） |
+| I3A | M6 · 修正批次 | 移动端独立客户端 `mobile.html` → `/pokermobile/`（05 §4.9） |
 | I4 | M6 · 修正批次 | 升级跟牌部分缺门无出牌按键（改正 #10） |
 | I5 | M6 · 修正批次 | 升级亮主「不亮」体验确认（改正 #11） |
 | I6 | M6 · 修正批次 | 验收与回归（覆盖全部 11 条） |

@@ -2,28 +2,19 @@
 import { computed, ref } from 'vue'
 import { Check, Copy, LogOut, MessageSquare, Power, Volume2, VolumeX, Wifi, WifiOff, X } from 'lucide-vue-next'
 
-import { previewSound } from '../../audio/audioManager'
+import { previewSoundKey } from '../../audio/useGameSounds'
 import { setChatSound, setSoundEnabled, setSoundVolume, soundPrefs, soundPrefsError } from '../../audio/soundPrefs'
 import ModalShell from '../common/ModalShell.vue'
-import type {
-  MatchView,
-  RoomBrief,
-  ScoreView,
-  SeatView,
-  TributeView,
-  TrumpView,
-  ViewerCapability,
-  WildView
-} from '../../types'
+import type { MatchView, RoomBrief, SeatView, ViewerCapability } from '../../types'
 
 /**
- * 桌头（05 §4.5.1）。
+ * 顶栏（05 §4.5.1）：**单行**，左右两组。
  *
- * 房名 · 邀请码 · 玩法族/模板 · 庄家（拱猪为首引）· 副数 · 连接；
- * 拱猪额外常驻累计分与已亮牌数（05 §4.5.2）；
- * 升级(双扣) 常驻级牌、主花色/无主、庄家、本局闲家分与抠底提示位（05 §4.5.2）。
- * 掼蛋常驻级牌、逢人配（红桃级牌）、上下游、贡牌状态（05 §4.5.2）。
- * 收桌要二次确认并写明操作人身份。
+ * - 左组：房名 + 状态 · 邀请码 chip · 群徽标 · 模板胶囊；
+ * - 右组：局数进度 · 庄家/首引 · 余牌 · 连接 · 聊天 / 音效 / 收桌 / 离开。
+ *
+ * 族内信息（打/主/闲家分、累计分、逢人配…）不在这里占第二行，
+ * 收拢为毡面右上留白带的 `.table-chip` 胶囊行（`TableChips`）。
  */
 const props = withDefaults(
   defineProps<{
@@ -38,12 +29,6 @@ const props = withDefaults(
     match?: MatchView | null
     viewer?: ViewerCapability | null
     chatOpen?: boolean
-    /** 升级(双扣)：主牌口径与记分口径（服务端 `trump` / `score` 段） */
-    trump?: TrumpView | null
-    score?: ScoreView | null
-    /** 掼蛋：逢人配口径与贡牌状态（服务端 `wild` / `tribute` 段） */
-    wild?: WildView | null
-    tribute?: TributeView | null
   }>(),
   {
     status: 'waiting',
@@ -55,11 +40,7 @@ const props = withDefaults(
     roundNo: 0,
     match: null,
     viewer: null,
-    chatOpen: false,
-    trump: null,
-    score: null,
-    wild: null,
-    tribute: null
+    chatOpen: false
   }
 )
 
@@ -88,17 +69,14 @@ function onChatChange(event: Event): void {
 }
 
 function preview(): void {
-  previewSound('play')
+  previewSoundKey('play')
 }
 
-const isGongzhu = computed(() => props.room?.rule_family_code === 'gongzhu')
 const isShuangkou = computed(() => props.room?.rule_family_code === 'shuangkou')
-const isGuandan = computed(() => props.room?.rule_family_code === 'guandan')
-/** 按级别打的三族（升级/掼蛋）：桌头用「打 x」而不是累计分 */
-const isLevelFamily = computed(() => isShuangkou.value || isGuandan.value)
+
 const dealerSeat = computed(() => {
   if (isShuangkou.value) {
-    const value = props.score?.dealer_seat ?? props.match?.dealer_seat
+    const value = props.match?.dealer_seat
     return typeof value === 'number' ? value : null
   }
   return props.firstLeadSeat
@@ -107,74 +85,30 @@ const dealerName = computed(() => {
   if (dealerSeat.value === null || dealerSeat.value === undefined) return '—'
   return props.seats[dealerSeat.value]?.display_name || `座位${dealerSeat.value + 1}`
 })
-/** 级牌数值 → 牌面文案（11–14 记作 J/Q/K/A，其余照数字） */
-function levelText(value: number | null | undefined): string {
-  if (!value) return '—'
-  const table: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }
-  return table[value] || String(value)
-}
-const levelLabel = computed(() => {
-  if (props.trump?.level_label) return props.trump.level_label
-  const value = props.score?.level_no ?? props.match?.level_no
-  return value ? levelText(Number(value)) : '—'
+const dealerLabel = computed(() => (isShuangkou.value ? '庄' : '引'))
+
+const roundText = computed(() => {
+  const limit = props.match?.round_limit || 0
+  const current = props.match?.round_no ?? props.roundNo
+  return limit > 0 ? `${current}/${limit}` : `${current || '—'}`
 })
-const trumpLabel = computed(() => {
-  const view = props.trump
-  if (!view) return '—'
-  if (view.no_trump) return '无主'
-  const glyph = view.suit_glyph || ''
-  const name = view.suit_name || view.suit || ''
-  return `${glyph} ${name}`.trim()
-})
-const defenderPoints = computed(() => Number(props.score?.defender_points || 0))
-const squeezeText = computed(() => {
-  const value = props.score?.squeeze
-  if (!value) return '—'
-  return value.triggered ? `抠底 ${value.score}` : '保底 0'
-})
-/** 掼蛋：级牌文案（`wild.label` 去掉花色字形，缺字段退回数字） */
-const guandanLevelLabel = computed(() => {
-  const label = props.wild?.label || ''
-  if (label) return label.replace(/^[♥♠♣♦]\s*/u, '')
-  const value = props.score?.level_no ?? props.match?.level_no
-  return value ? levelText(Number(value)) : '—'
-})
-/** 掼蛋：逢人配口径（红桃级牌，永远按原牌展示） */
-const wildText = computed(() => {
-  const view = props.wild
-  if (!view) return '—'
-  return view.label || `♥${view.rank}`
-})
-/** 掼蛋：贡牌状态（服务端 `tribute.mode / resisted / open`，不推断规则） */
-const tributeText = computed(() => {
-  const view = props.tribute
-  if (!view || view.mode === 'none') return '不进贡'
-  if (view.resisted) return '抗贡'
-  const base = view.mode === 'double' ? '双下' : '单下'
-  return view.open ? `${base} · 进行中` : base
-})
-/** 掼蛋：当前已出完的上下游（服务端 `seats[].rank`，1=头游 4=末游） */
-function rankName(rank: number): string {
-  const seat = props.seats.find((item) => Number(item.rank || 0) === rank)
-  if (!seat) return '—'
-  return seat.display_name || `座位${seat.seat + 1}`
-}
-const upstreamName = computed(() => rankName(1))
-const downstreamName = computed(() => rankName(4))
-/** 掼蛋：各队打 A 不过次数（全 0 时不展示） */
-const aceFailText = computed(() => {
-  const list = props.match?.ace_fail
-  if (!Array.isArray(list) || !list.some((count) => Number(count) > 0)) return ''
-  return list.map((count, index) => `队${index + 1} ${Number(count)} 次`).join(' / ')
-})
-const levelStrip = computed(() =>
-  props.seats.map((seat, index) => ({
-    seat: index,
-    name: seat.display_name || `座位${index + 1}`,
-    level: seat.total_score || 0,
-    occupied: Boolean(seat.login_id)
-  }))
+
+/** 余牌 = 四席手牌张数之和（服务端 `hand_count`，不推断） */
+const remainingCards = computed(() =>
+  props.seats.reduce((total, seat) => total + (seat.occupied === false ? 0 : seat.hand_count || 0), 0)
 )
+
+/** 模板胶囊：模板名 + 底分/副数 + 限时口径（服务端 `rule_brief`） */
+const templateText = computed(() => {
+  const brief = props.room?.rule_brief || {}
+  const parts: string[] = []
+  const basePoint = Number(brief.base_point ?? brief.level_start ?? 0)
+  if (basePoint > 0) parts.push(`底分 ${basePoint}`)
+  const timeout = (brief.turn_timeout || {}) as { enabled?: boolean; seconds?: number }
+  parts.push(timeout.enabled && timeout.seconds ? `${timeout.seconds} 秒` : '不限时')
+  return parts.join(' · ')
+})
+
 const canEnd = computed(() => Boolean(props.viewer?.can_end_game))
 const operatorRole = computed(() => {
   if (props.viewer?.is_host) return '房主'
@@ -182,31 +116,6 @@ const operatorRole = computed(() => {
   if (props.viewer?.member_role === 'ADMIN') return '群管理员'
   return '本连接'
 })
-const roundText = computed(() => {
-  const limit = props.match?.round_limit || 0
-  const current = props.match?.round_no ?? props.roundNo
-  return limit > 0 ? `${current}/${limit}` : `${current || '—'}`
-})
-const revealedTotal = computed(() =>
-  props.seats.reduce(
-    (total, seat) => total + (seat.reveal?.bright || 0) + (seat.reveal?.dim || 0),
-    0
-  )
-)
-const brightTotal = computed(() =>
-  props.seats.reduce((total, seat) => total + (seat.reveal?.bright || 0), 0)
-)
-const dimTotal = computed(() =>
-  props.seats.reduce((total, seat) => total + (seat.reveal?.dim || 0), 0)
-)
-const scoreStrip = computed(() =>
-  props.seats.map((seat, index) => ({
-    seat: index,
-    name: seat.display_name || `座位${index + 1}`,
-    total: seat.total_score || 0,
-    occupied: Boolean(seat.login_id)
-  }))
-)
 
 const STATUS_TEXT: Record<string, string> = {
   waiting: '等待开始',
@@ -238,127 +147,63 @@ function confirmEnd(): void {
 
 <template>
   <header class="score-board">
-    <div class="flex min-w-0 flex-1 items-center gap-2">
-      <div class="min-w-0">
-        <p class="flex items-center gap-1.5">
-          <span class="truncate text-[13px] font-semibold text-cream-100 sm:text-sm">
-            {{ room?.room_name || '牌桌' }}
-          </span>
-          <span
-            class="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px]"
-            :class="
-              status === 'playing'
-                ? 'border-gold-400/55 bg-gold-400/12 text-gold-300'
-                : status === 'closed' || status === 'finished'
-                  ? 'border-cream-100/15 bg-cream-100/5 text-ink-300/60'
-                  : 'border-jade-400/50 bg-jade-500/12 text-jade-400'
-            "
-          >
-            {{ STATUS_TEXT[status] || status }}
-          </span>
-        </p>
-        <p class="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-ink-300/60">
-          <span class="badge-family">{{ room?.rule_family_name || room?.rule_family_code || '玩法族' }}</span>
-          <span class="truncate">{{ room?.rule_name || '模板已冻结' }}</span>
-        </p>
-      </div>
+    <!-- 左组：房名 · 邀请码 · 群徽标 · 模板胶囊 -->
+    <div class="flex min-w-0 items-center gap-2">
+      <p class="flex min-w-0 items-center gap-1.5">
+        <span class="max-w-[30vw] truncate text-[13px] font-semibold text-cream-100 sm:text-sm">
+          {{ room?.room_name || '牌桌' }}
+        </span>
+        <span
+          class="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px]"
+          :class="
+            status === 'playing'
+              ? 'border-gold-400/55 bg-gold-400/12 text-gold-300'
+              : status === 'closed' || status === 'finished'
+                ? 'border-cream-100/15 bg-cream-100/5 text-ink-300/60'
+                : 'border-jade-400/50 bg-jade-500/12 text-jade-400'
+          "
+        >
+          {{ STATUS_TEXT[status] || status }}
+        </span>
+      </p>
+
+      <button
+        type="button"
+        class="invite-chip"
+        :title="copied ? '已复制邀请码' : '点击复制邀请码'"
+        :aria-label="`邀请码 ${room?.room_code || ''}，点击复制`"
+        @click="copyInvite"
+      >
+        <span class="text-[9px] tracking-[0.2em] text-ink-300/55">邀请码</span>
+        <span class="font-num text-[15px] tracking-[0.18em] text-gold-300">{{ room?.room_code || '------' }}</span>
+        <Check v-if="copied" class="h-3 w-3 text-jade-400" />
+        <Copy v-else class="h-3 w-3 text-ink-300/50" />
+      </button>
+
+      <span v-if="room?.group_name" class="badge-group hidden md:inline-flex">{{ room.group_name }}</span>
+
+      <span class="table-chip hidden lg:inline-flex" :title="room?.rule_name || '模板已冻结'">
+        <span class="table-chip-label">{{ room?.rule_family_name || room?.rule_family_code || '玩法族' }}</span>
+        <span class="truncate text-[11px] text-cream-100">{{ room?.rule_name || '模板已冻结' }}</span>
+        <span class="table-chip-value text-ink-300/70">{{ templateText }}</span>
+      </span>
     </div>
 
-    <button
-      type="button"
-      class="invite-chip"
-      :title="copied ? '已复制邀请码' : '点击复制邀请码'"
-      :aria-label="`邀请码 ${room?.room_code || ''}，点击复制`"
-      @click="copyInvite"
-    >
-      <span class="text-[9px] tracking-[0.2em] text-ink-300/55">邀请码</span>
-      <span class="font-num text-[15px] tracking-[0.18em] text-gold-300">{{ room?.room_code || '------' }}</span>
-      <Check v-if="copied" class="h-3 w-3 text-jade-400" />
-      <Copy v-else class="h-3 w-3 text-ink-300/50" />
-    </button>
-
-    <dl class="score-stats flex-wrap">
-      <div>
-        <dt>副数</dt>
-        <dd>{{ deckCount }}</dd>
-      </div>
-      <div>
-        <dt>局数</dt>
-        <dd>{{ roundText }}</dd>
-      </div>
-      <div>
-        <dt>{{ isGongzhu || isGuandan ? '首引' : '庄家' }}</dt>
-        <dd class="max-w-[72px] truncate">{{ dealerName }}</dd>
-      </div>
-      <template v-if="isShuangkou">
-        <div>
-          <dt>打</dt>
-          <dd class="text-gold-300">{{ levelLabel }}</dd>
-        </div>
-        <div>
-          <dt>主</dt>
-          <dd>
-            <span v-if="trump?.no_trump" class="badge-trump">无主 · 仅大小王</span>
-            <span v-else class="text-gold-300">{{ trumpLabel }}</span>
-          </dd>
-        </div>
-        <div>
-          <dt>闲家分</dt>
-          <dd class="font-num">{{ defenderPoints }}</dd>
-        </div>
-        <div>
-          <dt>抠底</dt>
-          <dd class="font-num" :class="score?.squeeze?.triggered ? 'text-vermilion-400' : 'text-ink-300/70'">
-            {{ squeezeText }}
-          </dd>
-        </div>
-      </template>
-      <div v-else-if="isGongzhu">
-        <dt>已亮</dt>
-        <dd>
-          <span class="text-gold-300">{{ brightTotal }}</span>
-          <span class="text-ink-300/50">/</span>
-          <span class="text-amber-400">{{ dimTotal }}</span>
-          <span class="ml-0.5 text-[10px] text-ink-300/45">共 {{ revealedTotal }}</span>
-        </dd>
-      </div>
-      <template v-else-if="isGuandan">
-        <div>
-          <dt>打</dt>
-          <dd class="text-gold-300">{{ guandanLevelLabel }}</dd>
-        </div>
-        <div>
-          <dt>逢人配</dt>
-          <dd>
-            <span class="badge-wild">{{ wildText }} 配</span>
-          </dd>
-        </div>
-        <div>
-          <dt>贡牌</dt>
-          <dd :class="tribute?.resisted ? 'text-vermilion-400' : tribute?.open ? 'text-gold-300' : 'text-ink-300/70'">
-            {{ tributeText }}
-          </dd>
-        </div>
-        <div>
-          <dt>上游</dt>
-          <dd class="max-w-[72px] truncate">{{ upstreamName }}</dd>
-        </div>
-        <div>
-          <dt>下游</dt>
-          <dd class="max-w-[72px] truncate">{{ downstreamName }}</dd>
-        </div>
-        <div v-if="aceFailText">
-          <dt>打 A 未过</dt>
-          <dd class="text-vermilion-400">{{ aceFailText }}</dd>
-        </div>
-      </template>
-      <div v-else-if="match?.target_score">
-        <dt>目标</dt>
-        <dd>{{ match.target_score }}</dd>
-      </div>
-    </dl>
-
-    <div class="flex items-center gap-1.5">
+    <!-- 右组：局数 · 庄家/首引 · 余牌 · 连接 · 入口 -->
+    <div class="ml-auto flex shrink-0 items-center gap-2 text-[11px] text-ink-300/75">
+      <span class="hidden items-center gap-1 sm:flex" title="本场局数进度">
+        <span class="text-ink-300/50">第</span>
+        <span class="font-num text-cream-100">{{ roundText }}</span>
+        <span class="text-ink-300/50">局</span>
+      </span>
+      <span class="hidden items-center gap-1 md:flex" :title="`${dealerLabel}家`">
+        <span class="text-ink-300/50">{{ dealerLabel }}</span>
+        <span class="max-w-[72px] truncate text-cream-100">{{ dealerName }}</span>
+      </span>
+      <span class="hidden items-center gap-1 md:flex" title="四席余牌合计">
+        <span class="text-ink-300/50">余牌</span>
+        <span class="font-num text-cream-100">{{ remainingCards }}</span>
+      </span>
       <span
         class="flex items-center gap-1 text-[10px]"
         :class="connected ? 'text-jade-400' : 'text-vermilion-400'"
@@ -368,14 +213,18 @@ function confirmEnd(): void {
         <WifiOff v-else class="h-3 w-3" />
         <span class="hidden sm:inline">{{ connected ? '已连接' : '断线' }}</span>
       </span>
+
       <button
         type="button"
-        class="btn-ghost rounded-lg p-1.5 lg:hidden"
+        class="btn-ghost rounded-lg p-1.5"
+        :class="chatOpen ? 'ring-1 ring-gold-300' : ''"
         :aria-label="chatOpen ? '收起聊天' : '打开聊天'"
+        :aria-expanded="chatOpen"
         @click="emit('toggle-chat')"
       >
         <MessageSquare class="h-4 w-4" />
       </button>
+
       <!-- 音效入口（08 §5）：总开关 / 音量 / 试听 / 聊天子开关 -->
       <div class="relative">
         <button
@@ -467,11 +316,11 @@ function confirmEnd(): void {
       <button
         v-if="canEnd"
         type="button"
-        class="btn-danger-ghost hidden items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] sm:flex"
+        class="btn-danger-ghost flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px]"
         @click="confirmOpen = true"
       >
         <Power class="h-3 w-3" />
-        收桌
+        <span class="hidden sm:inline">收桌</span>
       </button>
       <button
         type="button"
@@ -482,37 +331,6 @@ function confirmEnd(): void {
         <LogOut class="h-3 w-3" />
         <span class="hidden sm:inline">离开</span>
       </button>
-    </div>
-
-    <!-- 累计分条：拱猪桌头常驻（05 §4.5.2） -->
-    <div v-if="isGongzhu" class="score-strip">
-      <span
-        v-for="item in scoreStrip"
-        :key="item.seat"
-        class="score-strip-item"
-        :class="item.occupied ? '' : 'opacity-45'"
-      >
-        <span class="max-w-[64px] truncate text-ink-300/65">{{ item.name }}</span>
-        <span
-          class="font-num"
-          :class="item.total > 0 ? 'text-jade-400' : item.total < 0 ? 'text-vermilion-400' : 'text-ink-300/70'"
-        >
-          {{ item.total > 0 ? '+' : '' }}{{ item.total }}
-        </span>
-      </span>
-    </div>
-
-    <!-- 级别条：升级(双扣) / 掼蛋 桌头常驻两队当前级别（05 §4.5.2） -->
-    <div v-if="isLevelFamily" class="score-strip">
-      <span
-        v-for="item in levelStrip"
-        :key="`level-${item.seat}`"
-        class="score-strip-item"
-        :class="item.occupied ? '' : 'opacity-45'"
-      >
-        <span class="max-w-[64px] truncate text-ink-300/65">{{ item.name }}</span>
-        <span class="font-num text-gold-300">打 {{ levelText(item.level) }}</span>
-      </span>
     </div>
 
     <ModalShell

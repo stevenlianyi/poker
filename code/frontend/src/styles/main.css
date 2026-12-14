@@ -300,27 +300,169 @@
   }
 
   /* ---------------------------------------------------------------- *
-   * 牌桌（S9，05 §4.5）：四席 + 牌河 + 手牌 + 动作条 + 聊天
+   * 牌桌（I3，05 §4.5.1）：单行顶栏 + 观战条 + 毡面 + 四席牌位 +
+   * 底部手牌 + 浮层动作条 + 浮层聊天（参照 majiang，一屏一张桌）
    * ---------------------------------------------------------------- */
 
   .room-page {
     display: flex;
     flex-direction: column;
-    height: calc(100vh - 4rem);
-    height: calc(100dvh - 4rem);
+    height: 100vh;
+    height: 100dvh;
     min-height: 0;
     overflow: hidden;
-    padding: 0 8px;
+  }
+
+  /* 毡面舞台：撑满顶栏（与观战条）之外的剩余高度，动作条浮层挂在这里 */
+  .room-table {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    align-items: stretch;
+    justify-content: center;
+    padding: 8px 12px 12px;
+  }
+
+  .felt-panel {
+    position: relative;
+    display: flex;
+    width: 100%;
+    max-width: 1120px;
+    min-height: 0;
+    flex-direction: column;
+    gap: 6px;
+    border: 1px solid rgba(201, 160, 99, 0.22);
+    border-radius: 28px;
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(34, 115, 87, 0.4), transparent 62%),
+      linear-gradient(170deg, #10352a 0%, #0b2a1e 60%, #082117 100%);
+    padding: 12px;
+    box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.75);
+  }
+
+  /* 顶带：族信息胶囊贴右上留白带，对家牌位居中 */
+  .felt-top {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+  }
+  .felt-top-center {
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+    width: min(100%, 440px);
+  }
+  .felt-top-chips {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+    padding-top: 2px;
+  }
+
+  .table-chips {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .table-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .table-chip {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid rgba(201, 160, 99, 0.3);
+    border-radius: 999px;
+    background: rgba(7, 26, 18, 0.55);
+    padding: 1px 8px;
+    font-size: 10px;
+    line-height: 16px;
+    color: rgba(247, 243, 232, 0.9);
+    white-space: nowrap;
+  }
+  .table-chip-label {
+    color: rgba(168, 191, 180, 0.6);
+  }
+  .table-chip-value {
+    font-family: 'Noto Serif SC', Georgia, serif;
+    color: #f7f3e8;
+  }
+
+  /* 中部：左右留白带（96–140px）+ 内层出牌矩形 */
+  .felt-mid {
+    display: grid;
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-columns: minmax(104px, 148px) minmax(0, 1fr) minmax(104px, 148px);
+    gap: 8px;
+  }
+  .felt-side {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+  }
+  .felt-center {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+  /* 内层出牌矩形：只放摊牌区与圆心（05 §4.5.5） */
+  .felt-inner {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    border: 1px solid rgba(247, 243, 232, 0.06);
+    border-radius: 16px;
+    background: rgba(7, 26, 18, 0.25);
+    overflow: hidden;
+  }
+  .felt-waiting {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    background: rgba(7, 26, 18, 0.78);
+    padding: 8px;
+    backdrop-filter: blur(2px);
+  }
+
+  .spectate-bar {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 36px;
+    border-bottom: 1px solid rgba(201, 160, 99, 0.15);
+    background: rgba(201, 160, 99, 0.06);
+    padding: 0 12px;
+    font-size: 12px;
   }
 
   .score-board {
     display: flex;
     flex-shrink: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 4px 10px;
-    padding: 6px 2px;
-    border-bottom: 1px solid rgba(201, 160, 99, 0.14);
+    gap: 10px;
+    min-height: 56px;
+    border-bottom: 1px solid rgba(201, 160, 99, 0.15);
+    background: rgba(7, 26, 18, 0.85);
+    padding: 0 16px;
+    backdrop-filter: blur(10px);
   }
 
   .invite-chip {
@@ -337,49 +479,6 @@
   .invite-chip:hover {
     border-color: rgba(201, 160, 99, 0.55);
     background: rgba(201, 160, 99, 0.14);
-  }
-
-  .score-stats {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .score-stats > div {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    line-height: 1.1;
-  }
-  .score-stats dt {
-    font-size: 9px;
-    letter-spacing: 0.12em;
-    color: rgba(168, 191, 180, 0.55);
-  }
-  .score-stats dd {
-    margin: 0;
-    font-family: 'Noto Serif SC', Georgia, serif;
-    font-size: 12px;
-    color: #f7f3e8;
-  }
-
-  .score-strip {
-    display: flex;
-    width: 100%;
-    align-items: center;
-    gap: 8px;
-    overflow-x: auto;
-    padding: 2px 0 3px;
-    scrollbar-width: none;
-  }
-  .score-strip::-webkit-scrollbar {
-    display: none;
-  }
-  .score-strip-item {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 4px;
-    font-size: 10px;
   }
 
   .room-banner {
@@ -403,54 +502,87 @@
     color: #f0e4c8;
   }
 
-  .room-body {
+  /* 自己：毡面底部内联小条（头像 + 昵称 + 累计分/本局分），右侧放明牌/副露 */
+  .self-bar {
     display: flex;
-    flex: 1 1 auto;
-    min-height: 0;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
     gap: 8px;
-    padding-top: 6px;
+    min-height: 30px;
+    padding: 0 2px;
   }
 
-  .room-stage {
-    display: grid;
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 0;
-    grid-template-areas:
-      'top top top'
-      'left river right'
-      'self self self';
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 4px;
-  }
-  .stage-seat-top {
-    grid-area: top;
+  /* 手牌行：毡面底部居中，64px（lg+ 72px）不压缩，横向滚动 */
+  .hand-row {
     display: flex;
+    flex-shrink: 0;
+    min-height: 92px;
+    align-items: flex-end;
     justify-content: center;
   }
-  .stage-seat-left {
-    grid-area: left;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-  }
-  .stage-seat-right {
-    grid-area: right;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-  }
-  .stage-seat-self {
-    grid-area: self;
+
+  /* 动作条：浮层，不占布局高度；压在毡面底部、手牌与自家小条之上 */
+  .action-float {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 192px;
+    z-index: 30;
     display: flex;
     justify-content: center;
+    padding: 0 16px;
+    pointer-events: none;
   }
-  .stage-river {
-    grid-area: river;
+  .action-float > * {
+    width: min(100%, 1000px);
+    pointer-events: auto;
+  }
+
+  .seat-plate {
+    position: relative;
     display: flex;
+    width: 100%;
     min-width: 0;
-    min-height: 0;
+    align-items: center;
+    gap: 6px;
+    border-radius: 12px;
+    border: 1px solid rgba(247, 243, 232, 0.1);
+    background: rgba(7, 26, 18, 0.45);
+    padding: 4px 8px;
+    text-align: left;
+  }
+  /* 左右留白带里的横卡：垂直居中，贴内层矩形左/右缘 */
+  .seat-side {
+    position: relative;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    border-radius: 10px;
+    border: 1px solid rgba(247, 243, 232, 0.1);
+    background: rgba(7, 26, 18, 0.45);
+    padding: 5px 7px;
+    text-align: left;
+  }
+  .seat-side-left {
+    flex-direction: row;
+  }
+  .seat-side-right {
+    flex-direction: row-reverse;
+    text-align: right;
+  }
+  .seat-side-right .seat-backs {
+    flex-direction: row-reverse;
+  }
+  /* 左右带宽 104–148px：头像收小，昵称与徽标可折行，避免昵称被截成「赵…」 */
+  .seat-side .seat-avatar {
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
+  }
+  .seat-side .seat-backs {
+    gap: 0;
   }
 
   .seat-box {
@@ -579,121 +711,135 @@
     color: #f8c3bf;
   }
 
-  .trick-area {
-    display: flex;
-    width: 100%;
-    min-height: 0;
-    flex-direction: column;
-    gap: 2px;
-    border: 1px solid rgba(201, 160, 99, 0.14);
-    border-radius: 14px;
-    background:
-      radial-gradient(120% 100% at 50% 0%, rgba(34, 115, 87, 0.28), transparent 65%),
-      rgba(7, 26, 18, 0.35);
-    padding: 4px 6px;
-  }
-  .trick-head {
+  /* 内层上缘文字条：本墩进度 +「上一墩 X 收 N 张」，牌面交给摊牌区 */
+  .trick-bar {
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    justify-content: space-between;
-    gap: 6px;
+    justify-content: center;
+    gap: 8px;
+    height: 20px;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 20px;
   }
   .trick-no {
-    font-size: 10px;
     letter-spacing: 0.14em;
     color: rgba(201, 160, 99, 0.8);
   }
   .trick-phase {
-    font-size: 10px;
     color: rgba(168, 191, 180, 0.65);
   }
-  .last-trick {
-    display: flex;
-    flex-shrink: 0;
+  .trick-last {
+    display: inline-flex;
     align-items: center;
-    gap: 6px;
-    border-bottom: 1px dashed rgba(201, 160, 99, 0.15);
-    padding: 1px 0;
+    gap: 4px;
+    color: rgba(168, 191, 180, 0.6);
   }
-  .trick-ring {
+  .trick-last-winner {
+    color: #dcc08a;
+    font-weight: 600;
+  }
+
+  /* 四方位摊牌区（05 §4.5.5）：对家上 / 左家左 / 右家右 / 自己下，圆心居中 */
+  .exposed-zone {
     position: relative;
     display: grid;
     flex: 1 1 auto;
     min-height: 0;
     grid-template-areas:
-      't t t'
-      'l c r'
-      'b b b';
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 2px;
-    align-items: center;
+      'top top top'
+      'left center right'
+      'self self self';
+    grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px;
+    /* 底部留出动作条浮层的位置，摊牌牌面不被压住 */
+    padding: 4px 6px 72px;
   }
-  .trick-slot {
+  .exposed-slot {
     display: flex;
     min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .exposed-top {
+    grid-area: top;
+    align-items: center;
+  }
+  .exposed-left {
+    grid-area: left;
+    align-items: flex-end;
+  }
+  .exposed-right {
+    grid-area: right;
+    align-items: flex-start;
+  }
+  .exposed-self {
+    grid-area: self;
+    align-items: center;
+  }
+  .exposed-slot-turn .exposed-label {
+    color: #dcc08a;
+  }
+  .exposed-label {
+    display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: inherit;
+    gap: 6px;
+    font-size: 10px;
+    line-height: 14px;
+    color: rgba(168, 191, 180, 0.7);
+  }
+  .exposed-counts {
+    flex-shrink: 0;
+    color: rgba(168, 191, 180, 0.5);
+  }
+  .exposed-cards {
+    display: flex;
+    min-height: 0;
+    max-height: 100%;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 2px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .exposed-cards::-webkit-scrollbar {
+    display: none;
+  }
+  .exposed-center {
+    grid-area: center;
+    display: flex;
+    width: 72px;
+    height: 72px;
+    align-self: center;
+    justify-self: center;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 1px;
+    border: 1px solid rgba(201, 160, 99, 0.45);
+    border-radius: 16px;
+    box-shadow: inset 0 0 0 2px rgba(201, 160, 99, 0.12);
+    background: rgba(7, 26, 18, 0.5);
+    pointer-events: none;
   }
-  .trick-slot-top {
-    grid-area: t;
+  .exposed-center-value {
+    font-family: 'Noto Serif SC', Georgia, serif;
+    font-size: 20px;
+    line-height: 1;
+    color: #f0e4c8;
   }
-  .trick-slot-left {
-    grid-area: l;
-  }
-  .trick-slot-right {
-    grid-area: r;
-  }
-  .trick-slot-bottom {
-    grid-area: b;
-  }
-  .trick-seat-name {
-    max-width: 100%;
-    overflow: hidden;
-    font-size: 9px;
-    color: rgba(168, 191, 180, 0.55);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .trick-empty-slot {
-    display: block;
-    width: 30px;
-    height: 42px;
-    border: 1px dashed rgba(247, 243, 232, 0.12);
-    border-radius: 4px;
-  }
-  .trick-slot-filled .trick-empty-slot {
-    display: none;
-  }
-  .trick-center {
-    grid-area: c;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .trick-center-text {
-    padding: 0 4px;
+  .exposed-center-label {
     font-size: 10px;
-    color: rgba(168, 191, 180, 0.55);
-    text-align: center;
+    line-height: 12px;
+    color: rgba(168, 191, 180, 0.6);
   }
 
-  .room-dock {
-    display: flex;
-    flex-shrink: 0;
-    flex-direction: column;
-    gap: 2px;
-    border-top: 1px solid rgba(201, 160, 99, 0.12);
-    background: linear-gradient(180deg, rgba(7, 26, 18, 0.2), rgba(7, 26, 18, 0.65));
-    padding-top: 4px;
-  }
-  .hand-wrap {
-    min-height: 0;
-    padding: 0 2px;
-  }
   .hand-scroll {
     padding-top: 14px;
     padding-bottom: 6px;
@@ -781,6 +927,15 @@
     border-top: 1px solid rgba(201, 160, 99, 0.12);
     background: rgba(7, 26, 18, 0.82);
     padding-top: 5px;
+  }
+  /* 浮层里的动作条：独立玻璃条，压不遮手牌与自家小条 */
+  .action-float .action-bar-shell {
+    border: 1px solid rgba(201, 160, 99, 0.3);
+    border-radius: 16px;
+    background: rgba(7, 26, 18, 0.88);
+    padding: 6px 10px;
+    box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.85);
+    backdrop-filter: blur(10px);
   }
   .action-reason {
     display: flex;
@@ -876,18 +1031,15 @@
     backdrop-filter: blur(6px);
   }
 
-  .chat-desktop {
-    width: 300px;
-    flex-shrink: 0;
-  }
-  .chat-mobile {
+  /* 聊天浮层抽屉（05 §4.8）：右侧滑出 + 半透明遮罩，开关前后毡面宽度不变 */
+  .chat-overlay {
     position: fixed;
     inset: 0;
     z-index: 50;
     display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.55);
+    justify-content: flex-end;
+    background: rgba(7, 26, 18, 0.55);
+    backdrop-filter: blur(3px);
   }
   .chat-panel {
     display: flex;
@@ -900,10 +1052,16 @@
     border-radius: 14px;
     background: rgba(10, 36, 25, 0.72);
   }
-  .chat-panel-mobile {
-    height: auto;
-    max-height: 72vh;
-    border-radius: 16px 16px 0 0;
+  .chat-panel-drawer {
+    width: min(360px, 92vw);
+    max-width: 360px;
+    height: 100%;
+    border-radius: 0;
+    border-top: 0;
+    border-right: 0;
+    border-bottom: 0;
+    background: rgba(10, 36, 25, 0.96);
+    box-shadow: -24px 0 60px -30px rgba(0, 0, 0, 0.8);
   }
   .chat-list {
     display: flex;
@@ -958,159 +1116,55 @@
   }
 }
 
-@media (max-width: 639px) {
-  .room-page {
-    padding: 0;
+/* 桌面窄窗（05 §7）：骨架不变，只收窄留白带与顶栏间距，不转单列 */
+@media (max-width: 1023px) {
+  .room-table {
+    padding: 6px 8px 8px;
   }
-  .score-board {
-    gap: 4px 6px;
-    padding: 4px 6px;
+  .felt-panel {
+    padding: 10px;
+    border-radius: 22px;
   }
-  .score-stats {
+  .felt-mid {
+    grid-template-columns: minmax(96px, 116px) minmax(0, 1fr) minmax(96px, 116px);
     gap: 6px;
   }
-  .seat-box,
-  .seat-compact {
-    max-width: 100%;
-  }
-  .chat-panel {
-    border-radius: 16px 16px 0 0;
-  }
-}
-
-/* 横屏 667×375：只压缩牌河与桌头，手牌不压到 44px 以下（05 §7） */
-@media (max-height: 480px) {
-  /* 横屏 375 高：顶栏收窄，把 20px 让给牌桌 */
-  .app-header {
-    height: 44px;
-  }
-  main.pt-16 {
-    padding-top: 44px;
-  }
-  .room-page {
-    height: calc(100dvh - 44px);
-    padding: 0 6px;
-  }
   .score-board {
-    gap: 2px 8px;
-    padding: 0 2px;
+    gap: 6px;
+    padding: 0 10px;
   }
-  .invite-chip {
-    padding: 1px 6px;
-  }
-  .score-strip {
+  /* 族信息胶囊在窄窗放不下（会被毡面裁掉半截）：收起，累计分仍在左右座位卡上 */
+  .felt-top-chips {
     display: none;
-  }
-  .score-stats {
-    gap: 8px;
-  }
-  .score-stats dt {
-    font-size: 8px;
-  }
-  .score-stats dd {
-    font-size: 11px;
-  }
-  .room-body {
-    padding-top: 2px;
-  }
-  /* 牌河必须保底高度，否则 1fr 行会被四席挤成 0 并溢出到本家座位 */
-  .room-stage {
-    grid-template-rows: auto minmax(54px, 1fr) auto;
-  }
-  .seat-box {
-    gap: 4px;
-    padding: 1px 5px;
-  }
-  .seat-compact {
-    padding: 1px 5px;
-  }
-  /* 横屏 375 高：座位只留昵称与张数，累计分让位给牌河 */
-  .seat-score {
-    display: none;
-  }
-  .seat-badge {
-    padding: 0 2px;
-    font-size: 8px;
-    line-height: 12px;
-  }
-  .seat-avatar {
-    width: 20px;
-    height: 20px;
-    font-size: 11px;
-  }
-  .seat-backs {
-    display: none;
-  }
-  .trick-area {
-    overflow: hidden;
-    padding: 1px 4px;
-  }
-  .last-trick {
-    display: none;
-  }
-  .last-trick-cards {
-    display: none !important;
-  }
-  /* 横屏牌河改单行：三行环布在 375 高里必然溢出。按顺时针读：上 → 右 → 中 → 下 → 左 */
-  .trick-ring {
-    grid-template-areas: 't r c b l';
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .trick-center-text {
-    font-size: 8px;
-    line-height: 1.2;
-    white-space: nowrap;
-  }
-  .trick-slot .card-face {
-    width: 24px !important;
-  }
-  /* 单行牌河没有方位暗示，槽位保留一行小字标名，避免看不出是谁出的 */
-  .trick-seat-name {
-    font-size: 8px;
-    line-height: 10px;
-  }
-  .trick-empty-slot {
-    width: 20px;
-    height: 28px;
-  }
-  .hand-scroll {
-    padding-top: 2px;
-    padding-bottom: 0;
-  }
-  .hand-scroll .card-face {
-    width: 48px !important;
-  }
-  /* 横屏 48px 牌窄，浅扇位移收到 6px，避免角标压到下一组 */
-  .hand-fan-back {
-    bottom: 2px;
-  }
-  .hand-fan-front {
-    margin-left: 6px;
-  }
-  .hand-scroll > p {
-    padding-top: 2px;
-    padding-bottom: 2px;
-  }
-  .action-bar-shell {
-    padding-top: 1px;
-  }
-  .action-bar-shell .action-hint {
-    display: none;
-  }
-  .action-bar-shell .btn-gold,
-  .action-bar-shell .btn-ghost {
-    padding-top: 3px;
-    padding-bottom: 3px;
-  }
-  .room-toast {
-    bottom: 108px;
-  }
-  .room-reopen-result {
-    bottom: 112px;
   }
 }
 
+@media (max-width: 767px) {
+  .felt-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .felt-top-center {
+    width: 100%;
+  }
+  .felt-top-chips {
+    display: none;
+  }
+  .room-table {
+    padding: 4px;
+  }
+  .felt-panel {
+    padding: 8px;
+  }
+  .felt-mid {
+    grid-template-columns: minmax(84px, 100px) minmax(0, 1fr) minmax(84px, 100px);
+  }
+  .exposed-zone {
+    padding-bottom: 60px;
+  }
+  .action-float {
+    padding: 0 8px;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,

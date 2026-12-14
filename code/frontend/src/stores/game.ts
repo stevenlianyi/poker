@@ -14,6 +14,7 @@ import { audioManager } from '../audio/audioManager'
 import { handleSoundEvent, handleSoundMessage, resetGameSounds } from '../audio/useGameSounds'
 import type {
   ChatMessage,
+  ExposedView,
   GameFinished,
   LegalAction,
   MatchView,
@@ -121,6 +122,51 @@ function normalizeSeats(raw: unknown): SeatView[] {
   })
 }
 
+/** 摊牌区空壳：4 席、无牌（05 §4.5.5） */
+function emptyExposed(): ExposedView {
+  return {
+    played_by_seat: [[], [], [], []],
+    captured_by_seat: [[], [], [], []],
+    played_counts: [0, 0, 0, 0],
+    captured_counts: [0, 0, 0, 0],
+    score_cards: []
+  }
+}
+
+/** `exposed` 只增不删：老快照没有该段时给空壳，四席长度恒为 4 */
+function normalizeExposed(raw: unknown): ExposedView {
+  const base = emptyExposed()
+  if (!raw || typeof raw !== 'object') return base
+  const data = raw as Partial<ExposedView>
+  const seatList = (value: unknown): string[][] =>
+    [0, 1, 2, 3].map((seat) => {
+      const list = Array.isArray(value) ? value[seat] : null
+      return Array.isArray(list) ? list.map((card) => String(card)) : []
+    })
+  const counts = (value: unknown, fallback: string[][]): number[] =>
+    [0, 1, 2, 3].map((seat) => {
+      const item = Array.isArray(value) ? Number(value[seat]) : NaN
+      return Number.isFinite(item) ? item : fallback[seat].length
+    })
+  const played = seatList(data.played_by_seat)
+  const captured = seatList(data.captured_by_seat)
+  return {
+    played_by_seat: played,
+    captured_by_seat: captured,
+    played_counts: counts(data.played_counts, played),
+    captured_counts: counts(data.captured_counts, captured),
+    score_cards: Array.isArray(data.score_cards)
+      ? data.score_cards.map((item) => ({
+          seat: Number(item.seat || 0),
+          card: String(item.card || ''),
+          kind: String(item.kind || ''),
+          label: String(item.label || ''),
+          points: Number(item.points || 0)
+        }))
+      : []
+  }
+}
+
 /** 快照只增不删：缺字段必须能降级（04 §9.6） */
 function normalizeSnapshot(raw: Record<string, unknown>): Snapshot {
   const data = raw as unknown as Snapshot
@@ -135,6 +181,7 @@ function normalizeSnapshot(raw: Record<string, unknown>): Snapshot {
     },
     viewer: data.viewer || { is_host: false, is_guest: false, member_role: '', can_end_game: false },
     seats: normalizeSeats(data.seats),
+    exposed: normalizeExposed(data.exposed),
     hand: Array.isArray(data.hand) ? [...data.hand] : [],
     legal: { actions: Array.isArray(data.legal?.actions) ? [...data.legal.actions] : [] },
     reveal: data.reveal || null,
@@ -221,6 +268,8 @@ export const useGameStore = defineStore('game', () => {
   /** 升级(双扣)：扣底动作（只给庄家，`count` 是必须扣回的张数） */
   const legalBury = computed(() => legal.value.filter((item) => item.action === 'bury_bottom'))
   const trick = computed<TrickView | null>(() => snapshot.value?.trick || null)
+  /** 摊牌区数据：按席位已打出 / 已收 + 分牌归属（05 §4.5.5，服务端公开字段） */
+  const exposed = computed<ExposedView>(() => snapshot.value?.exposed || emptyExposed())
   const reveal = computed(() => snapshot.value?.reveal || null)
   const result = computed<RoundResult | null>(() => snapshot.value?.result || null)
   const match = computed<MatchView | null>(() => snapshot.value?.game?.match || null)
@@ -337,6 +386,20 @@ export const useGameStore = defineStore('game', () => {
     }, REFRESH_DEBOUNCE_MS)
   }
 
+  /** 摊牌区「已打出」增量：事件到达即补，快照随后覆盖为服务端权威值（05 §4.5.5） */
+  function accumulatePlayed(seat: number, cards: string[]): void {
+    const view = snapshot.value
+    if (!view || !cards.length) return
+    if (seat < 0 || seat > 3) return
+    const exposedView = view.exposed || emptyExposed()
+    const target = exposedView.played_by_seat[seat]
+    for (const card of cards) {
+      if (card && !target.includes(card)) target.push(card)
+    }
+    exposedView.played_counts[seat] = target.length
+    view.exposed = exposedView
+  }
+
   function applySnapshot(raw: Record<string, unknown>): void {
     const next = normalizeSnapshot(raw)
     snapshot.value = next
@@ -399,6 +462,7 @@ export const useGameStore = defineStore('game', () => {
       case 'event.dealt': {
         view.trick = null
         view.result = null
+        view.exposed = emptyExposed()
         lastTrick.value = null
         dimCards.value = []
         firstLeadSeat.value = data.first_lead_seat === undefined ? null : Number(data.first_lead_seat)
@@ -489,6 +553,7 @@ export const useGameStore = defineStore('game', () => {
           current.plays = [...current.plays.filter((item) => item.seat !== seatNo), { seat: seatNo, cards }]
           if (current.lead_seat === null || current.lead_seat === undefined) current.lead_seat = seatNo
           view.trick = current
+          accumulatePlayed(seatNo, cards)
           if (seatNo === lookSeat.value) {
             const removed = new Set(cards)
             view.hand = view.hand.filter((card) => !removed.has(card))
@@ -516,11 +581,17 @@ export const useGameStore = defineStore('game', () => {
       }
       case 'event.trick_settled': {
         const plays = Array.isArray(data.cards) ? (data.cards as TrickView['plays']) : []
+        // 上一墩的赢家由服务端判定（`winner_seat`），不再拿首引者兜底（改正 #1）
         lastTrick.value = {
           trick_no: Number(data.trick_no || 0),
           lead_seat: data.lead_seat === undefined ? null : Number(data.lead_seat),
+          winner_seat:
+            data.winner_seat === undefined || data.winner_seat === null
+              ? null
+              : Number(data.winner_seat),
           plays: plays.map((item) => ({ seat: Number(item.seat), cards: [...(item.cards || [])] }))
         }
+        for (const item of lastTrick.value.plays) accumulatePlayed(item.seat, item.cards)
         view.trick = {
           trick_no: Number(data.trick_no || 0) + 1,
           lead_seat: data.winner_seat === undefined ? null : Number(data.winner_seat),
@@ -979,6 +1050,7 @@ export const useGameStore = defineStore('game', () => {
     legalBids,
     legalBury,
     trick,
+    exposed,
     reveal,
     result,
     match,

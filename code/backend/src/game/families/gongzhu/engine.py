@@ -31,6 +31,7 @@ from game.base import (
     makeEvent,
 )
 from game.cards import RANK_TWO, SUIT_CLUB, Card, buildDeck, cardText, deal, indexByID, shuffle, sortHand
+from game.exposed import exposedView
 from game.families.gongzhu.compare import isPair, trickWinner
 from game.families.gongzhu.reveal import (
     REVEAL_BRIGHT,
@@ -48,7 +49,7 @@ from game.families.gongzhu.reveal import (
     stateOf,
     validateReveal,
 )
-from game.families.gongzhu.score import heartPoints, settleRound
+from game.families.gongzhu.score import heartPoints, scoreCardsOf, settleRound
 from game.families.gongzhu.session import MatchSession, roundWinnerSeat
 from game.families.gongzhu.validate import enumerateFollows, enumerateLeads, validatePlay
 
@@ -76,6 +77,8 @@ class GongzhuRound:
     lead_cards: list[Card] = field(default_factory=list)
     plays: list[dict] = field(default_factory=list)
     captured: list[list[Card]] = field(default_factory=list)
+    # 本局各席已打出的牌（含已被收走的）：摊牌区与重连补齐都用它（05 §4.5.5）
+    played: list[list[Card]] = field(default_factory=list)
     suit_opened: set[str] = field(default_factory=set)
     reveal_open: bool = True
     # 各家亮出的牌（牌面可能已经打出去，因此单独记一份，结算明细与快照都读它）
@@ -175,6 +178,7 @@ class GongzhuEngine(RuleEngine):
             must_lead_club2=mustClub2,
             turn=firstSeat,
             captured=[[] for _ in range(SEAT_COUNT)],
+            played=[[] for _ in range(SEAT_COUNT)],
         )
         self.phase = PHASE_REVEAL
         self._settlement = None
@@ -281,6 +285,7 @@ class GongzhuEngine(RuleEngine):
                 "legal": {"actions": []},
                 "trick": None,
                 "reveal": None,
+                "exposed": exposedView(played=[]),
                 "match": self.session.asDict(),
                 "result": None,
                 "finished": False,
@@ -320,6 +325,7 @@ class GongzhuEngine(RuleEngine):
             "legal": self.legal_actions(viewer) if viewer is not None else {"actions": []},
             "trick": self._trickView(),
             "reveal": self._revealView(),
+            "exposed": self._exposedView(),
             "match": self.session.asDict(),
             "result": self._resultView(),
             "finished": self.is_finished(),
@@ -346,6 +352,22 @@ class GongzhuEngine(RuleEngine):
                 for play in rnd.plays
             ],
         }
+
+    def _exposedView(self) -> dict:
+        """按席位摊开的已公开牌面（05 §4.5.5）：已打出 / 已收，分牌带收到者。"""
+        rnd = self.round
+        if rnd is None:
+            return exposedView(played=[])
+        scoreCards = [
+            {**item, "seat": seat}
+            for seat, cards in enumerate(rnd.captured)
+            for item in scoreCardsOf(cards)
+        ]
+        return exposedView(
+            played=[[card.id for card in cards] for cards in rnd.played],
+            captured=[[card.id for card in cards] for cards in rnd.captured],
+            scoreCards=scoreCards,
+        )
 
     def _revealView(self) -> dict:
         rnd = self.round
@@ -381,6 +403,8 @@ class GongzhuEngine(RuleEngine):
             "summary": self._settlement.get("summary"),
             "match_over": self._settlement.get("match_over"),
             "match_end_reason": self._settlement.get("match_end_reason"),
+            # 结算亮牌 / 分牌明细：快照刷新后仍要能显示（改正 #5，05 §4.5.5）
+            "detail": self._settlement.get("detail"),
         }
 
     # ------------------------------------------------------------ 合法动作
@@ -631,6 +655,7 @@ class GongzhuEngine(RuleEngine):
             rnd.lead_seat = seat
             rnd.lead_cards = list(cards)
         rnd.plays.append({"seat": seat, "cards": list(cards)})
+        rnd.played[seat].extend(cards)
 
         events.append(
             makeEvent(
@@ -877,6 +902,9 @@ class GongzhuEngine(RuleEngine):
                 ],
                 "captured": {
                     str(seat): [card.id for card in cards] for seat, cards in enumerate(rnd.captured)
+                },
+                "played": {
+                    str(seat): [card.id for card in cards] for seat, cards in enumerate(rnd.played)
                 },
                 "suit_opened": sorted(rnd.suit_opened),
                 "reveal_by_seat": {

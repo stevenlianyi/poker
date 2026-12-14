@@ -46,7 +46,9 @@ const router = createRouter({
       path: '/room/:code',
       name: 'room',
       component: () => import('../views/RoomView.vue'),
-      props: true
+      props: true,
+      // 牌桌自带单行顶栏（05 §4.5.1），不再叠 AppHeader
+      meta: { bare: true }
     },
     {
       path: '/history',
