@@ -457,6 +457,10 @@
   }
 
   .score-board {
+    position: relative;
+    /* backdrop-filter 会建立层叠上下文：不抬高层级时，后绘制的毡面会盖住
+       音效浮层并截走点击（05 §4.5.1 顶栏弹层压在毡面之上） */
+    z-index: 40;
     display: flex;
     flex-shrink: 0;
     flex-wrap: nowrap;

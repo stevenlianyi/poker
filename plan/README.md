@@ -12,12 +12,12 @@
 | 1 | [01-系统架构设计.md](01-系统架构设计.md) | 分层与调用方向、目录映射、账号链路、群上下文、数据访问红线、连接池、内存边界、部署拓扑、日志与健康检查 | 草案 v0.1（2026-12-12；S4 群上下文口径已回写） |
 | 2 | [02-数据库设计.md](02-数据库设计.md) | `USER_BASIC` + 14 张 `pk_*` 字段定义、索引、JSON 列、生成/合并流程、种子 | 草案 v0.1（2026-12-12；S4 成员软删/群主转让口径已回写） |
 | 3 | [03-规则族设计.md](03-规则族设计.md) | 三族注册（`shuangkou` / `gongzhu` / `guandan`）、capability、引擎契约、模板 schema、快照、预置模板 | 草案 v0.1（2026-12-12） |
-| 4 | [04-协议设计.md](04-协议设计.md) | REST 资源与落地表、认证、WS 信封与快照、三族事件、错误码、6 位邀请码、观战与客队权限 | 草案 v0.1（2026-12-12；S4 转让端点、S5 快照预览已回写） |
-| 5 | [05. UI设计规范.md](05.%20UI设计规范.md) | 设计系统（默认配色）、页面规格、牌面规格、响应式、牌桌交互 | 草案 v0.3（2026-12-14；桌面骨架/四方位摊牌区/移动独立客户端/人声播报与 I6 四视口验收口径已回写） |
-| 6 | [06-实施计划.md](06-实施计划.md) | S1–S15 交付物与验收、测试矩阵、发版与回滚 | 草案 v0.1（2026-12-12；S14 验收已回写） |
-| 7 | [07-规则细则.md](07-规则细则.md) | **三个玩法的逐条规则**（牌具、牌型、比较器、计分、结算、边界、金用例）——语义唯一权威 | v0.4.1（2026-12-14；升级(双扣)部分缺门跟牌口径已回写） |
+| 4 | [04-协议设计.md](04-协议设计.md) | REST 资源与落地表、认证、WS 信封与快照、三族事件、错误码、6 位邀请码、观战与客队权限 | 草案 v0.3（2026-12-14；V 批次：亮主同时竞拍事件与快照段） |
+| 5 | [05. UI设计规范.md](05.%20UI设计规范.md) | 设计系统（默认配色）、页面规格、牌面规格、响应式、牌桌交互 | 草案 v0.5（2026-12-14；V 批次：无群大厅邀请码入口、同时竞拍亮主；补充整理牌顺子成列/拖拉机不竖排） |
+| 6 | [06-实施计划.md](06-实施计划.md) | S1–S15 交付物与验收、测试矩阵、发版与回滚 | 草案 v0.3（2026-12-14；插入 V 批次 §18B） |
+| 7 | [07-规则细则.md](07-规则细则.md) | **三个玩法的逐条规则**（牌具、牌型、比较器、计分、结算、边界、金用例）——语义唯一权威 | v0.5.0（2026-12-14；升级亮主改为四家同时竞拍/新权重/首局庄家） |
 | 8 | [08-音效规划.md](08-音效规划.md) | 音效键、事件触发、优先级、并发降级、资源规格与缓存（音效唯一权威） | 草案 v0.3（2026-12-14；S14A 合成音 + `voice-xiaoyi` 报牌人声已回写） |
-| 9 | [step-prompts.md](step-prompts.md) | 分步实施提示语（S0–S15，含插入步骤 S14A/I0–I6/I3A）：每步单独开一个对话，含前置、必读、任务、验收与硬约束 | v0.1（2026-12-14；I0–I6/I3A 状态与现行口径已回写） |
+| 9 | [step-prompts.md](step-prompts.md) | 分步实施提示语（S0–S15，含插入步骤 S14A/I0–I6/I3A/U0–U6/V0–V4）：每步单独开一个对话，含前置、必读、任务、验收与硬约束 | v0.3（2026-12-14；V0 文档完成、V1–V4 待开始；U1–U6 待开始） |
 
 ## 权威来源（禁止跨文档复制字段表）
 
@@ -81,7 +81,7 @@ WebSocket 入口固定 `/ws`（生产 `/pokerws`），握手参数固定 `token`
 - 客户端 → 服务端（10）：`ping`、`state.resync`、`seat.ready`、`seat.leave`、`game.start`、`game.next`、`game.finish`、`game.action`、`spectate.target`、`chat.send`。
 - 服务端会话（6）：`room.welcome`、`state.snapshot`、`state.delta`、`chat.message`、`error`、`pong`。
 - 通用事件（14）：`event.seat_changed`、`event.ready_changed`、`event.game_started`、`event.dealt`、`event.phase_changed`、`event.turn_changed`、`event.played`、`event.passed`、`event.trick_settled`、`event.round_settled`、`event.game_finished`、`event.room_closed`、`event.spectate_changed`、`event.auto_action`。
-- 升级(双扣)（5）：`event.bid_opened`、`event.trump_declared`、`event.bottom_buried`、`event.bottom_revealed`、`event.dealer_changed`。
+- 升级(双扣)（6）：`event.bid_opened`、`event.bid_submitted`（V 批次新增）、`event.trump_declared`、`event.bottom_buried`、`event.bottom_revealed`、`event.dealer_changed`。
 - 拱猪（5）：`event.reveal_opened`、`event.revealed`、`event.reveal_forced`、`event.reveal_skipped`、`event.reveal_closed`。
 - 掼蛋（5）：`event.tribute_opened`、`event.tributed`、`event.returned`、`event.tribute_resisted`、`event.ace_result`。
 - 动作 id（9，`game.action.action`）：`reveal_trump`、`counter_trump`、`bury_bottom`、`reveal`、`reveal_skip`、`tribute`、`return_tribute`、`play`、`pass`。
@@ -109,6 +109,7 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 - 协议版本 `v=1`；分页参数 `limit` + `before_id`；单页上限 100。
 - 牌实例 ID 格式 `{card_key}#{deck_index}`；56 个 `card_key` 见 05 §5.1。
 - 金用例计数口径 **62 条**（07 §5.4）。
+- 快照字段 `last_trick`（U3 新增）与 `bid`（V2 新增，04 §9.6）只增不删；`exposed` 保留。两者各使 `SNAPSHOT_SCHEMA_VERSION` 当前值 +1（当前 4，全部落地后为 6），按落地顺序回写。
 - 音效静态路径 `/pokerapp/audio/sfx/` 与 25 个键名文件名一一对应（08 §3/§6），改名即为破坏性变更；追加的报牌人声目录 `/pokerapp/audio/voice-xiaoyi/`（与 `/pokermobile/audio/voice-xiaoyi/` 同源，`manifest.json` + 205 条 MP3）文件名按 `{category}_{idx}.mp3` 冻结，`voiceMap.ts` 按 id 引用，改名同为破坏性变更。
 
 ## 未决问题（❓，均有安全默认值，不阻塞 S1）
@@ -190,3 +191,6 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 | 2026-12-14 | **I3 桌面骨架与摊牌区**（`feat(I3)` 系列）：按 05 §4.5.1 落地单行顶栏、独立观战条、毡面 + 内层出牌矩形、四席牌位、底部手牌、浮层动作条与聊天抽屉；快照 `exposed` v4 + `ExposedZone` 四方位摊牌，承接收牌姓名、分牌归属与明亮牌面（改正 #1/#2/#3/#5）；05 v0.2/v0.3 同步。 |
 | 2026-12-14 | **S14A 追加 `voice-xiaoyi` 报牌人声**：用户提供 205 条 zh-CN-XiaoyiNeural 人声（`public/audio/voice-xiaoyi/`，构建期入库、无服务端 TTS），出牌与事件按 `voiceMap.ts` 播对应人声，无中性文案的键保留 CC0 合成音兜底；05 §4.8、08 §1/§2、本索引冻结项 G 同步，目录与两份前端产物各带 206 个文件（含 manifest）。 |
 | 2026-12-14 | **I6 验收与回归 / v0.2.1 发版**：11 条逐条结论见 `plan/v0.2.1-修正批次.md`；后端 `pytest` 515 passed / 5 skipped（金用例 62 条全绿），桌面与移动双端 `vue-tsc + vite build` 通过；三族各一局 + 回放核对；状态表、`改正错误.md`、05/06/README 口径与版本号三处（后端 VERSION、package.json、登录页注入值）统一。发布包从单一 commit `release(I6)` 的干净工作树构建。 |
+| 2026-12-14 | **U0 文档口径与批次立项**（`docs(U0): table UI stacking batch`）：按用户 6 点 UI 要求（参考截图 `../shots/u0-ref-hand-stack.jpg`）新增 U 批次。`05. UI设计规范.md` v0.4：手牌竖列叠放（同点数一列、列内 ≤5 张、>5 张 `×N`、列间横向叠放、取消横滚与浅扇）、摊牌区只显示最后一轮（含掼蛋「过」）、拱猪自家收获行横向叠放、整理牌按钮、移动端同口径；`07-规则细则.md` v0.4.2 明文化掼蛋跟牌可过/领出不可过（既有口径）；`04-协议设计.md` v0.2 快照新增 `last_trick`（schema v5，只增不删，`exposed` 保留）；`06-实施计划.md` v0.2 插入 §18A；`改正错误.md` 新增 #12–#17 与旧条口径变更注记；`step-prompts.md` v0.2 新增 U0–U6（U0 已完成，U1–U6 待开始）。本步零代码改动。 |
+| 2026-12-14 | **音效弹层层级修复**（改正 #18）：桌面顶栏 `.score-board` 增加 `position:relative; z-index:40`，解决 `backdrop-filter` 层叠上下文导致音效面板被毡面遮挡并截走点击；05 §4.5.1 补明顶栏弹层层级要求。手机端音频设置在「更多」抽屉，不受影响。`npm.cmd run build` 通过。 |
+| 2026-12-14 | **V0 文档口径与批次立项**：用户确认新用户邀请码入口「放大厅、参考 majiang、客队口径不变」与升级亮主「四家同时竞拍」等口径。`07-规则细则.md` v0.5.0：§1.3 重写亮主窗口（四家同时、每家一次、实时公开、权重/服务器时间戳、首局亮主胜者坐庄、无人亮主翻底、限时未提交按不亮主）；权重 1 张级牌 < 小王 < 大王 < 同花色 2 张级牌 < 2 张小王 < 2 张大王，花色不参与比较；§1.11 同步。`04-协议设计.md` v0.3：新增 `event.bid_submitted`、快照 `bid` 段、BID 无 turn、`event.trump_declared` 关闭时单次定主；冻结事件升级 5→6。`05. UI设计规范.md` v0.5：无群用户可直接进大厅并使用邀请码入房（桌面+手机），大厅无群态仅邀请码+建群入口；亮主四家同时竞拍 UI 口径；整理牌更正为**顺子整条成竖列、拖拉机不竖排**。`06-实施计划.md` v0.3 插入 §18B V0–V4；`改正错误.md` 新增 #19–#20；`step-prompts.md` v0.3 新增 V0–V4。零代码改动（第 18 条音效层级为直接修复，已单列）。 |
