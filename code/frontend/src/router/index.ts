@@ -20,8 +20,7 @@ const router = createRouter({
     {
       path: '/',
       name: 'lobby',
-      component: () => import('../views/LobbyView.vue'),
-      meta: { requiresGroup: true }
+      component: () => import('../views/LobbyView.vue')
     },
     {
       path: '/rules',

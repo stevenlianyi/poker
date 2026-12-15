@@ -51,6 +51,7 @@ const createOpen = ref(false)
 const switching = ref(false)
 
 const groupCode = computed(() => group.currentGroupCode)
+const hasGroups = computed(() => group.hasGroups)
 const canSeeSkins = computed(() => auth.isAdmin || group.canManage)
 const defaultFamilyCode = computed(() => group.currentGroup?.default_rule_family_code || '')
 
@@ -70,6 +71,12 @@ async function pickGroup(code: string): Promise<void> {
 
 function goGroups(): void {
   void router.push({ name: 'groups' })
+}
+
+/** 无群时不能开桌（05 §4.3）：所有入口都收口到这里，避免弹窗打开后才发现没有群 */
+function openCreate(): void {
+  if (!hasGroups.value) return
+  createOpen.value = true
 }
 
 const STATUS_TEXT: Record<string, string> = {
@@ -163,6 +170,10 @@ watch(groupCode, () => {
   void loadStats()
 })
 
+watch(hasGroups, (value) => {
+  if (!value) createOpen.value = false
+})
+
 onMounted(() => {
   if (!group.groups.length) {
     void group.loadGroups().catch((error: Error) => {
@@ -183,7 +194,7 @@ onMounted(() => {
           {{ group.currentGroup?.group_name || '大厅' }}
         </h1>
       </div>
-      <div class="flex items-center gap-2">
+      <div v-if="hasGroups" class="flex items-center gap-2">
         <button
           type="button"
           class="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px]"
@@ -196,7 +207,7 @@ onMounted(() => {
         <button
           type="button"
           class="btn-gold hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-medium sm:flex"
-          @click="createOpen = true"
+          @click="openCreate"
         >
           <Plus class="h-4 w-4" />
           创建牌桌
@@ -206,41 +217,43 @@ onMounted(() => {
 
     <!-- 好友群切换 + 新建/管理：大厅内直接可见（群主/管理员可进 /groups 建群、加成员） -->
     <div class="mt-3 flex flex-wrap items-center gap-1.5">
-      <span class="mr-0.5 text-[10px] tracking-[0.18em] text-ink-300/45">好友群</span>
-      <button
-        v-for="item in group.groups"
-        :key="item.group_code"
-        type="button"
-        class="flex max-w-[180px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition disabled:opacity-60"
-        :class="
-          item.group_code === groupCode
-            ? 'border-gold-400/60 bg-gold-400/12 text-gold-200'
-            : 'border-cream-100/15 bg-cream-100/[0.04] text-ink-300/80 hover:border-gold-400/40 hover:text-cream-100'
-        "
-        :disabled="switching"
-        :title="`${item.group_name} · ${roleText(item.my_role)}`"
-        @click="pickGroup(item.group_code)"
-      >
-        <span class="min-w-0 truncate">{{ item.group_name }}</span>
-        <span
-          class="shrink-0 text-[10px]"
-          :class="item.group_code === groupCode ? 'text-gold-300/80' : 'text-ink-300/45'"
+      <template v-if="hasGroups">
+        <span class="mr-0.5 text-[10px] tracking-[0.18em] text-ink-300/45">好友群</span>
+        <button
+          v-for="item in group.groups"
+          :key="item.group_code"
+          type="button"
+          class="flex max-w-[180px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition disabled:opacity-60"
+          :class="
+            item.group_code === groupCode
+              ? 'border-gold-400/60 bg-gold-400/12 text-gold-200'
+              : 'border-cream-100/15 bg-cream-100/[0.04] text-ink-300/80 hover:border-gold-400/40 hover:text-cream-100'
+          "
+          :disabled="switching"
+          :title="`${item.group_name} · ${roleText(item.my_role)}`"
+          @click="pickGroup(item.group_code)"
         >
-          {{ roleText(item.my_role) }}
-        </span>
-      </button>
+          <span class="min-w-0 truncate">{{ item.group_name }}</span>
+          <span
+            class="shrink-0 text-[10px]"
+            :class="item.group_code === groupCode ? 'text-gold-300/80' : 'text-ink-300/45'"
+          >
+            {{ roleText(item.my_role) }}
+          </span>
+        </button>
+      </template>
       <button
         type="button"
         class="flex items-center gap-1 rounded-full border border-dashed border-gold-400/40 px-2.5 py-1 text-[12px] text-gold-300/90 transition hover:border-gold-400/70 hover:bg-gold-400/10"
         @click="goGroups"
       >
         <Plus class="h-3 w-3" />
-        新建 / 管理
+        {{ hasGroups ? '新建 / 管理' : '新建 / 管理好友群' }}
       </button>
     </div>
 
     <!-- 统计条：只有场次与胜场 -->
-    <div class="mt-4 grid grid-cols-3 gap-2">
+    <div v-if="hasGroups" class="mt-4 grid grid-cols-3 gap-2">
       <div
         v-for="item in statItems"
         :key="item.key"
@@ -253,9 +266,12 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+    <div
+      class="mt-5 grid gap-4"
+      :class="hasGroups ? 'lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start' : 'mx-auto max-w-md'"
+    >
       <!-- 我的牌桌：桌面左栏；手机排到邀请码之后 -->
-      <section class="order-2 min-w-0 lg:order-1 lg:row-span-2">
+      <section v-if="hasGroups" class="order-2 min-w-0 lg:order-1 lg:row-span-2">
         <div class="mb-2 flex items-center justify-between">
           <h2 class="text-[15px] font-semibold text-cream-100">我的牌桌</h2>
           <span class="text-[11px] text-ink-300/55">{{ rooms.length }} 桌</span>
@@ -330,7 +346,7 @@ onMounted(() => {
           <button
             type="button"
             class="btn-gold mt-1 flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium"
-            @click="createOpen = true"
+            @click="openCreate"
           >
             <Plus class="h-4 w-4" />
             创建牌桌
@@ -361,7 +377,7 @@ onMounted(() => {
       </section>
 
       <!-- 快速入口 -->
-      <aside class="order-3 space-y-2 lg:order-3">
+      <aside v-if="hasGroups" class="order-3 space-y-2 lg:order-3">
         <h2 class="text-[15px] font-semibold text-cream-100">快速入口</h2>
         <button
           type="button"
@@ -429,12 +445,13 @@ onMounted(() => {
 
     <!-- <640px 固定动作条（含安全区） -->
     <div
+      v-if="hasGroups"
       class="action-bar fixed inset-x-0 bottom-0 z-30 border-t border-gold-400/15 bg-felt-950/92 pt-2 backdrop-blur sm:hidden"
     >
       <button
         type="button"
         class="btn-gold flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold"
-        @click="createOpen = true"
+        @click="openCreate"
       >
         <Plus class="h-4 w-4" />
         创建牌桌
@@ -442,6 +459,7 @@ onMounted(() => {
     </div>
 
     <RoomCreateModal
+      v-if="hasGroups"
       :open="createOpen"
       :group-code="groupCode"
       :default-family-code="defaultFamilyCode"

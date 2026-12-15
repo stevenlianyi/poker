@@ -31,16 +31,20 @@ const mobileOpen = ref(false)
 const groupWrap = ref<HTMLElement | null>(null)
 const switching = ref(false)
 
-const groupName = computed(() => group.currentGroup?.group_name || '未选好友群')
-const groupBadge = computed(() => (groupName.value || '群').slice(0, 1))
+const groupName = computed(
+  () => group.currentGroup?.group_name || (group.hasGroups ? '未选好友群' : '还没有好友群')
+)
+const groupBadge = computed(() => (group.hasGroups ? groupName.value || '群' : '群').slice(0, 1))
 const roleText = computed(() => ROLE_TEXT[group.myRole] || '')
 const canSeeSkins = computed(() => auth.isAdmin || group.canManage)
 
-const navItems = computed(() => [
-  { name: 'lobby', label: '大厅', icon: LayoutGrid, active: route.name === 'lobby' },
-  { name: 'rules', label: '规则', icon: BookOpen, active: route.name === 'rules' },
-  { name: 'history', label: '战绩', icon: History, active: route.name === 'history' }
-])
+const navItems = computed(() =>
+  [
+    { name: 'lobby', label: '大厅', icon: LayoutGrid, active: route.name === 'lobby' },
+    { name: 'rules', label: '规则', icon: BookOpen, active: route.name === 'rules' },
+    { name: 'history', label: '战绩', icon: History, active: route.name === 'history' }
+  ].filter((item) => item.name !== 'rules' || group.hasGroups)
+)
 
 function closeMenus(): void {
   groupMenuOpen.value = false

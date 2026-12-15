@@ -41,6 +41,7 @@ const desktopFeature = ref('')
 const desktopOpen = ref(false)
 
 const groupCode = computed(() => group.currentGroupCode)
+const hasGroups = computed(() => group.hasGroups)
 const canSeeSkins = computed(() => auth.isAdmin || group.canManage)
 const defaultFamilyCode = computed(() => group.currentGroup?.default_rule_family_code || '')
 
@@ -146,11 +147,24 @@ function openDesktop(feature: string): void {
   desktopOpen.value = true
 }
 
+/** 无群时不能开桌（05 §4.3 / §4.9）：所有入口都收口到这里 */
+function openCreate(): void {
+  if (!hasGroups.value) return
+  createOpen.value = true
+}
+
 watch(groupCode, () => {
   inviteCode.value = ''
   inviteError.value = ''
   void loadRooms()
   void loadStats()
+})
+
+watch(hasGroups, (value) => {
+  if (!value) {
+    createOpen.value = false
+    desktopOpen.value = false
+  }
 })
 
 onMounted(() => {
@@ -174,6 +188,7 @@ onMounted(() => {
         </h1>
       </div>
       <button
+        v-if="hasGroups"
         type="button"
         class="m-press btn-ghost flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-[12px]"
         :disabled="roomsLoading"
@@ -185,7 +200,7 @@ onMounted(() => {
     </header>
 
     <!-- 好友群切换：横向滚动，当前群高亮 -->
-    <div class="m-hscroll -mx-4 mt-3 flex gap-1.5 px-4 pb-1">
+    <div v-if="hasGroups" class="m-hscroll -mx-4 mt-3 flex gap-1.5 px-4 pb-1">
       <button
         v-for="item in group.groups"
         :key="item.group_code"
@@ -212,9 +227,25 @@ onMounted(() => {
         管理
       </button>
     </div>
+    <!-- 无群状态：只保留建群入口（05 §4.3 / §4.9） -->
+    <button
+      v-else
+      type="button"
+      class="m-press m-card mt-3 flex w-full items-center gap-3 px-3.5 py-3 text-left"
+      @click="router.push({ name: 'groups' })"
+    >
+      <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gold-400/12">
+        <Users class="h-4 w-4 text-gold-300" />
+      </span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-[13px] font-medium text-cream-100">新建 / 管理好友群</span>
+        <span class="block text-[11px] text-ink-300/55">建群后才能开桌，或直接凭邀请码入房</span>
+      </span>
+      <ArrowRight class="h-4 w-4 shrink-0 text-ink-300/50" />
+    </button>
 
     <!-- 统计条：只有场次与胜场 -->
-    <div class="mt-3 grid grid-cols-3 gap-2">
+    <div v-if="hasGroups" class="mt-3 grid grid-cols-3 gap-2">
       <div v-for="item in statItems" :key="item.key" class="m-card-flat px-2.5 py-2">
         <p class="text-[10px] tracking-[0.1em] text-ink-300/55">{{ item.label }}</p>
         <p class="mt-0.5 truncate font-num text-[18px] leading-tight text-cream-100">
@@ -226,9 +257,10 @@ onMounted(() => {
     <!-- 开桌 / 邀请码 -->
     <section class="mt-4 grid gap-2">
       <button
+        v-if="hasGroups"
         type="button"
         class="m-press btn-gold flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl text-sm font-semibold"
-        @click="createOpen = true"
+        @click="openCreate"
       >
         <Plus class="h-4 w-4" />
         创建牌桌
@@ -254,7 +286,7 @@ onMounted(() => {
     </section>
 
     <!-- 我的牌桌 -->
-    <section class="mt-5">
+    <section v-if="hasGroups" class="mt-5">
       <div class="mb-2 flex items-center justify-between">
         <h2 class="text-[14px] font-semibold text-cream-100">我的牌桌</h2>
         <span class="text-[11px] text-ink-300/55">{{ rooms.length }} 桌</span>
@@ -318,7 +350,7 @@ onMounted(() => {
     </section>
 
     <!-- 更多入口：规则模板 / 皮肤 / 成员管理都指回电脑 -->
-    <section class="mt-5 grid gap-2">
+    <section v-if="hasGroups" class="mt-5 grid gap-2">
       <button
         type="button"
         class="m-card m-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
@@ -381,9 +413,15 @@ onMounted(() => {
       </button>
     </section>
 
-    <DesktopOnlySheet :open="desktopOpen" :feature="desktopFeature" @close="desktopOpen = false" />
+    <DesktopOnlySheet
+      v-if="hasGroups"
+      :open="desktopOpen"
+      :feature="desktopFeature"
+      @close="desktopOpen = false"
+    />
 
     <RoomCreateModal
+      v-if="hasGroups"
       :open="createOpen"
       :group-code="groupCode"
       :default-family-code="defaultFamilyCode"
