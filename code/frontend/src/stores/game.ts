@@ -133,6 +133,30 @@ function emptyExposed(): ExposedView {
   }
 }
 
+/** `trick` / `last_trick` 只增字段：missing 段降级为空，`passed` 恒为排序去重数组 */
+function normalizeTrick(raw: unknown): TrickView | null {
+  if (!raw || typeof raw !== 'object') return null
+  const item = raw as Partial<TrickView>
+  const plays = Array.isArray(item.plays)
+    ? item.plays.map((play) => ({
+        seat: Number(play.seat || 0),
+        cards: Array.isArray(play.cards) ? play.cards.map((card) => String(card)) : []
+      }))
+    : []
+  const passed = Array.isArray(item.passed)
+    ? [...new Set(item.passed.map((seat) => Number(seat)).filter((seat) => Number.isFinite(seat)))]
+        .sort((left, right) => left - right)
+    : []
+  return {
+    ...item,
+    trick_no: Number(item.trick_no || 0),
+    lead_seat:
+      item.lead_seat === undefined || item.lead_seat === null ? null : Number(item.lead_seat),
+    plays,
+    passed
+  }
+}
+
 /** `exposed` 只增不删：老快照没有该段时给空壳，四席长度恒为 4 */
 function normalizeExposed(raw: unknown): ExposedView {
   const base = emptyExposed()
@@ -182,6 +206,8 @@ function normalizeSnapshot(raw: Record<string, unknown>): Snapshot {
     viewer: data.viewer || { is_host: false, is_guest: false, member_role: '', can_end_game: false },
     seats: normalizeSeats(data.seats),
     exposed: normalizeExposed(data.exposed),
+    trick: normalizeTrick(data.trick),
+    last_trick: normalizeTrick(data.last_trick),
     hand: Array.isArray(data.hand) ? [...data.hand] : [],
     legal: { actions: Array.isArray(data.legal?.actions) ? [...data.legal.actions] : [] },
     reveal: data.reveal || null,
@@ -219,6 +245,10 @@ export const useGameStore = defineStore('game', () => {
   const dimCards = ref<string[]>([])
   /** 上一墩（本地由 `event.trick_settled` 拼，重连后不补播） */
   const lastTrick = ref<TrickView | null>(null)
+  /** 最近一墩：事件 `lastTrick` 优先，缺失时退回快照 `last_trick`（05 §4.5.5） */
+  const recentTrick = computed<TrickView | null>(
+    () => lastTrick.value || snapshot.value?.last_trick || null
+  )
   /** 提前收桌（未打满） */
   const aborted = ref(false)
 
@@ -403,6 +433,11 @@ export const useGameStore = defineStore('game', () => {
   function applySnapshot(raw: Record<string, unknown>): void {
     const next = normalizeSnapshot(raw)
     snapshot.value = next
+    // 快照整包覆盖（04 §9.7）：服务端给出 `last_trick`（含 null）时同步最近一墩，
+    // 老快照没有该字段则保留事件拼出的 `lastTrick` 降级使用
+    if (Object.prototype.hasOwnProperty.call(raw, 'last_trick')) {
+      lastTrick.value = next.last_trick ? normalizeTrick(next.last_trick) : null
+    }
     const seq = Number(next.last_seq ?? next.lastSeq ?? 0)
     if (seq > lastSeq.value) lastSeq.value = seq
     // 新快照代表服务端已经收口了上一条错误，常驻原因位随之清空
@@ -453,6 +488,7 @@ export const useGameStore = defineStore('game', () => {
         aborted.value = false
         view.result = null
         lastTrick.value = null
+        view.last_trick = null
         dimCards.value = []
         actionError.value = ''
         if (!silent) flash('开局，发牌中', 'info')
@@ -461,6 +497,7 @@ export const useGameStore = defineStore('game', () => {
       }
       case 'event.dealt': {
         view.trick = null
+        view.last_trick = null
         view.result = null
         view.exposed = emptyExposed()
         lastTrick.value = null
@@ -548,9 +585,12 @@ export const useGameStore = defineStore('game', () => {
           const current: TrickView = view.trick || {
             trick_no: Number(data.trick_no || 1),
             lead_seat: seatNo,
-            plays: []
+            plays: [],
+            passed: []
           }
           current.plays = [...current.plays.filter((item) => item.seat !== seatNo), { seat: seatNo, cards }]
+          // 掼蛋：任一出牌都会开启新一轮跟牌，之前本轮已过标记清零（07 §3.2/§3.10）
+          current.passed = []
           if (current.lead_seat === null || current.lead_seat === undefined) current.lead_seat = seatNo
           view.trick = current
           accumulatePlayed(seatNo, cards)
@@ -576,11 +616,25 @@ export const useGameStore = defineStore('game', () => {
         break
       }
       case 'event.passed': {
-        if (!silent && seatNo !== null) flash(`${seatName(seatNo)} 过`, 'info')
+        if (seatNo !== null) {
+          const current: TrickView = view.trick || {
+            trick_no: 1,
+            lead_seat: null,
+            plays: [],
+            passed: []
+          }
+          current.passed = [
+            ...new Set([...(current.passed || []), seatNo])
+          ].sort((left, right) => left - right)
+          view.trick = current
+          if (!silent) flash(`${seatName(seatNo)} 过`, 'info')
+        }
         break
       }
       case 'event.trick_settled': {
         const plays = Array.isArray(data.cards) ? (data.cards as TrickView['plays']) : []
+        // 掼蛋：过牌座位属于结算的这一墩，随 `lastTrick` 保留（新一墩由 event.played 清除）
+        const passed = [...(view.trick?.passed || [])]
         // 上一墩的赢家由服务端判定（`winner_seat`），不再拿首引者兜底（改正 #1）
         lastTrick.value = {
           trick_no: Number(data.trick_no || 0),
@@ -589,13 +643,26 @@ export const useGameStore = defineStore('game', () => {
             data.winner_seat === undefined || data.winner_seat === null
               ? null
               : Number(data.winner_seat),
-          plays: plays.map((item) => ({ seat: Number(item.seat), cards: [...(item.cards || [])] }))
+          winner_team_no:
+            data.winner_team_no === undefined || data.winner_team_no === null
+              ? null
+              : Number(data.winner_team_no),
+          points: Number(data.points || 0),
+          plays: plays.map((item) => ({ seat: Number(item.seat), cards: [...(item.cards || [])] })),
+          passed
         }
         for (const item of lastTrick.value.plays) accumulatePlayed(item.seat, item.cards)
+        const nextLead =
+          data.next_lead_seat === undefined || data.next_lead_seat === null
+            ? data.winner_seat === undefined || data.winner_seat === null
+              ? null
+              : Number(data.winner_seat)
+            : Number(data.next_lead_seat)
         view.trick = {
           trick_no: Number(data.trick_no || 0) + 1,
-          lead_seat: data.winner_seat === undefined ? null : Number(data.winner_seat),
-          plays: []
+          lead_seat: nextLead,
+          plays: [],
+          passed: []
         }
         // 掼蛋接风：服务端已定下一手领出人，这里只播报（07 §3.8）
         if (data.relay && !silent) {
@@ -1050,6 +1117,7 @@ export const useGameStore = defineStore('game', () => {
     legalBids,
     legalBury,
     trick,
+    recentTrick,
     exposed,
     reveal,
     result,

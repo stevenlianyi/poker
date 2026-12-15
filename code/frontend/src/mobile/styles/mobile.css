@@ -232,13 +232,10 @@ body {
   flex: 1 1 auto;
   min-width: 0;
   max-height: none;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-content: center;
-  overflow-x: auto;
+  overflow-x: hidden;
   overflow-y: hidden;
-  touch-action: pan-x;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
 }
 .m-table .exposed-zone-compact .exposed-cards > div {
   flex: 0 0 auto;
@@ -247,8 +244,13 @@ body {
   align-self: center;
   justify-self: end;
 }
-.m-table .exposed-zone-compact .exposed-folded {
-  align-self: center;
+.m-table .exposed-zone-compact .exposed-extras {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-height: none;
+  flex-wrap: wrap;
+  align-content: center;
+  overflow: hidden;
 }
 .m-table .exposed-center {
   width: 56px;
@@ -270,12 +272,6 @@ body {
 .m-table .exposed-cards {
   gap: 2px;
 }
-.m-table .exposed-folded {
-  height: 18px;
-  min-width: 20px;
-  font-size: 9px;
-}
-
 /* 手牌：48px 单行横向滚动，不换行、不压缩（05 §2.5 / §7） */
 .m-table .hand-scroll {
   padding-top: 6px;

@@ -441,6 +441,7 @@ onBeforeUnmount(() => {
             :look-seat="game.lookSeat"
             :exposed="game.exposed"
             :trick="game.trick"
+            :last-trick="game.recentTrick"
             :turn="game.turn"
             :reveal="game.reveal"
             :tribute="game.tribute"

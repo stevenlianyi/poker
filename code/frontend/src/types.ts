@@ -477,6 +477,12 @@ export interface TrickView {
   plays: TrickPlay[]
   /** 本墩赢家（`event.trick_settled` 带下；「上一墩 X 收 N 张」按它取名字） */
   winner_seat?: number | null
+  /** 本墩赢家队伍（`event.trick_settled` / 快照 `trick` / `last_trick`） */
+  winner_team_no?: number | null
+  /** 本墩分值（拱猪 / 升级(双扣)） */
+  points?: number
+  /** 掼蛋：本轮已过牌座位（当前墩 `trick.passed` / 最近一墩 `last_trick.passed`） */
+  passed?: number[]
 }
 
 /** 摊牌区里的分牌（05 §4.5.5）：牌面 + 收到者座位 + 基础分（07 §2.3 / §1.1） */
@@ -599,6 +605,8 @@ export interface Snapshot {
   hand: string[]
   legal: { actions: LegalAction[] }
   trick: TrickView | null
+  /** 最近一墩已结算的公开牌面（U3，`SNAPSHOT_SCHEMA_VERSION` = 5）；无已完成墩时为 null */
+  last_trick?: TrickView | null
   /** 按席位摊开的已公开牌面（05 §4.5.5）；老快照可能没有该字段 */
   exposed?: ExposedView | null
   bottom?: { count: number; buried: boolean; score?: number | null } | null

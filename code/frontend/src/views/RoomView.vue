@@ -118,8 +118,8 @@ const toastKindClass = computed(() => {
   }
 })
 
-/** 上一墩赢家：store 由 `event.trick_settled.winner_seat` 记下（改正 #1） */
-const lastTrickWinner = computed(() => game.lastTrick?.winner_seat ?? null)
+/** 上一墩赢家：事件 `lastTrick` 优先，缺失用快照 `last_trick`（赢家仍只认 `winner_seat`） */
+const lastTrickWinner = computed(() => game.recentTrick?.winner_seat ?? null)
 
 /** 升级(双扣)：结算后公开的底牌牌面（只读服务端 `detail.bottom.cards`） */
 const bottomCards = computed(() => {
@@ -411,7 +411,7 @@ onBeforeUnmount(() => {
           <div class="felt-center">
             <TrickArea
               :trick="game.trick"
-              :last-trick="game.lastTrick"
+              :last-trick="game.recentTrick"
               :seats="game.seats"
               :turn="game.turn"
               :phase="game.phase"
@@ -425,6 +425,7 @@ onBeforeUnmount(() => {
                 :look-seat="game.lookSeat"
                 :exposed="game.exposed"
                 :trick="game.trick"
+                :last-trick="game.recentTrick"
                 :turn="game.turn"
                 :reveal="game.reveal"
                 :tribute="game.tribute"

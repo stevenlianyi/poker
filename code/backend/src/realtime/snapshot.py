@@ -22,7 +22,10 @@ __all__ = ["SNAPSHOT_SCHEMA_VERSION", "buildSnapshot", "roomView", "seatView", "
 # `seats[].team_no` 改由引擎座位上下文给出（掼蛋固定对家）
 # v4（I3）：新增 `exposed`（按席位摊开的已公开牌面：已打出 / 已收 / 分牌归属），
 # 供桌面四方位摊牌区与重连补齐使用（05 §4.5.5）
-SNAPSHOT_SCHEMA_VERSION = 4
+# v5（U3）：新增 `last_trick`（最近一墩已结算的公开牌面：`trick_no/lead_seat/
+# `winner_seat/winner_team_no/points/plays[{seat,cards}]/passed[seat]`），供牌桌
+# 「只显示最后一轮」与刷新/重连补齐；`exposed` 保留不删（04 §9.6、05 §4.5.5）
+SNAPSHOT_SCHEMA_VERSION = 5
 
 
 def _ruleBrief(actor) -> dict:
@@ -156,6 +159,8 @@ def buildSnapshot(actor, viewerSeat: int | None, viewerLoginID: str = "") -> dic
         "hand": list((engineState or {}).get("hand") or []),
         "legal": legal,
         "trick": (engineState or {}).get("trick"),
+        # 最近一墩已结算的公开牌面（04 §9.6，U3）：无已完成墩时为 null
+        "last_trick": (engineState or {}).get("last_trick"),
         # 按席位摊开的已公开牌面（05 §4.5.5）：已打出 / 已收 / 分牌归属
         "exposed": (engineState or {}).get("exposed"),
         "bottom": (engineState or {}).get("bottom"),

@@ -66,6 +66,8 @@ const buryReady = computed(() => buryNeed.value > 0 && props.selected.length ===
 /** 掼蛋：进贡（服务端只给交最大牌那一项）/ 还贡（每张候选一项） */
 const tributes = computed(() => props.legal.filter((item) => item.action === 'tribute'))
 const returns = computed(() => props.legal.filter((item) => item.action === 'return_tribute'))
+/** 掼蛋：跟牌阶段的显式「过」按钮（文案取服务端 label；领出阶段服务端不下发） */
+const passes = computed(() => props.legal.filter((item) => item.action === 'pass'))
 const others = computed(() =>
   props.legal.filter(
     (item) =>
@@ -73,6 +75,7 @@ const others = computed(() =>
         'reveal',
         'reveal_skip',
         'play',
+        'pass',
         'reveal_trump',
         'counter_trump',
         'bury_bottom',
@@ -111,6 +114,9 @@ const reasonLine = computed(() => {
   }
   if (returns.value.length) {
     return '还贡阶段：从服务端给出的候选里挑一张还回去'
+  }
+  if (props.interactive && passes.value.length && !plays.value.length) {
+    return '轮到你：可以点「过」'
   }
   if (props.interactive && plays.value.length) {
     if (!props.selected.length) return '轮到你出牌：点牌选择，再按「出牌」'
@@ -213,6 +219,17 @@ function actBury(item: LegalAction): void {
         :key="`skip-${item.action}`"
         type="button"
         class="btn-ghost rounded-xl px-3 py-2 text-[13px] font-medium"
+        :disabled="disabled"
+        @click="emit('act', item)"
+      >
+        {{ item.label }}
+      </button>
+
+      <button
+        v-for="item in passes"
+        :key="`pass-${item.action}`"
+        type="button"
+        class="btn-ghost action-pass rounded-xl px-3 py-2 text-[13px] font-medium"
         :disabled="disabled"
         @click="emit('act', item)"
       >

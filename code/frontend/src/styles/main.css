@@ -802,6 +802,7 @@
     flex-wrap: wrap;
     align-content: flex-start;
     gap: 2px;
+    overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: none;
   }
@@ -818,23 +819,30 @@
       0 4px 12px -4px rgba(240, 200, 120, 0.55);
   }
 
-  /* 放不下时被折叠的早期牌：只在行首留一个计数，不做假牌面 */
-  .exposed-folded {
+  /* 掼蛋「过」标记：本轮已过座位只显示这一个标记（05 §4.5.5） */
+  .exposed-pass {
     display: inline-flex;
-    flex-shrink: 0;
-    align-self: center;
-    height: 20px;
-    min-width: 22px;
+    min-width: 34px;
+    height: 24px;
     align-items: center;
     justify-content: center;
-    border: 1px dashed rgba(201, 160, 99, 0.42);
+    border: 1px solid rgba(201, 160, 99, 0.42);
     border-radius: 999px;
     background: rgba(7, 26, 18, 0.5);
-    padding: 0 4px;
-    font-family: 'Noto Serif SC', Georgia, serif;
-    font-size: 10px;
+    padding: 0 8px;
+    font-size: 12px;
     line-height: 1;
-    color: rgba(240, 228, 200, 0.72);
+    color: rgba(240, 228, 200, 0.78);
+  }
+  /* 专属行（明亮牌 / 分牌归属 / 贡牌还贡 / 底牌）：与最后一轮分行，不混排 */
+  .exposed-extras {
+    display: flex;
+    min-height: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 2px;
+    overflow-x: hidden;
   }
   .exposed-center {
     grid-area: center;

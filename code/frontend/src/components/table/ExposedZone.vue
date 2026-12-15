@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed } from 'vue'
 
 import CardBadge from './CardBadge.vue'
 import CardFace from '../CardFace.vue'
 import type { ExposedScoreCard, ExposedView, RevealView, SeatView, TributeView, TrickView } from '../../types'
 
 /**
- * 四方位摊牌区（05 §4.5.5，三族通用）。
+ * 四方位摊牌区（05 §4.5.5，三族通用；只显示最后一轮）。
  *
  * 摆在内层出牌矩形里：对家上 / 左家左 / 右家右 / 自己下，圆心给余牌数与第 M 墩。
- * 每席摊**服务端公开**的牌：已打出（`exposed.played_by_seat`）+ 已收（`captured_by_seat`），
- * 另把族内已有明牌来源挂进来——拱猪明亮牌（`seats[].bright_cards`）、掼蛋贡牌/还贡
- * （`tribute`）、双扣底牌（`result.detail.bottom.cards`）。
+ * 每席只显示本轮**最后一次动作**：当前墩有动作时显示当前墩各席动作；当前墩为空
+ * （刚结算）时显示最近一墩（`lastTrick`：事件优先，缺失由快照 `last_trick` 兜底）。
+ * 掼蛋本轮已过的座位只显示 `.exposed-pass`「过」，不再显示其更早出牌；新一墩首个
+ * `event.played` 到达即整轮替换。
+ *
+ * 专属行不混入最后一轮：拱猪明亮牌（`seats[].bright_cards`）、分牌归属（以收到者为准）、
+ * 掼蛋贡牌/还贡（`tribute`）、双扣底牌（`bottomCards` + 庄家）各自按归属显示。
+ * 整局累计 `exposed.played_by_seat` / `captured_by_seat` 不再铺在牌桌（仍供结算/回放）。
  *
  * 红线：只消费服务端字段，他人手牌永不出现；暗亮只给「暗 ×n」计数（07 §2.5.1）。
  */
@@ -20,8 +25,11 @@ const props = withDefaults(
     seats: SeatView[]
     /** 视角座位：观战时是被关注者（05 §4.5.1「以被关注者为底边本家」） */
     lookSeat?: number | null
+    /** 分牌归属（`exposed.score_cards`）与专属行数据源；不再使用累计出/收牌面 */
     exposed?: ExposedView | null
     trick?: TrickView | null
+    /** 最近一墩（store `recentTrick`：事件 `lastTrick` 优先，缺失时快照 `last_trick`） */
+    lastTrick?: TrickView | null
     turn?: number | null
     reveal?: RevealView | null
     /** 掼蛋：贡牌 / 还贡（服务端 `tribute`） */
@@ -43,6 +51,7 @@ const props = withDefaults(
     lookSeat: null,
     exposed: null,
     trick: null,
+    lastTrick: null,
     turn: null,
     reveal: null,
     tribute: null,
@@ -63,8 +72,10 @@ interface Badge {
 interface ZoneCard {
   card: string
   badges: Badge[]
-  /** 分牌（猪/羊/红桃/变压器、双扣 5/10/K）：加金边，且永不被折叠 */
+  /** 分牌（猪/羊/红桃/变压器、双扣 5/10/K）：金边，永不被折叠 */
   prominent: boolean
+  /** 本墩最后一张（05 §4.5.5：`ring-1 ring-gold-300`） */
+  highlight: boolean
 }
 
 interface Zone {
@@ -74,12 +85,13 @@ interface Zone {
   name: string
   occupied: boolean
   isTurn: boolean
-  playedCount: number
-  capturedCount: number
   dimCount: number
-  cards: ZoneCard[]
-  /** 因放不下而折叠的早期牌数（只折叠最早打出的，保留最近的） */
-  folded: number
+  /** 本轮已过（掼蛋）：只显示 `.exposed-pass`「过」 */
+  passed: boolean
+  /** 本轮最后一次出牌（已过座位为空，不显示其更早出牌） */
+  playCards: ZoneCard[]
+  /** 专属行：明亮牌 / 分牌归属 / 贡牌还贡 / 底牌（不混入最后一轮） */
+  extras: ZoneCard[]
 }
 
 const emptyExposed: ExposedView = {
@@ -92,12 +104,22 @@ const emptyExposed: ExposedView = {
 
 const view = computed<ExposedView>(() => props.exposed || emptyExposed)
 
+/** 分牌归属：只读 `exposed.score_cards`（按收到者），不再铺累计出/收牌面 */
 const scoreBySeat = computed(() => {
-  const map = new Map<number, Map<string, ExposedScoreCard>>()
+  const map = new Map<number, ExposedScoreCard[]>()
   for (const item of view.value.score_cards || []) {
     const seat = Number(item.seat)
-    if (!map.has(seat)) map.set(seat, new Map())
-    map.get(seat)?.set(item.card, item)
+    if (!map.has(seat)) map.set(seat, [])
+    map.get(seat)?.push(item)
+  }
+  return map
+})
+
+/** 同一张牌在最后出牌行里也能带分牌角标（title 写明收到者） */
+const scoreByCard = computed(() => {
+  const map = new Map<string, ExposedScoreCard>()
+  for (const item of view.value.score_cards || []) {
+    map.set(String(item.card), item)
   }
   return map
 })
@@ -130,14 +152,15 @@ function scoreText(item: ExposedScoreCard): string {
 
 function badgesOf(seat: number, card: string, bright: Set<string>): Badge[] {
   const badges: Badge[] = []
-  const score = scoreBySeat.value.get(seat)?.get(card)
+  const score = scoreByCard.value.get(card)
   if (score) {
     const points = Number(score.points || 0)
+    const owner = Number(score.seat)
     badges.push({
       variant: 'score',
       text: scoreText(score),
       sign: points > 0 ? 'plus' : points < 0 ? 'minus' : 'none',
-      title: `${score.kind === 'transformer' ? '变压器：倍数牌' : `${score.label}：基础分 ${points}`}（收到者：${nameOf(seat)}）`
+      title: `${score.kind === 'transformer' ? '变压器：倍数牌' : `${score.label}：基础分 ${points}`}（收到者：${nameOf(owner)}）`
     })
   }
   if (bright.has(card)) {
@@ -147,80 +170,27 @@ function badgesOf(seat: number, card: string, bright: Set<string>): Badge[] {
   if (gift) {
     badges.push({ variant: 'bright', text: gift, title: gift === '贡' ? '进贡到手' : '还贡到手' })
   }
-  if (bottomSet.value.has(card)) {
+  if (props.dealerSeat === seat && bottomSet.value.has(card)) {
     badges.push({ variant: 'trump', text: '底', title: '底牌（结算公开）' })
   }
   return badges
 }
 
 function nameOf(seat: number): string {
-  const view = props.seats[seat]
-  if (!view || !view.occupied) return `座位${seat + 1}`
-  return view.display_name || `座位${seat + 1}`
+  const seatView = props.seats[seat]
+  if (!seatView || !seatView.occupied) return `座位${seat + 1}`
+  return seatView.display_name || `座位${seat + 1}`
 }
-
-/* 每格能放几张：按格子实测宽高算「一行几张 × 几行」。
- * 超出的部分折叠**最早打出**的牌，只留最近的（格子里显式标 `+N`）。 */
-const zoneRoot = ref<HTMLElement | null>(null)
-const capacity = ref<Record<string, number>>({})
-const CARD_GAP = 2
-const CARD_ASPECT = 1.4
-const LABEL_HEIGHT = 18
-/** 摊牌区牌宽：比手牌小一档，格子能多放几张（牌面太小反而看不清，40/34 是底线） */
-const CARD_WIDTH_LG = 40
-const CARD_WIDTH_SM = 34
-let capacityObserver: ResizeObserver | null = null
-
-/** 当前牌宽：显式传值优先（手机端 44px），否则按断点 40/34 */
-const resolvedCardWidth = computed(() =>
-  props.cardWidth > 0
-    ? Math.max(44, props.cardWidth)
-    : window.innerWidth >= 768
-      ? CARD_WIDTH_LG
-      : CARD_WIDTH_SM
-)
 
 const compact = computed(() => props.layout === 'compact')
 
-function recomputeCapacity(): void {
-  const root = zoneRoot.value
-  if (!root) return
-  /* 紧凑版式每席只有一行牌，靠横向滚动看全（不折叠、不出 `+N`），不用算容量 */
-  if (compact.value) {
-    if (Object.keys(capacity.value).length) capacity.value = {}
-    return
+/** 当前墩有出牌或过动作 → 当前墩；否则 → 最近一墩（事件优先，快照兜底） */
+const activeTrick = computed<TrickView | null>(() => {
+  const current = props.trick
+  if (current && ((current.plays?.length || 0) > 0 || (current.passed?.length || 0) > 0)) {
+    return current
   }
-  const cardWidth = resolvedCardWidth.value
-  const cardHeight = Math.round(cardWidth * CARD_ASPECT)
-  const next: Record<string, number> = {}
-  root.querySelectorAll<HTMLElement>('.exposed-slot').forEach((slot) => {
-    const key = ['top', 'left', 'right', 'self'].find((item) => slot.classList.contains(`exposed-${item}`))
-    if (!key) return
-    const perRow = Math.max(1, Math.floor((slot.clientWidth + CARD_GAP) / (cardWidth + CARD_GAP)))
-    const rows = Math.max(1, Math.floor((slot.clientHeight - LABEL_HEIGHT + CARD_GAP) / (cardHeight + CARD_GAP)))
-    next[key] = perRow * rows
-  })
-  capacity.value = next
-}
-
-onMounted(() => {
-  recomputeCapacity()
-  if (!zoneRoot.value) return
-  capacityObserver = new ResizeObserver(() => recomputeCapacity())
-  capacityObserver.observe(zoneRoot.value)
-  window.addEventListener('resize', recomputeCapacity)
-})
-
-/** 显式牌宽变化（两端切换 / 断点变化）后重算每格容量 */
-watch(resolvedCardWidth, () => {
-  recomputeCapacity()
-  window.setTimeout(recomputeCapacity, 30)
-})
-
-onBeforeUnmount(() => {
-  capacityObserver?.disconnect()
-  capacityObserver = null
-  window.removeEventListener('resize', recomputeCapacity)
+  return props.lastTrick || null
 })
 
 const zones = computed<Zone[]>(() => {
@@ -231,38 +201,48 @@ const zones = computed<Zone[]>(() => {
     { key: 'top', area: 'exposed-top', seat: (base + 2) % 4 },
     { key: 'left', area: 'exposed-left', seat: (base + 3) % 4 }
   ]
+  const trick = activeTrick.value
+  const plays = trick?.plays || []
+  const passedSeats = new Set((trick?.passed || []).map((seat) => Number(seat)))
+  const lastPlay = plays.length ? plays[plays.length - 1] : null
+  const lastCard = lastPlay?.cards?.length ? lastPlay.cards[lastPlay.cards.length - 1] : null
+
   return order.map((slot) => {
     const seatView = props.seats[slot.seat]
     const name = nameOf(slot.seat)
     const occupied = Boolean(seatView?.occupied)
     const bright = new Set(seatView?.bright_cards || [])
-    const played = view.value.played_by_seat[slot.seat] || []
-    const captured = view.value.captured_by_seat[slot.seat] || []
-    const cards: string[] = []
-    for (const card of [...played, ...captured]) {
-      if (!cards.includes(card)) cards.push(card)
+    const passed = passedSeats.has(slot.seat)
+
+    // 每席只显示本轮最后一次动作：已过则只给「过」，不显示更早出牌
+    let cards: string[] = []
+    if (!passed) {
+      for (let index = plays.length - 1; index >= 0; index -= 1) {
+        if (Number(plays[index].seat) === slot.seat) {
+          cards = [...(plays[index].cards || [])]
+          break
+        }
+      }
     }
-    // 掼蛋贡牌 / 双扣底牌不在「已打出 / 已收」里，单独补进来
+
+    // 专属行：明亮牌 / 分牌归属（收到者）/ 贡牌还贡 / 底牌
     const extras: string[] = []
-    for (const [card] of tributeBySeat.value.get(slot.seat) || []) extras.push(card)
+    const pushExtra = (card: string | null | undefined) => {
+      if (!card) return
+      const value = String(card)
+      if (!extras.includes(value)) extras.push(value)
+    }
+    for (const card of seatView?.bright_cards || []) pushExtra(card)
+    // 拱猪分牌归属按收到者单独成行（自家收获行 U4 再拆分）；升级(双扣)的
+    // `point` 分牌属于按局累计收牌，不在牌桌铺开（仅结算/回放使用）
+    for (const item of scoreBySeat.value.get(slot.seat) || []) {
+      if (item.kind !== 'point') pushExtra(item.card)
+    }
+    for (const [card] of tributeBySeat.value.get(slot.seat) || []) pushExtra(card)
     if (props.dealerSeat === slot.seat) {
-      for (const card of props.bottomCards || []) extras.push(card)
+      for (const card of props.bottomCards || []) pushExtra(card)
     }
-    for (const card of extras) {
-      if (!cards.includes(card)) cards.push(card)
-    }
-    // 分牌（猪/羊/红桃/变压器等）优先占位：容量不够时只折叠普通牌，分牌一张都不藏
-    const marked = new Set(cards.filter((card) => scoreBySeat.value.get(slot.seat)?.has(card)))
-    const cap = capacity.value[slot.key] || 0
-    let shown = cards
-    if (cap && cards.length > cap) {
-      // 行首的 `+N` 计数也占一格，先让出位置，避免末张被挤到第二行只露半截
-      const budget = Math.max(1, cap - 1)
-      const others = cards.filter((card) => !marked.has(card))
-      const roomForOthers = Math.max(0, budget - marked.size)
-      const keptOthers = new Set(others.slice(Math.max(0, others.length - roomForOthers)))
-      shown = cards.filter((card) => marked.has(card) || keptOthers.has(card))
-    }
+
     return {
       key: slot.key,
       area: slot.area,
@@ -270,15 +250,20 @@ const zones = computed<Zone[]>(() => {
       name,
       occupied,
       isTurn: props.turn === slot.seat,
-      playedCount: view.value.played_counts[slot.seat] || played.length,
-      capturedCount: view.value.captured_counts[slot.seat] || captured.length,
       dimCount: seatView?.reveal?.dim || 0,
-      cards: shown.map((card) => ({
+      passed,
+      playCards: cards.map((card) => ({
         card,
         badges: badgesOf(slot.seat, card, bright),
-        prominent: marked.has(card)
+        prominent: scoreByCard.value.has(card),
+        highlight: card === lastCard && lastPlay?.seat === slot.seat
       })),
-      folded: cards.length - shown.length
+      extras: extras.map((card) => ({
+        card,
+        badges: badgesOf(slot.seat, card, bright),
+        prominent: scoreByCard.value.has(card),
+        highlight: false
+      }))
     }
   })
 })
@@ -286,16 +271,19 @@ const zones = computed<Zone[]>(() => {
 const remainingCards = computed(() =>
   props.seats.reduce((total, seat) => total + (seat.occupied ? seat.hand_count : 0), 0)
 )
-const trickNo = computed(() => props.trick?.trick_no ?? 0)
+const trickNo = computed(
+  () => props.trick?.trick_no ?? props.lastTrick?.trick_no ?? 0
+)
 const revealText = computed(() => {
   if (!props.reveal || !props.reveal.open) return ''
   return `已亮 ${props.reveal.revealed_total} 张`
 })
-const roleOf = (zone: Zone): string => (zone.key === 'self' ? '自己' : zone.key === 'top' ? '对家' : zone.key === 'left' ? '左家' : '右家')
+const roleOf = (zone: Zone): string =>
+  zone.key === 'self' ? '自己' : zone.key === 'top' ? '对家' : zone.key === 'left' ? '左家' : '右家'
 </script>
 
 <template>
-  <div ref="zoneRoot" class="exposed-zone" :class="compact ? 'exposed-zone-compact' : ''">
+  <div class="exposed-zone" :class="compact ? 'exposed-zone-compact' : ''">
     <div
       v-for="zone in zones"
       :key="zone.key"
@@ -304,27 +292,48 @@ const roleOf = (zone: Zone): string => (zone.key === 'self' ? '自己' : zone.ke
     >
       <p class="exposed-label" :title="`${roleOf(zone)} · ${zone.name}`">
         <span class="truncate">{{ zone.name }}</span>
-        <span class="exposed-counts">
-          出 {{ zone.playedCount }}
-          <span class="text-ink-300/35">/</span>
-          收 {{ zone.capturedCount }}
+        <span v-if="zone.passed" class="exposed-counts">· 过</span>
+        <span v-else-if="zone.playCards.length" class="exposed-counts">
+          · 本轮出 {{ zone.playCards.length }} 张
         </span>
         <span v-if="zone.dimCount > 0" class="text-amber-400/90" title="暗亮：只报张数，不出牌面">
           暗 ×{{ zone.dimCount }}
         </span>
       </p>
 
-      <div v-if="zone.cards.length" class="exposed-cards">
-        <span
-          v-if="zone.folded > 0"
-          class="exposed-folded"
-          :title="`放不下，已折叠最早打出的 ${zone.folded} 张（完整牌面看结算）`"
-        >
-          +{{ zone.folded }}
-        </span>
+      <div v-if="zone.passed || zone.playCards.length" class="exposed-cards">
+        <span v-if="zone.passed" class="exposed-pass">过</span>
+        <template v-else>
+          <div
+            v-for="item in zone.playCards"
+            :key="`${zone.seat}-play-${item.card}`"
+            class="relative"
+            :class="item.prominent ? 'exposed-card-score' : ''"
+          >
+            <CardFace
+              :card-key="item.card"
+              :width="cardWidth"
+              :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
+              :highlight="item.highlight"
+            />
+            <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
+              <CardBadge
+                v-for="badge in item.badges"
+                :key="`${badge.variant}-${badge.text}`"
+                :variant="badge.variant"
+                :text="badge.text"
+                :sign="badge.sign || 'none'"
+                :title="badge.title"
+              />
+            </span>
+          </div>
+        </template>
+      </div>
+
+      <div v-if="zone.extras.length" class="exposed-extras">
         <div
-          v-for="item in zone.cards"
-          :key="`${zone.seat}-${item.card}`"
+          v-for="item in zone.extras"
+          :key="`${zone.seat}-extra-${item.card}`"
           class="relative"
           :class="item.prominent ? 'exposed-card-score' : ''"
         >
@@ -332,7 +341,6 @@ const roleOf = (zone: Zone): string => (zone.key === 'self' ? '自己' : zone.ke
             :card-key="item.card"
             :width="cardWidth"
             :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
-            :dim="!item.prominent"
           />
           <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
             <CardBadge

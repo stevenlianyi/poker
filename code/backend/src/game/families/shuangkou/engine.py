@@ -42,7 +42,7 @@ from game.base import (
     makeEvent,
 )
 from game.cards import cardText, deal, indexByID, shuffle, sortHand
-from game.exposed import exposedView
+from game.exposed import exposedView, lastTrickView
 from game.families.shuangkou import bidding as biddingMod
 from game.families.shuangkou.bidding import BID_FLIP, BiddingState, flipTrump
 from game.families.shuangkou.bottom import (
@@ -112,6 +112,8 @@ class ShuangkouRound:
     last_winner: int | None = None
     last_lead_count: int = 0
     corrected: list = field(default_factory=list)
+    # 最近一墩已结算的公开视图（04 §9.6，U3）；无已完成墩时为 None
+    last_trick: dict | None = None
 
 
 class ShuangkouEngine(RuleEngine):
@@ -304,6 +306,7 @@ class ShuangkouEngine(RuleEngine):
                 "seats": [],
                 "legal": {"actions": []},
                 "trick": None,
+                "last_trick": None,
                 "reveal": None,
                 "exposed": exposedView(played=[]),
                 "level_no": self.session.currentLevel(),
@@ -344,6 +347,7 @@ class ShuangkouEngine(RuleEngine):
             "seats": seatsView,
             "legal": self.legal_actions(viewer) if viewer is not None else {"actions": []},
             "trick": self._trickView(),
+            "last_trick": rnd.last_trick,
             "reveal": None,
             "exposed": self._exposedView(),
             "level_no": rnd.level,
@@ -786,6 +790,17 @@ class ShuangkouEngine(RuleEngine):
         winnerSeat = rnd.plays[winnerIndex]["seat"]
         trickCards = [card for play in rnd.plays for card in play["cards"]]
         points = trickPoints(trickCards)
+        rnd.last_trick = lastTrickView(
+            trickNo=rnd.trick_no,
+            leadSeat=rnd.lead_seat,
+            winnerSeat=winnerSeat,
+            winnerTeamNo=teamOf(winnerSeat),
+            points=points,
+            plays=[
+                {"seat": play["seat"], "cards": [card.id for card in play["cards"]]}
+                for play in rnd.plays
+            ],
+        )
         rnd.captured[winnerSeat].extend(trickCards)
         if teamOf(winnerSeat) != teamOf(rnd.dealer_seat):
             rnd.defender_points += points
@@ -1033,5 +1048,6 @@ class ShuangkouEngine(RuleEngine):
                 "last_winner": rnd.last_winner,
                 "last_lead_count": rnd.last_lead_count,
                 "corrected": list(rnd.corrected),
+                "last_trick": rnd.last_trick,
             }
         return state

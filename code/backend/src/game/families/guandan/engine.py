@@ -42,7 +42,7 @@ from game.base import (
     makeEvent,
 )
 from game.cards import buildDeck, cardText, cardsText, deal, indexByID, shuffle, sortHand
-from game.exposed import exposedView
+from game.exposed import exposedView, lastTrickView
 from game.families.guandan import tribute as tributeMod
 from game.families.guandan.follow import (
     enumerateFollows,
@@ -101,6 +101,8 @@ class GuandanRound:
     passes_made: int = 0
     # 本局各席已打出的牌：摊牌区与重连补齐都用它（05 §4.5.5）
     played: list[list] = field(default_factory=list)
+    # 最近一墩已结算的公开视图（04 §9.6，U3）；无已完成墩时为 None
+    last_trick: dict | None = None
 
 
 class GuandanEngine(RuleEngine):
@@ -333,6 +335,7 @@ class GuandanEngine(RuleEngine):
                 "seats": [],
                 "legal": {"actions": []},
                 "trick": None,
+                "last_trick": None,
                 "exposed": exposedView(played=[]),
                 "level_no": self.session.levelInPlay(),
                 "wild": self._wildView(),
@@ -384,6 +387,7 @@ class GuandanEngine(RuleEngine):
             "seats": seatsView,
             "legal": self.legal_actions(viewer) if viewer is not None else {"actions": []},
             "trick": self._trickView(),
+            "last_trick": rnd.last_trick,
             "exposed": self._exposedView(),
             "level_no": rnd.level,
             "wild": self._wildView(),
@@ -833,6 +837,18 @@ class GuandanEngine(RuleEngine):
         rnd = self.round
         last = rnd.last_play or {"seat": rnd.turn}
         winnerSeat = int(last["seat"])
+        rnd.last_trick = lastTrickView(
+            trickNo=rnd.trick_no,
+            leadSeat=rnd.lead_seat,
+            winnerSeat=winnerSeat,
+            winnerTeamNo=teamOf(winnerSeat),
+            points=0,
+            plays=[
+                {"seat": play["seat"], "cards": [card.id for card in play["cards"]]}
+                for play in rnd.plays
+            ],
+            passed=rnd.passed,
+        )
 
         # 接风：出完最后一手且其余全部 Pass → 其对家领出（07 §3.8）
         leadSeat = winnerSeat
@@ -1094,5 +1110,6 @@ class GuandanEngine(RuleEngine):
                 "tributed": [dict(item) for item in rnd.tributed],
                 "returned": [dict(item) for item in rnd.returned],
                 "reports": {str(seat): count for seat, count in rnd.reports.items()},
+                "last_trick": rnd.last_trick,
             }
         return state

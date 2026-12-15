@@ -14,7 +14,7 @@
 
 from __future__ import annotations
 
-__all__ = ["SEAT_COUNT", "exposedView", "seatLists"]
+__all__ = ["SEAT_COUNT", "exposedView", "lastTrickView", "seatLists"]
 
 SEAT_COUNT = 4
 
@@ -38,4 +38,28 @@ def exposedView(*, played, captured=None, scoreCards=None) -> dict:
         "played_counts": [len(item) for item in playedBySeat],
         "captured_counts": [len(item) for item in capturedBySeat],
         "score_cards": [dict(item) for item in (scoreCards or ())],
+    }
+
+
+def lastTrickView(*, trickNo, leadSeat, winnerSeat, winnerTeamNo, points, plays, passed=None) -> dict:
+    """最近一墩已结算的公开视图（04 §9.6、05 §4.5.5）。
+
+    形状：`{trick_no, lead_seat, winner_seat, winner_team_no, points,
+    plays:[{seat,cards}], passed:[seat]}`。`passed` 仅掼蛋有意义（本轮已过座位），
+    其余族给空数组；不包含任何未公开手牌。
+    """
+    return {
+        "trick_no": int(trickNo),
+        "lead_seat": leadSeat,
+        "winner_seat": winnerSeat,
+        "winner_team_no": int(winnerTeamNo),
+        "points": int(points),
+        "plays": [
+            {
+                "seat": int(play["seat"]),
+                "cards": [str(card) for card in (play.get("cards") or ())],
+            }
+            for play in (plays or ())
+        ],
+        "passed": sorted({int(seat) for seat in (passed or ())}),
     }

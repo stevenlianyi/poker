@@ -31,7 +31,7 @@ from game.base import (
     makeEvent,
 )
 from game.cards import RANK_TWO, SUIT_CLUB, Card, buildDeck, cardText, deal, indexByID, shuffle, sortHand
-from game.exposed import exposedView
+from game.exposed import exposedView, lastTrickView
 from game.families.gongzhu.compare import isPair, trickWinner
 from game.families.gongzhu.reveal import (
     REVEAL_BRIGHT,
@@ -87,6 +87,8 @@ class GongzhuRound:
     )
     # 已显式「不亮牌」的座位（07 §2.5，I2）：按座位整局生效，只记表态、不改牌的三态
     reveal_skipped: set[int] = field(default_factory=set)
+    # 最近一墩已结算的公开视图（04 §9.6，U3）；无已完成墩时为 None
+    last_trick: dict | None = None
 
 
 class GongzhuEngine(RuleEngine):
@@ -284,6 +286,7 @@ class GongzhuEngine(RuleEngine):
                 "seats": [],
                 "legal": {"actions": []},
                 "trick": None,
+                "last_trick": None,
                 "reveal": None,
                 "exposed": exposedView(played=[]),
                 "match": self.session.asDict(),
@@ -324,6 +327,7 @@ class GongzhuEngine(RuleEngine):
             "seats": seatsView,
             "legal": self.legal_actions(viewer) if viewer is not None else {"actions": []},
             "trick": self._trickView(),
+            "last_trick": rnd.last_trick,
             "reveal": self._revealView(),
             "exposed": self._exposedView(),
             "match": self.session.asDict(),
@@ -732,6 +736,18 @@ class GongzhuEngine(RuleEngine):
         winnerIndex = trickWinner(leadSuit, plays)
         winnerSeat = rnd.plays[winnerIndex]["seat"]
         trickCards = [card for cards in plays for card in cards]
+        points = self._pointsOf(trickCards)
+        rnd.last_trick = lastTrickView(
+            trickNo=rnd.trick_no,
+            leadSeat=rnd.lead_seat,
+            winnerSeat=winnerSeat,
+            winnerTeamNo=0,
+            points=points,
+            plays=[
+                {"seat": play["seat"], "cards": [card.id for card in play["cards"]]}
+                for play in rnd.plays
+            ],
+        )
         rnd.captured[winnerSeat].extend(trickCards)
         rnd.suit_opened |= {card.suit for card in trickCards}
 
@@ -743,7 +759,7 @@ class GongzhuEngine(RuleEngine):
                     "lead_seat": rnd.lead_seat,
                     "winner_seat": winnerSeat,
                     "winner_team_no": 0,
-                    "points": self._pointsOf(trickCards),
+                    "points": points,
                     "cards": [
                         {"seat": play["seat"], "cards": [card.id for card in play["cards"]]}
                         for play in rnd.plays
@@ -914,5 +930,6 @@ class GongzhuEngine(RuleEngine):
                 "first_lead_seat": rnd.first_lead_seat,
                 "must_lead_club2": rnd.must_lead_club2,
                 "reveal_open": rnd.reveal_open,
+                "last_trick": rnd.last_trick,
             }
         return state
