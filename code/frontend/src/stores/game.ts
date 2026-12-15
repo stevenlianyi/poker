@@ -13,6 +13,8 @@ import {
 import { audioManager } from '../audio/audioManager'
 import { handleSoundEvent, handleSoundMessage, resetGameSounds } from '../audio/useGameSounds'
 import type {
+  BidEntry,
+  BidView,
   ChatMessage,
   ExposedView,
   GameFinished,
@@ -25,6 +27,7 @@ import type {
   Snapshot,
   TributeView,
   TrickView,
+  TrumpDeclarationView,
   TrumpView,
   WildView
 } from '../types'
@@ -157,6 +160,54 @@ function normalizeTrick(raw: unknown): TrickView | null {
   }
 }
 
+function normalizeBidEntry(raw: unknown): BidEntry | null {
+  if (!raw || typeof raw !== 'object') return null
+  const item = raw as Partial<BidEntry>
+  const seat = Number(item.seat)
+  if (!Number.isFinite(seat)) return null
+  return {
+    seat,
+    action: String(item.action || ''),
+    mode: String(item.mode || ''),
+    cards: Array.isArray(item.cards) ? item.cards.map((card) => String(card)) : [],
+    suit: item.suit === null || item.suit === undefined ? null : String(item.suit),
+    count: Number(item.count || 0),
+    no_trump: Boolean(item.no_trump),
+    label: String(item.label || '')
+  }
+}
+
+function seatList(raw: unknown, fallback: number[]): number[] {
+  if (!Array.isArray(raw)) return [...fallback]
+  const seats = raw
+    .map((seat) => Number(seat))
+    .filter((seat) => Number.isFinite(seat) && seat >= 0 && seat <= 3)
+  return [...new Set(seats)].sort((left, right) => left - right)
+}
+
+/** `bid` 只增不删：老快照/非亮主阶段缺失即 null（04 §9.6） */
+function normalizeBid(raw: unknown): BidView | null {
+  if (!raw || typeof raw !== 'object') return null
+  const data = raw as Partial<BidView>
+  const seats = seatList(data.seats, [0, 1, 2, 3])
+  const submitted = seatList(data.submitted, [])
+  const pending = Array.isArray(data.pending)
+    ? seatList(data.pending, seats.filter((seat) => !submitted.includes(seat)))
+    : seats.filter((seat) => !submitted.includes(seat))
+  const bids = Array.isArray(data.bids)
+    ? data.bids.map(normalizeBidEntry).filter((item): item is BidEntry => Boolean(item))
+    : []
+  return {
+    open: data.open !== false,
+    seats,
+    submitted,
+    pending,
+    bids,
+    deadline:
+      typeof data.deadline === 'number' && Number.isFinite(data.deadline) ? data.deadline : null
+  }
+}
+
 /** `exposed` 只增不删：老快照没有该段时给空壳，四席长度恒为 4 */
 function normalizeExposed(raw: unknown): ExposedView {
   const base = emptyExposed()
@@ -208,6 +259,7 @@ function normalizeSnapshot(raw: Record<string, unknown>): Snapshot {
     exposed: normalizeExposed(data.exposed),
     trick: normalizeTrick(data.trick),
     last_trick: normalizeTrick(data.last_trick),
+    bid: normalizeBid(data.bid),
     hand: Array.isArray(data.hand) ? [...data.hand] : [],
     legal: { actions: Array.isArray(data.legal?.actions) ? [...data.legal.actions] : [] },
     reveal: data.reveal || null,
@@ -245,6 +297,10 @@ export const useGameStore = defineStore('game', () => {
   const dimCards = ref<string[]>([])
   /** 上一墩（本地由 `event.trick_settled` 拼，重连后不补播） */
   const lastTrick = ref<TrickView | null>(null)
+  /** 亮主竞拍窗口（服务端快照 `bid` + `event.bid_opened` / `event.bid_submitted`） */
+  const bidLocalSubmitted = ref(false)
+  /** 最终定主（`event.trump_declared` 只接收一次；新一局发牌时清空） */
+  const trumpDeclaration = ref<TrumpDeclarationView | null>(null)
   /** 最近一墩：事件 `lastTrick` 优先，缺失时退回快照 `last_trick`（05 §4.5.5） */
   const recentTrick = computed<TrickView | null>(
     () => lastTrick.value || snapshot.value?.last_trick || null
@@ -294,6 +350,41 @@ export const useGameStore = defineStore('game', () => {
   /** 升级(双扣)：亮主 / 反主候选（服务端已按可亮性枚举） */
   const legalBids = computed(() =>
     legal.value.filter((item) => item.action === 'reveal_trump' || item.action === 'counter_trump')
+  )
+  /** 升级(双扣)：亮主窗口（只读服务端；非 BID 阶段/null 时为 null） */
+  const bidView = computed<BidView | null>(() => snapshot.value?.bid || null)
+  /** 已提交座位：服务端 `bid.submitted` + 本人已发出但还没等到广播的乐观态 */
+  const bidSubmittedSeats = computed<number[]>(() => {
+    const view = bidView.value
+    if (!view) return []
+    const set = new Set(view.submitted)
+    if (bidLocalSubmitted.value && selfSeat.value !== null) set.add(selfSeat.value)
+    return [...set].sort((left, right) => left - right)
+  })
+  const bidPendingSeats = computed<number[]>(() => {
+    const view = bidView.value
+    if (!view) return []
+    const submitted = new Set(bidSubmittedSeats.value)
+    const seats = view.seats.length ? view.seats : [0, 1, 2, 3]
+    return seats.filter((seat) => !submitted.has(seat))
+  })
+  /** 本人是否已经提交亮主（含乐观态；提交后不可再改） */
+  const myBidSubmitted = computed(
+    () => selfSeat.value !== null && bidSubmittedSeats.value.includes(selfSeat.value)
+  )
+  /** 共享亮主 deadline 的剩余秒数（只读服务端 bid.deadline / snapshot.deadline） */
+  const bidDeadlineSeconds = computed(() => {
+    const value = bidView.value?.deadline ?? snapshot.value?.deadline
+    if (typeof value !== 'number' || !Number.isFinite(value)) return null
+    return Math.max(0, Math.ceil(value - nowMs.value / 1000))
+  })
+  /** 亮主可操作条件：BID 阶段不看 `turn`（`turn` 为 null），只看本人未提交且有服务端候选 */
+  const canBid = computed(
+    () =>
+      phase.value === 'bid' &&
+      selfSeat.value !== null &&
+      !myBidSubmitted.value &&
+      legalBids.value.length > 0
   )
   /** 升级(双扣)：扣底动作（只给庄家，`count` 是必须扣回的张数） */
   const legalBury = computed(() => legal.value.filter((item) => item.action === 'bury_bottom'))
@@ -431,8 +522,15 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function applySnapshot(raw: Record<string, unknown>): void {
+    const previousRound = snapshot.value?.round_no
     const next = normalizeSnapshot(raw)
     snapshot.value = next
+    // 快照是服务端权威状态：亮主窗口/已提交以快照覆盖本地（含乐观提交态）
+    bidLocalSubmitted.value = false
+    // 新一局或新的亮主窗口开启：丢弃上一局最终定主条；同一局扣底阶段重连可保留已收到的定主
+    if (next.bid || (typeof previousRound === 'number' && next.round_no !== previousRound)) {
+      trumpDeclaration.value = null
+    }
     // 快照整包覆盖（04 §9.7）：服务端给出 `last_trick`（含 null）时同步最近一墩，
     // 老快照没有该字段则保留事件拼出的 `lastTrick` 降级使用
     if (Object.prototype.hasOwnProperty.call(raw, 'last_trick')) {
@@ -489,6 +587,9 @@ export const useGameStore = defineStore('game', () => {
         view.result = null
         lastTrick.value = null
         view.last_trick = null
+        view.bid = null
+        bidLocalSubmitted.value = false
+        trumpDeclaration.value = null
         dimCards.value = []
         actionError.value = ''
         if (!silent) flash('开局，发牌中', 'info')
@@ -498,6 +599,9 @@ export const useGameStore = defineStore('game', () => {
       case 'event.dealt': {
         view.trick = null
         view.last_trick = null
+        view.bid = null
+        bidLocalSubmitted.value = false
+        trumpDeclaration.value = null
         view.result = null
         view.exposed = emptyExposed()
         lastTrick.value = null
@@ -509,8 +613,12 @@ export const useGameStore = defineStore('game', () => {
       }
       case 'event.phase_changed': {
         view.phase = String(data.phase || view.phase || '')
-        if (data.turn_seat !== undefined) view.turn = Number(data.turn_seat)
+        if (data.turn_seat !== undefined) {
+          // BID 阶段服务端显式下发 turn_seat=null（无单一行动座位）；不能用 Number(null)=0
+          view.turn = data.turn_seat === null ? null : Number(data.turn_seat)
+        }
         view.deadline = typeof data.deadline === 'number' ? data.deadline : null
+        if (view.phase !== 'bid') view.bid = null
         requestRefresh()
         break
       }
@@ -722,17 +830,91 @@ export const useGameStore = defineStore('game', () => {
         break
       }
       case 'event.auto_action': {
-        if (!silent) flash('超时，已按规则自动出牌', 'warn')
+        if (!silent) {
+          if (view.phase === 'bid' || view.bid) {
+            // 亮主窗口到点：未提交座位由服务端按「不亮主」自动提交（07 §0.5/§1.3）
+            flash(`${seatName(seatNo)} 亮主超时，按不亮主`, 'warn')
+          } else {
+            flash('超时，已按规则自动出牌', 'warn')
+          }
+        }
         requestRefresh()
         break
       }
       /* ---- 升级(双扣)：亮主 / 扣底 / 抠底播报（只读服务端字段，不推断规则） ---- */
       case 'event.bid_opened': {
+        // 四家同时开放竞拍：初始化亮主窗口（无单一行动座位，turn 显式清空）
+        const seats = seatList(data.seats, [0, 1, 2, 3])
+        const deadline =
+          typeof data.deadline === 'number' && Number.isFinite(data.deadline)
+            ? data.deadline
+            : null
+        view.bid = {
+          open: true,
+          seats,
+          submitted: [],
+          pending: [...seats],
+          bids: [],
+          deadline
+        }
+        view.turn = null
+        view.deadline = deadline
+        bidLocalSubmitted.value = false
+        trumpDeclaration.value = null
         if (!silent) flash(`亮主开始 · 打 ${Number(data.level_no || 0)}`, 'action')
         requestRefresh()
         break
       }
+      case 'event.bid_submitted': {
+        // 每次提交（含不亮主/超时代提交）实时公开；只落服务端字段，不比较权重/时间
+        const current: BidView = view.bid || {
+          open: true,
+          seats: [0, 1, 2, 3],
+          submitted: [],
+          pending: [0, 1, 2, 3],
+          bids: [],
+          deadline: typeof view.deadline === 'number' ? view.deadline : null
+        }
+        const entry = normalizeBidEntry(data)
+        if (seatNo !== null && entry) {
+          const submitted = Array.isArray(data.submitted_seats)
+            ? seatList(data.submitted_seats, current.submitted)
+            : seatList([...current.submitted, seatNo], current.submitted)
+          const pending = Array.isArray(data.pending_seats)
+            ? seatList(data.pending_seats, current.pending)
+            : current.seats.filter((seat) => !submitted.includes(seat))
+          current.submitted = submitted
+          current.pending = pending
+          // 同一座位只保留一条公开提交（事件重发/增量重放不重复展示）
+          const index = current.bids.findIndex((item) => item.seat === entry.seat)
+          if (index >= 0) current.bids.splice(index, 1, entry)
+          else current.bids.push(entry)
+          current.open = true
+          view.bid = current
+          if (seatNo === selfSeat.value) bidLocalSubmitted.value = false
+          if (!silent) {
+            const label = entry.label || (entry.mode === 'skip' ? '不亮主' : '已提交')
+            flash(`${seatName(seatNo)} ${label}`, 'action')
+          }
+        }
+        requestRefresh()
+        break
+      }
       case 'event.trump_declared': {
+        // 亮主窗口关闭后服务端只发一次最终定主；重复事件不再接收/不重复播报
+        if (trumpDeclaration.value) break
+        trumpDeclaration.value = {
+          seat: seatNo,
+          mode: String(data.mode || ''),
+          suit: data.suit === null || data.suit === undefined ? null : String(data.suit),
+          no_trump: Boolean(data.no_trump),
+          cards: Array.isArray(data.cards) ? (data.cards as string[]).map((card) => String(card)) : [],
+          level_no: Number(data.level_no || 0),
+          label: String(data.label || '已定主')
+        }
+        view.bid = null
+        view.deadline = null
+        bidLocalSubmitted.value = false
         if (!silent) {
           const label = String(data.label || '已定主')
           flash(seatNo === null ? label : `${seatName(seatNo)} ${label}`, 'action')
@@ -874,6 +1056,8 @@ export const useGameStore = defineStore('game', () => {
       const code = String(data.code || '')
       const message = String(data.message || '操作失败')
       pendingDim = ''
+      // 提交被服务端拒绝时撤销本地的「已提交」乐观态，允许按最新 legal 重试
+      bidLocalSubmitted.value = false
       if (code === 'ROOM_CLOSED' || code === 'ROOM_NOT_FOUND') {
         roomGone.value = true
         closeSocket()
@@ -904,6 +1088,8 @@ export const useGameStore = defineStore('game', () => {
     dealing.value = false
     dimCards.value = []
     lastTrick.value = null
+    bidLocalSubmitted.value = false
+    trumpDeclaration.value = null
     firstLeadSeat.value = null
     aborted.value = false
     everOpened = false
@@ -972,6 +1158,8 @@ export const useGameStore = defineStore('game', () => {
     dealing.value = false
     dimCards.value = []
     lastTrick.value = null
+    bidLocalSubmitted.value = false
+    trumpDeclaration.value = null
     firstLeadSeat.value = null
     aborted.value = false
     everOpened = false
@@ -1037,8 +1225,15 @@ export const useGameStore = defineStore('game', () => {
 
   /** 升级(双扣)：亮主 / 反主（牌与动作一律取服务端 `legal`） */
   function bid(action: LegalAction): boolean {
+    if (action.action !== 'reveal_trump' && action.action !== 'counter_trump') return false
+    if (myBidSubmitted.value) return false
     actionError.value = ''
-    return send('game.action', { action: action.action, cards: action.cards || [] })
+    const ok = send('game.action', { action: action.action, cards: action.cards || [] })
+    if (ok) {
+      // 提交后立即禁用/置「已提交」，不等下一次快照；最终仍以服务端广播/快照为准
+      bidLocalSubmitted.value = true
+    }
+    return ok
   }
 
   /** 升级(双扣)：扣底——必须先选中服务端要求的张数 */
@@ -1116,6 +1311,13 @@ export const useGameStore = defineStore('game', () => {
     legalReveals,
     legalBids,
     legalBury,
+    bidView,
+    bidSubmittedSeats,
+    bidPendingSeats,
+    myBidSubmitted,
+    bidDeadlineSeconds,
+    canBid,
+    trumpDeclaration,
     trick,
     recentTrick,
     exposed,

@@ -24,7 +24,7 @@ const SILENT_TYPES = new Set([
   'event.ready_changed', 'event.seat_changed', 'event.phase_changed',
   'event.spectate_changed', 'event.room_closed', 'event.game_started',
   'event.reveal_opened', 'event.reveal_closed', 'event.bottom_buried',
-  'event.dealer_changed', 'event.tribute_opened'
+  'event.dealer_changed', 'event.tribute_opened', 'event.bid_submitted'
 ])
 
 /** 一局只播一次 settled（多赢家不叠加）；resetGameSounds() 清空 */

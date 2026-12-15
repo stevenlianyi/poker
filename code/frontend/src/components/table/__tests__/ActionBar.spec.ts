@@ -43,3 +43,46 @@ describe('U3 ActionBar：掼蛋过按钮', () => {
     expect(wrapper.find('.action-pass').text()).toBe('过牌')
   })
 })
+
+describe('U8 ActionBar：升级亮主竞拍', () => {
+  const BIDS: LegalAction[] = [
+    { action: 'reveal_trump', cards: ['S7#0'], label: '亮主 ♠7（黑桃）', count: 1, suit: 'S' },
+    { action: 'counter_trump', cards: [], label: '不亮主' }
+  ]
+
+  function mountBidBar(extra: Record<string, unknown> = {}) {
+    return mount(ActionBar, {
+      props: {
+        legal: BIDS,
+        interactive: true,
+        connected: true,
+        phase: 'bid',
+        ...extra
+      }
+    })
+  }
+
+  it('未提交时按服务端 legal 列出全部亮主/反主/不亮主候选（文案原样）', async () => {
+    const wrapper = mountBidBar()
+    const buttons = wrapper.findAll('.action-bid')
+    expect(buttons.map((button) => button.text())).toEqual(['亮主 ♠7（黑桃）', '不亮主'])
+    expect(buttons.every((button) => !button.attributes('disabled'))).toBe(true)
+    await buttons[1].trigger('click')
+    expect(wrapper.emitted('act')?.[0]?.[0]).toEqual(BIDS[1])
+  })
+
+  it('本人提交后按钮消失并置「已提交」（即使旧 legal 还在）', () => {
+    const wrapper = mountBidBar({ bidSubmitted: true })
+    expect(wrapper.findAll('.action-bid')).toHaveLength(0)
+    expect(wrapper.find('.action-bid-done').text()).toBe('已提交')
+    expect(wrapper.text()).toContain('已提交亮主，等待其他玩家')
+    expect(wrapper.text()).not.toContain('轮到你')
+  })
+
+  it('不可交互时亮主候选禁用', () => {
+    const wrapper = mountBidBar({ interactive: false })
+    const buttons = wrapper.findAll('.action-bid')
+    expect(buttons).toHaveLength(2)
+    expect(buttons.every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+  })
+})

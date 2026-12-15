@@ -11,6 +11,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 
+import ActionBar from '../../../components/table/ActionBar.vue'
 import HandCards from '../../../components/table/HandCards.vue'
 import { useGameStore } from '../../../stores/game'
 import type { TrumpView } from '../../../types'
@@ -192,6 +193,58 @@ describe('MobileRoomView 整理牌与排序（U5）', () => {
     await nextTick()
     expect(wrapper.findComponent(HandCards).props('sortMode')).toBe('suit')
     expect(game.snapshot?.hand).toEqual(HAND)
+    wrapper.unmount()
+  })
+})
+
+describe('MobileRoomView 亮主竞拍（U8）', () => {
+  const SKIP = { action: 'reveal_trump', cards: [], label: '不亮主' }
+
+  beforeEach(() => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    })) as unknown as typeof window.matchMedia
+    ws.sendMessage.mockClear()
+    ws.openSocket.mockClear()
+  })
+
+  it('BID 阶段 turn=null 可交互；compact 竞拍面板可见；本人提交后立即禁用', async () => {
+    const { wrapper, game } = await mountMobile('shuangkou', {
+      phase: 'bid',
+      turn: null,
+      bid: {
+        open: true,
+        seats: [0, 1, 2, 3],
+        submitted: [],
+        pending: [0, 1, 2, 3],
+        bids: [],
+        deadline: null
+      },
+      legal: { actions: [SKIP] }
+    })
+    game.connected = true
+    await nextTick()
+    const bar = wrapper.findComponent(ActionBar)
+    expect(bar.props('interactive')).toBe(true)
+    expect(bar.props('bidSubmitted')).toBe(false)
+    const panel = wrapper.find('.bid-panel')
+    expect(panel.exists()).toBe(true)
+    expect(panel.classes()).toContain('bid-panel-compact')
+    expect(panel.find('.bid-title').text()).toBe('亮主中 · 已提交 0/4')
+
+    ws.sendMessage.mockClear()
+    expect(game.bid(SKIP)).toBe(true)
+    await nextTick()
+    expect(bar.props('bidSubmitted')).toBe(true)
+    expect(bar.props('interactive')).toBe(false)
+    expect(wrapper.find('.bid-title').text()).toBe('亮主中 · 已提交 1/4')
     wrapper.unmount()
   })
 })

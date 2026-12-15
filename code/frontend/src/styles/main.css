@@ -1053,6 +1053,118 @@
     outline-offset: 1px;
   }
 
+  /* 升级(双扣)亮主竞拍面板（05 §4.5.3，U8）：毡面内层矩形中央，不遮手牌/动作条 */
+  .bid-panel {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 18;
+    display: flex;
+    width: min(92%, 560px);
+    max-height: calc(100% - 16px);
+    flex-direction: column;
+    gap: 4px;
+    transform: translate(-50%, -50%);
+    border: 1px solid rgba(201, 160, 99, 0.38);
+    border-radius: 12px;
+    background: rgba(7, 26, 18, 0.9);
+    padding: 8px 10px;
+    box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.85);
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .bid-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .bid-title {
+    min-width: 0;
+    font-weight: 600;
+    color: #f7f3e8;
+    white-space: nowrap;
+  }
+  .bid-deadline {
+    flex-shrink: 0;
+    color: #f0e4c8;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .bid-seats,
+  .bid-public {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 4px;
+    min-width: 0;
+  }
+  .bid-seat,
+  .bid-entry {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid rgba(247, 243, 232, 0.12);
+    border-radius: 999px;
+    padding: 1px 6px;
+    font-size: 10px;
+    line-height: 15px;
+    white-space: nowrap;
+  }
+  .bid-seat-done {
+    border-color: rgba(59, 158, 114, 0.55);
+    background: rgba(59, 158, 114, 0.12);
+    color: #b9e6d0;
+  }
+  .bid-seat-pending {
+    color: rgba(168, 191, 180, 0.72);
+  }
+  .bid-entry-seat {
+    flex-shrink: 0;
+    color: rgba(168, 191, 180, 0.7);
+  }
+  .bid-entry-label {
+    min-width: 0;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #f7f3e8;
+  }
+  .bid-empty {
+    margin: 0;
+    font-size: 10px;
+    line-height: 14px;
+    color: rgba(168, 191, 180, 0.6);
+  }
+  .bid-final {
+    position: absolute;
+    left: 50%;
+    top: 6px;
+    z-index: 18;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transform: translateX(-50%);
+    border: 1px solid rgba(201, 160, 99, 0.38);
+    border-radius: 999px;
+    background: rgba(7, 26, 18, 0.9);
+    padding: 1px 10px;
+    font-size: 11px;
+    line-height: 16px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .bid-final-title {
+    color: rgba(168, 191, 180, 0.66);
+  }
+  .bid-final-value {
+    color: #f7f3e8;
+  }
+
   .action-bar-shell {
     display: flex;
     align-items: center;

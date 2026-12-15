@@ -433,6 +433,47 @@ body {
   line-height: 1.2;
 }
 
+/* 升级(双扣)亮主竞拍（05 §4.9，U8）：信息在中央牌桌区内可见，不遮手牌/动作槽 */
+.m-table .bid-panel {
+  top: 4px;
+  width: calc(100% - 8px);
+  max-height: calc(100% - 8px);
+  gap: 2px;
+  transform: translateX(-50%);
+  border-radius: 10px;
+  padding: 4px 6px;
+}
+.m-table .bid-head {
+  font-size: 10px;
+  line-height: 12px;
+}
+.m-table .bid-deadline {
+  font-size: 9px;
+}
+.m-table .bid-seats,
+.m-table .bid-public {
+  gap: 2px 3px;
+}
+.m-table .bid-seat,
+.m-table .bid-entry {
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 11px;
+}
+.m-table .bid-entry-label {
+  max-width: 150px;
+}
+.m-table .bid-empty {
+  font-size: 9px;
+  line-height: 11px;
+}
+.m-table .bid-final {
+  top: 2px;
+  padding: 0 6px;
+  font-size: 9px;
+  line-height: 13px;
+}
+
 /* 座位小条：竖条与横条都用紧凑版，昵称可折行但不撑破 62px */
 .m-seat-bar {
   display: flex;

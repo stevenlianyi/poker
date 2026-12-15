@@ -119,7 +119,7 @@ describe('静默与去重（08 §3.1）', () => {
       'event.ready_changed', 'event.seat_changed', 'event.phase_changed',
       'event.spectate_changed', 'event.room_closed', 'event.game_started',
       'event.reveal_opened', 'event.reveal_closed', 'event.bottom_buried',
-      'event.dealer_changed', 'event.tribute_opened'
+      'event.dealer_changed', 'event.tribute_opened', 'event.bid_submitted'
     ]) {
       expect(keys(type, { seat: 0, phase: 'play' }, 0)).toEqual([])
     }

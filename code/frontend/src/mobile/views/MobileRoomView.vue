@@ -22,6 +22,7 @@ import ChatDrawer from '../../components/table/ChatDrawer.vue'
 import { previewSound } from '../../audio/audioManager'
 import { setSoundEnabled, setSoundVolume, soundPrefs } from '../../audio/soundPrefs'
 import ActionBar from '../../components/table/ActionBar.vue'
+import BidPanel from '../../components/table/BidPanel.vue'
 import ExposedZone from '../../components/table/ExposedZone.vue'
 import GameOverOverlay from '../../components/table/GameOverOverlay.vue'
 import HandCards from '../../components/table/HandCards.vue'
@@ -107,7 +108,12 @@ const spectateLimit = computed(() => game.spectate?.limit_per_seat || 10)
 const spectateCount = computed(() => game.spectate?.viewer_count || 0)
 const myReady = computed(() => Boolean(game.mySeat?.ready))
 const canStart = computed(() => game.isHost && game.seatedCount === 4 && game.everyoneReady)
-const canInteract = computed(() => game.connected && game.isMyTurn && !game.dealing)
+const canInteract = computed(() => {
+  if (!game.connected || game.dealing) return false
+  // 亮主竞拍：四家同时可提交，不看单座位 turn（BID 阶段 turn=null）
+  if (game.phase === 'bid') return game.canBid
+  return game.isMyTurn
+})
 const playable = computed(() => [...game.playableCards])
 const isGroupOwner = computed(() => game.viewer.member_role === 'OWNER')
 const canEndGame = computed(() => game.canEndGame && game.status !== 'waiting')
@@ -466,6 +472,17 @@ onBeforeUnmount(() => {
             layout="compact"
           />
 
+          <BidPanel
+            v-if="game.bidView?.open || (game.phase === 'bottom' && game.trumpDeclaration)"
+            :bid="game.bidView"
+            :submitted-seats="game.bidSubmittedSeats"
+            :pending-seats="game.bidPendingSeats"
+            :deadline-seconds="game.bidDeadlineSeconds"
+            :seats="game.seats"
+            :final="game.phase === 'bottom' ? game.trumpDeclaration : null"
+            compact
+          />
+
           <!-- 事件横幅 -->
           <div
             v-if="game.banner"
@@ -649,6 +666,7 @@ onBeforeUnmount(() => {
         :phase="game.phase"
         :dealing="game.dealing"
         :is-spectator="isSpectator"
+        :bid-submitted="game.myBidSubmitted"
         :reason="game.actionError"
         :connection-detail="game.connectionDetail"
         @act="act"

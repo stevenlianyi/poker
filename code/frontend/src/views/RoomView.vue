@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { CheckCircle2, ClipboardList, Eye, Home, MessageSquare, Play, RefreshCw, Timer } from 'lucide-vue-next'
 
 import ActionBar from '../components/table/ActionBar.vue'
+import BidPanel from '../components/table/BidPanel.vue'
 import ChatDrawer from '../components/table/ChatDrawer.vue'
 import ExposedZone from '../components/table/ExposedZone.vue'
 import GameOverOverlay from '../components/table/GameOverOverlay.vue'
@@ -96,7 +97,12 @@ const startHint = computed(() => {
   if (!game.everyoneReady) return '还有人没有准备'
   return '4 人已就位，可以开始'
 })
-const canInteract = computed(() => game.connected && game.isMyTurn && !game.dealing)
+const canInteract = computed(() => {
+  if (!game.connected || game.dealing) return false
+  // 亮主竞拍：四家同时可提交，不看单座位 turn（BID 阶段 turn=null）
+  if (game.phase === 'bid') return game.canBid
+  return game.isMyTurn
+})
 const playable = computed(() => [...game.playableCards])
 const isGroupOwner = computed(() => game.viewer.member_role === 'OWNER')
 const showConnectionBanner = computed(
@@ -465,6 +471,16 @@ onBeforeUnmount(() => {
                 :family="game.room?.rule_family_code || ''"
               />
 
+              <BidPanel
+                v-if="game.bidView?.open || (game.phase === 'bottom' && game.trumpDeclaration)"
+                :bid="game.bidView"
+                :submitted-seats="game.bidSubmittedSeats"
+                :pending-seats="game.bidPendingSeats"
+                :deadline-seconds="game.bidDeadlineSeconds"
+                :seats="game.seats"
+                :final="game.phase === 'bottom' ? game.trumpDeclaration : null"
+              />
+
               <!-- 等待开局：内层矩形里的中央浮层（05 §4.5.3） -->
               <div v-if="isWaiting" class="felt-waiting">
                 <div
@@ -670,6 +686,7 @@ onBeforeUnmount(() => {
           :phase="game.phase"
           :dealing="game.dealing"
           :is-spectator="isSpectator"
+          :bid-submitted="game.myBidSubmitted"
           :reason="game.actionError"
           :connection-detail="game.connectionDetail"
           @act="act"

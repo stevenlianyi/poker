@@ -22,6 +22,8 @@ const props = withDefaults(
     phase?: string
     dealing?: boolean
     isSpectator?: boolean
+    /** 升级(双扣)亮主：本人已提交（服务端已确认或本地乐观禁用） */
+    bidSubmitted?: boolean
     /** 服务端错误/断线原因，常驻在按钮上方 */
     reason?: string
     connectionDetail?: string
@@ -33,6 +35,7 @@ const props = withDefaults(
     phase: '',
     dealing: false,
     isSpectator: false,
+    bidSubmitted: false,
     reason: '',
     connectionDetail: ''
   }
@@ -90,6 +93,12 @@ const matched = computed(
 )
 
 const disabled = computed(() => !props.connected || props.dealing)
+/** 亮主竞拍：本人已提交后按钮消失/禁用，绝不本地比较权重 */
+const bidDisabled = computed(() => disabled.value || !props.interactive || props.bidSubmitted)
+/** 亮主按钮只来自服务端 `legal`；本人已提交后不再渲染 */
+const visibleBids = computed(() =>
+  props.phase === 'bid' && props.bidSubmitted ? [] : bids.value
+)
 const canSubmit = computed(() => props.interactive && Boolean(matched.value) && !disabled.value)
 const submitLabel = computed(() => matched.value?.label || '出牌')
 
@@ -99,6 +108,9 @@ const reasonLine = computed(() => {
   if (props.dealing) return '发牌中…'
   if (props.reason) return props.reason
   if (props.phase === 'settled') return '本局已结算，等待房主开下一局'
+  if (props.phase === 'bid' && props.bidSubmitted) {
+    return '已提交亮主，等待其他玩家…'
+  }
   if (!props.legal.length) return '等待其他玩家'
   if (props.phase === 'reveal' && (reveals.value.length || skips.value.length)) {
     return '亮牌阶段：可明亮/暗亮，也可以点「不亮牌」放弃本局亮牌'
@@ -133,6 +145,12 @@ function isRevealSelected(item: LegalAction): boolean {
   return Boolean(card) && props.selected.includes(card as string)
 }
 
+/** 亮主候选：只转发服务端 legal 里的动作；提交后不可再改 */
+function actBid(item: LegalAction): void {
+  if (bidDisabled.value) return
+  emit('act', item)
+}
+
 /** 扣底按钮把当前选中带上，服务端仍会自己校验张数与归属 */
 function actBury(item: LegalAction): void {
   if (!buryReady.value) return
@@ -156,13 +174,20 @@ function actBury(item: LegalAction): void {
     </div>
 
     <div class="flex flex-wrap items-center justify-end gap-2">
+      <span
+        v-if="phase === 'bid' && bidSubmitted"
+        class="action-bid-done rounded-xl border border-gold-400/35 bg-gold-400/10 px-3 py-2 text-[13px] font-medium text-gold-100"
+        role="status"
+      >
+        已提交
+      </span>
       <button
-        v-for="item in bids"
-        :key="`bid-${item.action}-${(item.cards || []).join('-')}`"
+        v-for="item in visibleBids"
+        :key="`bid-${item.action}-${(item.cards || []).join('-')}-${item.label}`"
         type="button"
-        class="btn-ghost rounded-xl px-3 py-2 text-[13px] font-medium"
-        :disabled="disabled"
-        @click="emit('act', item)"
+        class="btn-ghost action-bid rounded-xl px-3 py-2 text-[13px] font-medium"
+        :disabled="bidDisabled"
+        @click="actBid(item)"
       >
         {{ item.label }}
       </button>

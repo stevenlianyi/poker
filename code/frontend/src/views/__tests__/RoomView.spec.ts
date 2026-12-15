@@ -8,8 +8,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 
+import ActionBar from '../../components/table/ActionBar.vue'
 import { useGameStore } from '../../stores/game'
 import RoomView from '../RoomView.vue'
 
@@ -72,7 +73,7 @@ function makeRouter() {
   })
 }
 
-async function mountRoom(family: string) {
+async function mountRoom(family: string, extra: Record<string, unknown> = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const game = useGameStore()
@@ -86,7 +87,8 @@ async function mountRoom(family: string) {
     hand,
     seats: [seat(0), seat(1), seat(2), seat(3)],
     legal,
-    room: { rule_family_code: family }
+    room: { rule_family_code: family },
+    ...extra
   } as never
   const router = makeRouter()
   await router.push('/')
@@ -151,4 +153,39 @@ describe('RoomView 整理牌按钮（改正 #16）', () => {
       wrapper.unmount()
     }
   )
+})
+
+describe('RoomView 亮主竞拍（U8）', () => {
+  const SKIP = { action: 'reveal_trump', cards: [], label: '不亮主' }
+
+  it('BID 阶段 turn=null 时仍可交互；本人提交后立即禁用并显示竞拍面板', async () => {
+    const { wrapper, game } = await mountRoom('shuangkou', {
+      phase: 'bid',
+      turn: null,
+      bid: {
+        open: true,
+        seats: [0, 1, 2, 3],
+        submitted: [],
+        pending: [0, 1, 2, 3],
+        bids: [],
+        deadline: null
+      },
+      legal: { actions: [SKIP] }
+    })
+    game.connected = true
+    await nextTick()
+    const bar = wrapper.findComponent(ActionBar)
+    expect(bar.props('interactive')).toBe(true)
+    expect(bar.props('bidSubmitted')).toBe(false)
+    expect(wrapper.find('.bid-title').text()).toBe('亮主中 · 已提交 0/4')
+    expect(wrapper.find('.bid-deadline').exists()).toBe(false)
+
+    ws.sendMessage.mockClear()
+    expect(game.bid(SKIP)).toBe(true)
+    await nextTick()
+    expect(bar.props('bidSubmitted')).toBe(true)
+    expect(bar.props('interactive')).toBe(false)
+    expect(wrapper.find('.bid-title').text()).toBe('亮主中 · 已提交 1/4')
+    wrapper.unmount()
+  })
 })

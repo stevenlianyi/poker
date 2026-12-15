@@ -516,6 +516,52 @@ export interface RevealView {
   allow_no_reveal?: boolean
 }
 
+/** 升级(双扣)亮主窗口里的一笔公开提交（04 §9.6 `bid.bids` / `event.bid_submitted`） */
+export interface BidEntry {
+  seat: number
+  /** `reveal_trump` / `counter_trump`（服务端动作 id） */
+  action: string
+  /** `reveal` / `counter` / `skip`（超时代提交也是 `skip`） */
+  mode: string
+  cards: string[]
+  suit: string | null
+  count: number
+  no_trump: boolean
+  /** 服务端直接给出的可展示文案（含「不亮主」） */
+  label: string
+}
+
+/**
+ * 升级(双扣)亮主竞拍窗口（04 §9.6，U7 快照 schema v6）。
+ *
+ * 只在 `PHASE_BID` 非空；`turn` 恒为 null（没有单一行动座位）。
+ * 前端只展示这份服务端状态，不本地计算权重/花色/时间/庄家。
+ */
+export interface BidView {
+  open: boolean
+  seats: number[]
+  /** 已提交座位（含不亮主/超时代提交） */
+  submitted: number[]
+  /** 尚未提交座位 */
+  pending: number[]
+  /** 已公开提交（按服务端收包顺序） */
+  bids: BidEntry[]
+  /** 整个亮主窗口共享的截止时间（epoch 秒）；限时关闭时为 null */
+  deadline: number | null
+}
+
+/** `event.trump_declared`：亮主窗口关闭后服务端给出的最终定主（只发一次） */
+export interface TrumpDeclarationView {
+  seat: number | null
+  /** `reveal` / `counter` / `flip`（无人亮主翻底） */
+  mode: string
+  suit: string | null
+  no_trump: boolean
+  cards: string[]
+  level_no: number
+  label: string
+}
+
 export interface MatchRank {
   seat: number
   total: number
@@ -607,6 +653,8 @@ export interface Snapshot {
   trick: TrickView | null
   /** 最近一墩已结算的公开牌面（U3，`SNAPSHOT_SCHEMA_VERSION` = 5）；无已完成墩时为 null */
   last_trick?: TrickView | null
+  /** 升级(双扣)亮主竞拍窗口（U7，`SNAPSHOT_SCHEMA_VERSION` = 6）；仅 BID 阶段非空 */
+  bid?: BidView | null
   /** 按席位摊开的已公开牌面（05 §4.5.5）；老快照可能没有该字段 */
   exposed?: ExposedView | null
   bottom?: { count: number; buried: boolean; score?: number | null } | null
