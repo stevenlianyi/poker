@@ -12,12 +12,12 @@
 | 1 | [01-系统架构设计.md](01-系统架构设计.md) | 分层与调用方向、目录映射、账号链路、群上下文、数据访问红线、连接池、内存边界、部署拓扑、日志与健康检查 | 草案 v0.1（2026-12-12；S4 群上下文口径已回写） |
 | 2 | [02-数据库设计.md](02-数据库设计.md) | `USER_BASIC` + 14 张 `pk_*` 字段定义、索引、JSON 列、生成/合并流程、种子 | 草案 v0.1（2026-12-12；S4 成员软删/群主转让口径已回写） |
 | 3 | [03-规则族设计.md](03-规则族设计.md) | 三族注册（`shuangkou` / `gongzhu` / `guandan`）、capability、引擎契约、模板 schema、快照、预置模板 | 草案 v0.1（2026-12-12） |
-| 4 | [04-协议设计.md](04-协议设计.md) | REST 资源与落地表、认证、WS 信封与快照、三族事件、错误码、6 位邀请码、观战与客队权限 | 草案 v0.3（2026-12-14；V 批次：亮主同时竞拍事件与快照段） |
-| 5 | [05. UI设计规范.md](05.%20UI设计规范.md) | 设计系统（默认配色）、页面规格、牌面规格、响应式、牌桌交互 | 草案 v0.5（2026-12-14；V 批次：无群大厅邀请码入口、同时竞拍亮主；补充整理牌顺子成列/拖拉机不竖排） |
-| 6 | [06-实施计划.md](06-实施计划.md) | S1–S15 交付物与验收、测试矩阵、发版与回滚 | 草案 v0.3（2026-12-14；插入 V 批次 §18B） |
+| 4 | [04-协议设计.md](04-协议设计.md) | REST 资源与落地表、认证、WS 信封与快照、三族事件、错误码、6 位邀请码、观战与客队权限 | 草案 v0.4（2026-12-15；U 批次（原 V 批次并入 U6–U9）：亮主同时竞拍事件与快照段） |
+| 5 | [05. UI设计规范.md](05.%20UI设计规范.md) | 设计系统（默认配色）、页面规格、牌面规格、响应式、牌桌交互 | 草案 v0.6（2026-12-15；U 批次：无群大厅邀请码入口、同时竞拍亮主；整理牌顺子成列/拖拉机不竖排；原 V 批次并入 U6–U9） |
+| 6 | [06-实施计划.md](06-实施计划.md) | S1–S15 交付物与验收、测试矩阵、发版与回滚 | 草案 v0.4（2026-12-15；U 批次 §18A 并入原 V 批次为 U6–U9） |
 | 7 | [07-规则细则.md](07-规则细则.md) | **三个玩法的逐条规则**（牌具、牌型、比较器、计分、结算、边界、金用例）——语义唯一权威 | v0.5.0（2026-12-14；升级亮主改为四家同时竞拍/新权重/首局庄家） |
 | 8 | [08-音效规划.md](08-音效规划.md) | 音效键、事件触发、优先级、并发降级、资源规格与缓存（音效唯一权威） | 草案 v0.3（2026-12-14；S14A 合成音 + `voice-xiaoyi` 报牌人声已回写） |
-| 9 | [step-prompts.md](step-prompts.md) | 分步实施提示语（S0–S15，含插入步骤 S14A/I0–I6/I3A/U0–U6/V0–V4）：每步单独开一个对话，含前置、必读、任务、验收与硬约束 | v0.3（2026-12-14；V0 文档完成、V1–V4 待开始；桌面端 U1–U4 已完成、U5–U6 待开始） |
+| 9 | [step-prompts.md](step-prompts.md) | 分步实施提示语（S0–S15，含插入步骤 S14A/I0–I6/I3A/U0–U9；原 V1–V4 已并入 U6–U9，V0 为历史文档立项）：每步单独开一个对话，含前置、必读、任务、验收与硬约束 | v0.4（2026-12-15；桌面端 U1–U4 已完成、U5–U9 待开始；V0 历史已完成） |
 
 ## 权威来源（禁止跨文档复制字段表）
 
@@ -81,7 +81,7 @@ WebSocket 入口固定 `/ws`（生产 `/pokerws`），握手参数固定 `token`
 - 客户端 → 服务端（10）：`ping`、`state.resync`、`seat.ready`、`seat.leave`、`game.start`、`game.next`、`game.finish`、`game.action`、`spectate.target`、`chat.send`。
 - 服务端会话（6）：`room.welcome`、`state.snapshot`、`state.delta`、`chat.message`、`error`、`pong`。
 - 通用事件（14）：`event.seat_changed`、`event.ready_changed`、`event.game_started`、`event.dealt`、`event.phase_changed`、`event.turn_changed`、`event.played`、`event.passed`、`event.trick_settled`、`event.round_settled`、`event.game_finished`、`event.room_closed`、`event.spectate_changed`、`event.auto_action`。
-- 升级(双扣)（6）：`event.bid_opened`、`event.bid_submitted`（V 批次新增）、`event.trump_declared`、`event.bottom_buried`、`event.bottom_revealed`、`event.dealer_changed`。
+- 升级(双扣)（6）：`event.bid_opened`、`event.bid_submitted`（U 批次 U7 新增，原 V 批次）、`event.trump_declared`、`event.bottom_buried`、`event.bottom_revealed`、`event.dealer_changed`。
 - 拱猪（5）：`event.reveal_opened`、`event.revealed`、`event.reveal_forced`、`event.reveal_skipped`、`event.reveal_closed`。
 - 掼蛋（5）：`event.tribute_opened`、`event.tributed`、`event.returned`、`event.tribute_resisted`、`event.ace_result`。
 - 动作 id（9，`game.action.action`）：`reveal_trump`、`counter_trump`、`bury_bottom`、`reveal`、`reveal_skip`、`tribute`、`return_tribute`、`play`、`pass`。
@@ -109,7 +109,7 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 - 协议版本 `v=1`；分页参数 `limit` + `before_id`；单页上限 100。
 - 牌实例 ID 格式 `{card_key}#{deck_index}`；56 个 `card_key` 见 05 §5.1。
 - 金用例计数口径 **62 条**（07 §5.4）。
-- 快照字段 `last_trick`（U3 新增，**已落地**）与 `bid`（V2 新增，04 §9.6）只增不删；`exposed` 保留。两者各使 `SNAPSHOT_SCHEMA_VERSION` 当前值 +1（**当前代码 5**：基线 4 + U3；V2 的 `bid` 落地后再 +1，全部落地后为 6），按落地顺序回写。
+- 快照字段 `last_trick`（U3 新增，**已落地**）与 `bid`（U7 新增，原 V2；04 §9.6）只增不删；`exposed` 保留。两者各使 `SNAPSHOT_SCHEMA_VERSION` 当前值 +1（**当前代码 5**：基线 4 + U3；U7 的 `bid` 落地后再 +1，全部落地后为 6），按落地顺序回写。
 - 音效静态路径 `/pokerapp/audio/sfx/` 与 25 个键名文件名一一对应（08 §3/§6），改名即为破坏性变更；追加的报牌人声目录 `/pokerapp/audio/voice-xiaoyi/`（与 `/pokermobile/audio/voice-xiaoyi/` 同源，`manifest.json` + 205 条 MP3）文件名按 `{category}_{idx}.mp3` 冻结，`voiceMap.ts` 按 id 引用，改名同为破坏性变更。
 
 ## 未决问题（❓，均有安全默认值，不阻塞 S1）
@@ -197,4 +197,4 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 | 2026-12-15 | **U1 桌面手牌竖列叠放**（`feat(U1): stack hand cards in vertical columns`）：新增 `utils/handColumns.ts` 列模型（按当前排序相邻同点数成列、列内 `♠♥♣♦`→副号、主牌档按分段、花色档不跨花色合并），`HandCards.vue` 改为竖列叠放（列内最多 5 张、优先露主/亮/配/分角标、`×N` 展开逐张选、折叠点击同 `card_key` 全副本、←→/Space/Enter/Esc、中文 aria），`main.css` 删除 `hand-fan-*` 与 `.hand-scroll` 横滚并新增 `.hand-columns` 列间压缩/两行折列/`×N` 层级，`RoomView.vue` 以 ResizeObserver 实测写入 `--action-float-bottom` 保证动作条与自家小条/手牌区 ≥10px。05 §4.5.1/§4.5.4/§7 回写实测常量（步距 20/22px、手牌行高 116.8–204.8px、动作条 276px/251px）；改正 #12/#13 标桌面已实现、手机待 U5。`npm test`（41）、`npm run build`、`npm run build:mobile` 通过；三族 2 副牌 1440/1280/1024/768 实测无横向/整页纵向滚动，`×8` 展开逐张选与 52 列两行折列通过。 |
 | 2026-12-15 | **U2 桌面整理牌按钮**（`feat(U2): organize hand button`）：`RoomView.vue` 自家小条排序 chip 之后新增「整理牌」按钮（三族显示，`aria-pressed` 表示整理态，`.organize-btn`）；`HandCards.vue` 新增受控 `organized`/`straightOrganize` props，整理态切换时收起全部展开列、丢弃已不在手牌的选中 ID，不碰排序/牌 ID/`legal`/WS；`utils/handColumns.ts` 新增 `buildOrganizedHandColumns`：仅掼蛋把整条自然顺子压成一列（≥5 个相邻点数各取一张，A 可首尾，逢人配不补位，同一段只取一条，余下副本留同点数竖列），拖拉机/连对仍按同点数竖列，列内与列序按当前排序档；05 §4.5.4 回写实现口径，改正 #16 标桌面已实现、手机待 U5。新增 DOM/RoomView 测试覆盖按钮位置、顺子成列、拖拉机不竖排、展开列收起、选中保留、无网络动作；`npm test`（60）、`npm run build` 通过。 |
 | 2026-12-15 | **U3 摊牌区只显示最后一轮 + 掼蛋「过」**（`feat(U3): last-trick table display and guandan pass`）：三族引擎 `_resolveTrick` 保存最近一墩公开视图（各族 round 新增 `last_trick`；`game/exposed.py` 新增 `lastTrickView`），`public_state()`/`snapshot.py` 顶部透传 `last_trick`，`SNAPSHOT_SCHEMA_VERSION` 4→5，`exposed` 与结算/回放不变；前端 `types.ts`/`stores/game.ts` 读 `last_trick` 与 `trick.passed`（`event.passed` 记入当前墩、`event.trick_settled` 把过标记带进 `lastTrick` 并清空当前墩、新一墩首张 `event.played` 整墩替换、快照 `last_trick` 重连兜底、接风优先 `next_lead_seat`）；`ExposedZone.vue` 改为当前墩/最近一墩，每席只显示本轮最后一次动作，掼蛋 `.exposed-pass`「过」替代其更早出牌，删除累计 `played_by_seat`/`captured_by_seat` 铺牌与容量 `+N` 折叠（无横向滚动），拱猪明亮/分牌归属、掼蛋贡牌/还贡、双扣底牌走 `.exposed-extras` 专属行（双扣 `point` 分牌不铺累计）；`ActionBar.vue` 把 `pass` 提为显式次级按钮（文案取服务端 `label`，领出不下发即不显示）；`RoomView`/`MobileRoomView` 传 `recentTrick` 给 `ExposedZone`/`TrickArea`。05 §4.5.5、04 §9.6、改正 #14 与本文件状态表回写。新增后端 `test_last_trick.py` 与前端 `stores/game.spec.ts`、`ExposedZone.spec.ts`、`ActionBar.spec.ts`、`TrickArea.spec.ts`；`pytest -q`（518 passed / 5 skipped）、`npm test`（77）、`npm run build`、`npm run build:mobile` 通过。手机端最终版式留 U5。 |
-| 2026-12-15 | **U4 拱猪自家收获行**（`feat(U4): gongzhu captured score row`）：`ExposedZone.vue` 增加 `family` 入参（`RoomView`/`MobileRoomView` 传 `room.rule_family_code`），仅 `gongzhu` 渲染分牌行；新增 `components/table/ScoreCardRow.vue` 与 `utils/scoreRow.ts`，自家已收分牌以 `CardFace` + `score-chip`（正负分/变压器「变」、`title` 中文牌名与分值）显示在自家方位本轮出牌行下方的「我的收获」独立行（`.exposed-harvest`），只消费 `exposed.score_cards` 中的 `pig/sheep/transformer/heart`，非分牌与暗亮牌面不渲染；他家分牌按收到者显示在各自方位 `.exposed-score-row`，已收分牌不再在 `.exposed-extras` 明亮行重复。默认并排完整牌面，容器实测宽度不足时按 `layoutScoreRow` 计算步距横向叠放（后一张压前一张右侧，最小步距 `max(12px, round(牌宽×0.4))`、桌面 40px 牌最小 16px），不横滚、不换行；拱猪自家网格第 3 行 `auto`。`RoomView.vue` 按动作条实测高度写 `--exposed-bottom-pad`（兜底 72px/窄窗 60px），`ActionBar.vue` 原因列保底 160px（修复 768 窄窗亮牌阶段按钮换行盖住收获行）。05 §4.5.5、改正 #15、step-prompts 状态表与本文件回写。新增 `scoreRow.spec.ts` 与 `ExposedZone.spec.ts` U4 用例；`npm test`（85）、`npm run build`、`npm run build:mobile` 通过；真实引擎+构建产物走局 1440/1280/1024/768（15 张并排/768 叠放、26 张全宽叠放、他家归属、无横滚/整页纵向滚动、动作条不遮）通过。后端/协议/计分零改动；手机端最终版式留 U5。 |
+| 2026-12-15 | **U/V 批次合并（编号重整）**：原 V 批次并入 U 批次——原 V1→U6（无群大厅邀请码入口）、V2→U7（升级亮主四家同时竞拍后端）、V3→U8（竞拍前端），V4 与原 U6 验收合并为 U9（统一验收与回归，覆盖 #12–#20）；V0 文档立项保留为历史记录（已完成）。同步 `step-prompts.md` v0.4（状态表/目录/U6–U9 提示语/附录）、`06-实施计划.md` v0.4（原 §18B 并入 §18A U0–U9）、`04-协议设计.md` v0.4、`05. UI设计规范.md` v0.6、`改正错误.md` 与根 README 的步骤引用；代码与已完成 commit 历史未动。 |
