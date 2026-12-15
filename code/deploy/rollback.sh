@@ -115,6 +115,6 @@ done
 POKER_APP_ROOT="$APP_ROOT" POKER_SERVICE="$SERVICE" POKER_API_PORT="$API_PORT" \
   bash "$OPS_DIR/healthcheck.sh"
 
-VERSION=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$SRC/config/basicSettings.py" | head -1)
+VERSION=$(tr -d '\r' < "$SRC/config/basicSettings.py" | sed -n 's/^VERSION = "\(.*\)"$/\1/p' | head -1)
 log "回滚完成"
 printf 'version=%s\nbackup_dir=%s\nwith_db=%s\n' "${VERSION:-unknown}" "$BACKUP_DIR" "$WITH_DB"

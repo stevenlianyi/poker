@@ -81,7 +81,7 @@ fi
 tar czf "$DEST/web.tar.gz" -C "$WEB_ROOT" "${WEB_DIRS[@]}"
 chmod 640 "$DEST/web.tar.gz"
 
-VERSION=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$SRC/config/basicSettings.py" | head -1)
+VERSION=$(tr -d '\r' < "$SRC/config/basicSettings.py" | sed -n 's/^VERSION = "\(.*\)"$/\1/p' | head -1)
 {
   printf 'version=%s\n' "${VERSION:-unknown}"
   printf 'stamp=%s\n' "$STAMP"

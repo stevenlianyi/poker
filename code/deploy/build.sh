@@ -38,7 +38,7 @@ die() { echo "[build] $*" >&2; exit 1; }
 command -v npm >/dev/null 2>&1 || die "缺少 npm（需要 Node 20+）"
 command -v tar >/dev/null 2>&1 || die "缺少 tar"
 
-VERSION=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$BACKEND_SRC/config/basicSettings.py" | head -1)
+VERSION=$(tr -d '\r' < "$BACKEND_SRC/config/basicSettings.py" | sed -n 's/^VERSION = "\(.*\)"$/\1/p' | head -1)
 [ -n "$VERSION" ] || die "读取不到后端 VERSION"
 PKG_VERSION=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$FRONTEND_DIR/package.json" | head -1)
 [ "$VERSION" = "$PKG_VERSION" ] || die "版本号不一致：basicSettings=$VERSION，package.json=$PKG_VERSION"

@@ -164,7 +164,7 @@ fi
 POKER_APP_ROOT="$APP_ROOT" POKER_SERVICE="$SERVICE" POKER_API_PORT="$API_PORT" \
   bash "$OPS_DIR/healthcheck.sh" || die "健康检查脚本报错，请评估回滚"
 
-VERSION=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$SRC/config/basicSettings.py" | head -1)
+VERSION=$(tr -d '\r' < "$SRC/config/basicSettings.py" | sed -n 's/^VERSION = "\(.*\)"$/\1/p' | head -1)
 log "发版完成"
 printf 'version=%s\nbackup_dir=%s\nhealth=%s\nmobile=%s\n' \
   "${VERSION:-unknown}" "$BACKUP_DIR" "$HEALTH_URL" \
