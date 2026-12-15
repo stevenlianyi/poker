@@ -45,6 +45,8 @@ function readSortMode(): SortMode {
 
 const roomCode = computed(() => String(route.params.code || props.code || ''))
 const sortMode = ref<SortMode>(readSortMode())
+/** 整理态（05 §4.5.4，改正 #16）：只切换手牌展示列，不写 localStorage、不改排序/牌 ID */
+const handOrganized = ref(false)
 const selected = ref<string[]>([])
 const chatOpen = ref(false)
 const resultOpen = ref(false)
@@ -581,6 +583,17 @@ onBeforeUnmount(() => {
             >
               花色
             </button>
+            <button
+              type="button"
+              class="sort-chip organize-btn"
+              :class="handOrganized ? 'sort-chip-on' : ''"
+              :aria-pressed="handOrganized"
+              aria-label="整理牌：顺子压成一列，拖拉机不竖排"
+              title="整理牌：顺子压成一列，拖拉机不竖排"
+              @click="handOrganized = !handOrganized"
+            >
+              整理牌
+            </button>
           </div>
         </div>
 
@@ -601,6 +614,8 @@ onBeforeUnmount(() => {
             :wild="game.wild"
             :score-chips="isGongzhu"
             :show-header="false"
+            :organized="handOrganized"
+            :straight-organize="isGuandan"
             @update:sort-mode="sortMode = $event"
             @update:selected="selected = $event"
             @submit="submitPlay"

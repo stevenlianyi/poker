@@ -1,8 +1,9 @@
 /**
- * 手牌竖列模型（05 §4.5.4，改正 #12、#13）。
+ * 手牌竖列模型（05 §4.5.4，改正 #12、#13、#16）。
  *
  * 这里只做**展示分组**：先按当前排序档排序，再把排序后相邻且点数相同的牌
- * 收进同一竖列；不改牌实例 ID、不判断规则合法性。组件与测试共用。
+ * 收进同一竖列；整理态只额外把掼蛋的整条顺子压进同一竖列（拖拉机/连对不竖排）。
+ * 不改牌实例 ID、不判断规则合法性。组件与测试共用。
  */
 import type { TrumpView } from '../types'
 import type { HandSortMode } from './cards'
@@ -15,15 +16,22 @@ import {
   trumpTierOf
 } from './cards'
 
+export type HandColumnKind = 'normal' | 'straight'
+
 export interface HandColumn {
   /** 列的唯一键（含排序分段与首张牌，用于展开状态） */
   key: string
-  /** 列内全部牌实例 ID（按花色 → 副号排序） */
+  /** 列内全部牌实例 ID：普通列按花色 → 副号，顺子列按当前排序档 */
   ids: string[]
+  /** `straight` 仅用于整理态的整条顺子列；普通同点数竖列为 `normal` */
+  kind: HandColumnKind
 }
 
 /** 同一竖列最多渲染的牌面数（05 §4.5.4） */
 export const HAND_COLUMN_VISIBLE_LIMIT = 5
+
+/** 顺子至少 5 张（07 §3.3：掼蛋≥5 张连续单牌） */
+export const HAND_STRAIGHT_MIN_LENGTH = 5
 
 /**
  * 排序分段的列键：
@@ -54,19 +62,26 @@ export function handColumnGroupKey(
  * 先把牌实例按 `compareHandKeys` 排序，再顺序扫描：只有**相邻**且列键相同的牌
  * 才进入同一列；列内按花色 `♠♥♣♦` → 副号升序排列。
  */
-export function buildHandColumns(
+function sortHandCards(
   cards: string[],
   mode: HandSortMode,
   view?: TrumpView | null
-): HandColumn[] {
-  const sorted = [...cards].sort((left, right) => {
+): string[] {
+  return [...cards].sort((left, right) => {
     const leftKey = splitCardKey(left).key
     const rightKey = splitCardKey(right).key
     const diff = compareHandKeys(leftKey, rightKey, mode, view)
     if (diff !== 0) return diff
     return splitCardKey(left).deckIndex - splitCardKey(right).deckIndex
   })
+}
 
+export function buildHandColumns(
+  cards: string[],
+  mode: HandSortMode,
+  view?: TrumpView | null
+): HandColumn[] {
+  const sorted = sortHandCards(cards, mode, view)
   const buckets: Array<{ groupKey: string; ids: string[] }> = []
   for (const id of sorted) {
     const groupKey = handColumnGroupKey(splitCardKey(id).key, mode, view)
@@ -83,9 +98,114 @@ export function buildHandColumns(
     })
     return {
       key: `${bucket.groupKey}|${ids[0]}`,
-      ids
+      ids,
+      kind: 'normal'
     }
   })
+}
+
+/** 牌实例 ID → 顺子序列取值：2..10、J11、Q12、K13、A14；王/牌背不参与 */
+function straightSequenceValue(cardId: string): number | null {
+  const info = cardInfo(splitCardKey(cardId).key)
+  if (info.isJoker || info.isBack) return null
+  if (info.face === 'A') return 14
+  if (info.face === '2') return 2
+  return info.rank > 0 ? info.rank : null
+}
+
+/**
+ * 整理态列模型（改正 #16，05 v0.5 §4.5.4）：
+ *
+ * - 只把**顺子**（掼蛋：≥5 个相邻点数各取一张）压进同一竖列，列内按当前排序档排列；
+ * - **拖拉机/连对不竖排**：同点数仍按普通竖列分组（例如 88 99 1010 仍是三列）；
+ * - 同一段顺子只取一条（每个点数一张），剩余副本仍留在同点数竖列；
+ * - A 优先作最大（10JQKA…），剩余 A 且 2–5 仍在时才补 A 作最小的顺子；
+ * - 不做任何出牌/合法性判断；`allowStraights=false`（非掼蛋族）时等同普通竖列；
+ * - 列顺序仍按当前排序档：以每列在完整排序结果中最靠前的牌定位。
+ * - 未来扩展其他整理方式时，在此追加分组策略即可（目前只有顺子一种）。
+ */
+export function buildOrganizedHandColumns(
+  cards: string[],
+  mode: HandSortMode,
+  view?: TrumpView | null,
+  allowStraights = true
+): HandColumn[] {
+  if (!allowStraights) return buildHandColumns(cards, mode, view)
+  const sorted = sortHandCards(cards, mode, view)
+  const order = new Map(sorted.map((id, index) => [id, index] as const))
+  const byValue = new Map<number, string[]>()
+  for (const id of sorted) {
+    const value = straightSequenceValue(id)
+    if (value === null) continue
+    const bucket = byValue.get(value)
+    if (bucket) bucket.push(id)
+    else byValue.set(value, [id])
+  }
+
+  const straightGroups: Array<{ values: number[]; ids: string[] }> = []
+  const take = (values: number[]): string[] => {
+    const ids: string[] = []
+    for (const value of values) {
+      // 序列取值 1 与 14 都是 A，共用同一组（2..14 的 A 已使用时不重复取）
+      const bucket = byValue.get(value === 1 ? 14 : value)
+      const id = bucket?.shift()
+      if (id) ids.push(id)
+    }
+    return ids
+  }
+
+  // 普通点数段 2..14（A 作最大）：每个点数取一张，整段成一条竖列
+  let value = 2
+  while (value <= 14) {
+    if (!byValue.get(value)?.length) {
+      value += 1
+      continue
+    }
+    let end = value
+    while (end + 1 <= 14 && byValue.get(end + 1)?.length) end += 1
+    if (end - value + 1 >= HAND_STRAIGHT_MIN_LENGTH) {
+      const values = Array.from({ length: end - value + 1 }, (_, index) => value + index)
+      straightGroups.push({ values, ids: take(values) })
+    }
+    value = end + 1
+  }
+
+  // A 作最小（A2345…）：只用剩余牌，避免同一张 A 同时当 1 和 14
+  if (byValue.get(14)?.length && [2, 3, 4, 5].every((item) => byValue.get(item)?.length)) {
+    let end = 5
+    while (end + 1 <= 13 && byValue.get(end + 1)?.length) end += 1
+    const values = Array.from({ length: end }, (_, index) => index + 1)
+    straightGroups.push({ values, ids: take(values) })
+  }
+
+  if (!straightGroups.length) return buildHandColumns(cards, mode, view)
+
+  const straightIds = new Set<string>()
+  const straightColumns: HandColumn[] = straightGroups.map((group) => {
+    const ids = [...group.ids].sort(
+      (left, right) => (order.get(left) ?? 0) - (order.get(right) ?? 0)
+    )
+    ids.forEach((id) => straightIds.add(id))
+    const first = group.values[0]
+    const last = group.values[group.values.length - 1]
+    return {
+      key: `O|${first}-${last}|${ids[0]}`,
+      ids,
+      kind: 'straight'
+    }
+  })
+
+  const normalColumns = buildHandColumns(
+    cards.filter((id) => !straightIds.has(id)),
+    mode,
+    view
+  )
+  const anchored = [...straightColumns, ...normalColumns].map((column) => ({
+    column,
+    anchor: Math.min(...column.ids.map((id) => order.get(id) ?? 0))
+  }))
+  anchored.sort((left, right) => left.anchor - right.anchor)
+  return anchored.map((item) => item.column)
 }
 
 /**

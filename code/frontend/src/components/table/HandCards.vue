@@ -8,6 +8,7 @@ import { cardInfo, splitCardKey, isTrumpKey } from '../../utils/cards'
 import {
   HAND_COLUMN_VISIBLE_LIMIT,
   buildHandColumns,
+  buildOrganizedHandColumns,
   pickVisibleColumnIds
 } from '../../utils/handColumns'
 import type { HandColumn } from '../../utils/handColumns'
@@ -23,6 +24,8 @@ import type { TrumpView, WildView } from '../../types'
  * - 同一列最多渲染 5 张牌面：≤5 张全显；>5 张优先露出带角标的牌面并在列右下
  *   显示 `×N`（N＝列总张数），点击可展开整列逐张选；**任何情况下不丢总数**；
  * - 点击折叠态可见牌 = 切换同 `card_key` 全部副本；展开后逐张切换；
+ * - 整理态（父组件按钮切换 `organized`）：只把顺子压成一列（`straightOrganize`
+ *   仅掼蛋为真），拖拉机/连对仍按同点数竖列；收起全部展开列、保留选中，不发动作；
  * - 升级(双扣)：主牌 / 级牌金框，无主局王牌金框（05 §4.5.2）；
  * - 掼蛋：级牌金框，红桃级牌（逢人配）额外 `badge-wild` 金虚线「配」，
  *   **永远显示原牌**，代哪张由服务端事件播报；
@@ -66,6 +69,10 @@ const props = withDefaults(
     cardWidth?: number
     /** 初始展开的列键（可选；用户点击 ×N 后由组件内部维护） */
     defaultExpanded?: string[]
+    /** 整理态（05 §4.5.4）：由父组件按钮切换；只改变展示列，不发动作 */
+    organized?: boolean
+    /** 该族牌型含顺子（掼蛋）；为假时整理态只收起展开列并重排，不制造顺子列 */
+    straightOrganize?: boolean
   }>(),
   {
     sortMode: 'rank',
@@ -81,7 +88,9 @@ const props = withDefaults(
     scoreChips: false,
     showHeader: true,
     cardWidth: 0,
-    defaultExpanded: () => []
+    defaultExpanded: () => [],
+    organized: false,
+    straightOrganize: false
   }
 )
 
@@ -219,7 +228,12 @@ const priorityIds = computed(() => {
 
 /** 当前排序档下的竖列（05 §4.5.4） */
 const columns = computed<HandColumn[]>(() =>
-  buildHandColumns(props.cards, props.sortMode, props.trump)
+  buildOrganizedHandColumns(
+    props.cards,
+    props.sortMode,
+    props.trump,
+    props.organized && props.straightOrganize
+  )
 )
 
 const columnOrder = computed(() => {
@@ -433,6 +447,17 @@ watch(
     expanded.value = []
   }
 )
+
+/** 进入/退出整理态：只收起展开列、丢弃已不在手牌的选中 ID，不碰排序/牌 ID/动作 */
+watch(
+  () => props.organized,
+  () => {
+    expanded.value = []
+    const hand = new Set(props.cards)
+    const next = props.selected.filter((id) => hand.has(id))
+    if (next.length !== props.selected.length) emit('update:selected', next)
+  }
+)
 </script>
 
 <template>
@@ -493,6 +518,7 @@ watch(
           v-for="(column, columnIndex) in row.columns"
           :key="`${dealToken}-${column.key}`"
           class="hand-column"
+          :data-column-kind="column.kind"
           :class="dealing ? 'animate-deal' : ''"
           :style="dealStyle(columnOrder.get(column.key) ?? 0)"
         >

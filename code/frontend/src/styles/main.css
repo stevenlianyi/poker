@@ -974,6 +974,15 @@
     background: rgba(201, 160, 99, 0.14);
     color: #f0e4c8;
   }
+  /* 整理牌按钮：与排序 chip 同级，位于自家小条右端、排序 chip 之后（05 §4.5.4） */
+  .organize-btn {
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .organize-btn:focus-visible {
+    outline: 2px solid rgba(201, 160, 99, 0.75);
+    outline-offset: 1px;
+  }
 
   .action-bar-shell {
     display: flex;
