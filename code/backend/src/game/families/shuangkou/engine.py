@@ -13,7 +13,7 @@ event.bottom / event.settled / event.match_ended` 是简写，落地名如下）
 
 | 简写 | 落地事件 |
 | --- | --- |
-| `event.bid` / `event.counter` | `event.bid_opened` + `event.trump_declared{mode:"reveal"\|"counter"\|"flip"}` |
+| `event.bid` / `event.counter` | `event.bid_opened` + `event.bid_submitted`×N + `event.trump_declared{mode:"reveal"\|"counter"\|"flip"}`（窗口关闭时只发一次） |
 | `event.bottom` | `event.bottom_buried` + `event.bottom_revealed` |
 | `event.played` | `event.played` |
 | `event.trick_won` | `event.trick_settled` |
@@ -91,9 +91,9 @@ class ShuangkouRound:
     bottom: list
     bottom_size: int
     phase: str = PHASE_BID
-    bid_turn: int = 0
-    bid_turns_left: int = SEAT_COUNT
     bidding: BiddingState | None = None
+    # 亮主窗口共享截止时间（epoch 秒；仅 turn_timeout 开启时由 RoomActor 传入，引擎不读时钟）
+    bid_deadline: float | None = None
     trump: TrumpContext | None = None
     trump_suit: str | None = None
     trump_mode: str = ""
@@ -207,13 +207,13 @@ class ShuangkouEngine(RuleEngine):
             hands=hands,
             bottom=bottom,
             bottom_size=size,
-            bid_turn=baseDealer,
             bidding=BiddingState(
                 level=level,
                 decks=self.decks,
                 allowCounter=self.allow_counter,
                 noTrumpEnabled=self.no_trump_enabled,
                 levelAsTrump=self.level_as_trump,
+                seats=SEAT_COUNT,
             ),
             captured=[[] for _ in range(SEAT_COUNT)],
             played=[[] for _ in range(SEAT_COUNT)],
@@ -245,17 +245,15 @@ class ShuangkouEngine(RuleEngine):
                     "level_no": level,
                     "deck_count": self.decks,
                     "no_trump_enabled": self.no_trump_enabled,
-                    "turn_seat": baseDealer,
-                    "deadline": None,
+                    "deadline": rnd.bid_deadline,
                 },
                 action="bid_open",
             ),
             makeEvent(
                 "event.phase_changed",
-                {"phase": "bid", "turn_seat": baseDealer, "deadline": None},
+                {"phase": "bid", "turn_seat": None, "deadline": rnd.bid_deadline},
                 action="phase",
             ),
-            self._turnEvent(),
         ]
 
     # ------------------------------------------------------------ 视图
@@ -286,7 +284,7 @@ class ShuangkouEngine(RuleEngine):
         if rnd is None:
             return None
         if self.phase == PHASE_BID:
-            return rnd.bid_turn
+            return None
         if self.phase == PHASE_BOTTOM:
             return rnd.dealer_seat
         if self.phase == PHASE_PLAY:
@@ -307,6 +305,7 @@ class ShuangkouEngine(RuleEngine):
                 "legal": {"actions": []},
                 "trick": None,
                 "last_trick": None,
+                "bid": None,
                 "reveal": None,
                 "exposed": exposedView(played=[]),
                 "level_no": self.session.currentLevel(),
@@ -348,6 +347,7 @@ class ShuangkouEngine(RuleEngine):
             "legal": self.legal_actions(viewer) if viewer is not None else {"actions": []},
             "trick": self._trickView(),
             "last_trick": rnd.last_trick,
+            "bid": self._bidView(),
             "reveal": None,
             "exposed": self._exposedView(),
             "level_no": rnd.level,
@@ -365,6 +365,28 @@ class ShuangkouEngine(RuleEngine):
             "result": self._resultView(),
             "finished": self.is_finished(),
         }
+
+    def _bidView(self) -> dict | None:
+        """亮主窗口快照（04 §9.6，U7）：仅 BID 阶段非空。"""
+        rnd = self.round
+        if rnd is None or self.phase != PHASE_BID or rnd.bidding is None:
+            return None
+        bidding = rnd.bidding
+        return {
+            "open": True,
+            "seats": list(range(SEAT_COUNT)),
+            "submitted": sorted(bidding.submitted),
+            "pending": bidding.pendingSeats(),
+            "bids": [biddingMod.publicBid(record) for record in bidding.history],
+            "deadline": rnd.bid_deadline,
+        }
+
+    def setBidDeadline(self, deadline: float | None) -> None:
+        """由 RoomActor 在亮主窗口开启时传入共享 deadline（引擎不读时钟）。"""
+        rnd = self.round
+        if rnd is None or self.phase != PHASE_BID:
+            return
+        rnd.bid_deadline = None if deadline is None else float(deadline)
 
     def _exposedView(self) -> dict:
         """按席位摊开的已公开牌面（05 §4.5.5）：已打出 / 已收，5·10·K 分牌带收到者。"""
@@ -448,11 +470,15 @@ class ShuangkouEngine(RuleEngine):
         hand = rnd.hands[seat]
 
         if self.phase == PHASE_BID:
-            if seat != rnd.bid_turn or rnd.bidding is None:
+            if rnd.bidding is None:
                 return {"actions": []}
-            actions = list(rnd.bidding.options(hand))
-            actions.append(rnd.bidding.skipOption())
-            return {"actions": actions}
+            if seat in rnd.bidding.submitted:
+                return {"actions": []}
+            return {
+                "actions": rnd.bidding.options(
+                    hand, seat, rnd.bidding.submitted, rnd.bidding.current
+                )
+            }
 
         if self.phase == PHASE_BOTTOM:
             if seat != rnd.dealer_seat:
@@ -493,15 +519,18 @@ class ShuangkouEngine(RuleEngine):
 
     # ------------------------------------------------------------ 推进
 
-    def apply(self, seat: int, action: dict) -> list[dict]:
+    def apply(self, seat: int, action: dict, receivedAt: float | None = None,
+              received_at: float | None = None) -> list[dict]:
+        """执行动作；亮主阶段可带服务端收包时间（`receivedAt`，由 RoomActor 传入）。"""
         if self.round is None:
             raise EngineError("NOT_STARTED", "本局还没有发牌")
         if seat is None or not (0 <= int(seat) < SEAT_COUNT):
             raise EngineError("NO_SEAT", "观战者不能操作牌局")
         seat = int(seat)
         actionID = str((action or {}).get("action") or "")
+        timestamp = receivedAt if receivedAt is not None else received_at
         if actionID in ("reveal_trump", "counter_trump"):
-            return self._applyBid(seat, action or {})
+            return self._applyBid(seat, action or {}, timestamp)
         if actionID == "bury_bottom":
             return self._applyBury(seat, action or {})
         if actionID == "play":
@@ -512,12 +541,14 @@ class ShuangkouEngine(RuleEngine):
 
     # ------------------------------------------------------------ 亮主
 
-    def _applyBid(self, seat: int, action: dict) -> list[dict]:
+    def _applyBid(self, seat: int, action: dict, receivedAt: float | None = None) -> list[dict]:
         rnd = self.round
         if self.phase != PHASE_BID:
             raise EngineError("BAD_TRUMP", "现在不是亮主阶段")
-        if seat != rnd.bid_turn:
-            raise EngineError("NOT_YOUR_TURN", "还没轮到你亮主")
+        if rnd.bidding is None:
+            raise EngineError("BAD_TRUMP", "现在不是亮主阶段")
+        if seat in rnd.bidding.submitted:
+            raise EngineError("BAD_ACTION", "你已经提交过亮主，不能更改")
         handMap = indexByID(rnd.hands[seat])
         cardIDs = [str(item) for item in (action.get("cards") or [])]
         missing = [cardID for cardID in cardIDs if cardID not in handMap]
@@ -525,27 +556,50 @@ class ShuangkouEngine(RuleEngine):
             raise EngineError("NOT_IN_HAND", f"{cardText(missing[0])} 不在你的手牌中")
         cards = [handMap[cardID] for cardID in cardIDs]
 
-        record = rnd.bidding.apply(seat, cards, str(action.get("action") or "reveal_trump"))
-        events: list[dict] = []
-        if record["mode"] != biddingMod.BID_SKIP:
+        actionID = str(action.get("action") or "reveal_trump")
+        record = rnd.bidding.apply(seat, cards, actionID, receivedAt=receivedAt)
+        events: list[dict] = [
+            makeEvent(
+                "event.bid_submitted",
+                {
+                    "seat": seat,
+                    "action": actionID,
+                    "mode": record["mode"],
+                    "cards": record["cards"],
+                    "suit": record["suit"],
+                    "count": record["count"],
+                    "no_trump": bool(record["no_trump"]),
+                    "label": record["label"],
+                    "submitted_seats": sorted(rnd.bidding.submitted),
+                    "pending_seats": rnd.bidding.pendingSeats(),
+                },
+                seat=seat,
+                action=actionID,
+                cards=record["cards"],
+            )
+        ]
+        autoReason = str(
+            action.get("auto_reason") or action.get("autoReason") or ""
+        )
+        if not autoReason and action.get("auto"):
+            autoReason = "turn_timeout"
+        if autoReason:
             events.append(
                 makeEvent(
-                    "event.trump_declared",
+                    "event.auto_action",
                     {
                         "seat": seat,
-                        "mode": record["mode"],
-                        "suit": record["suit"],
-                        "no_trump": bool(record["no_trump"]),
+                        "action": actionID,
                         "cards": record["cards"],
-                        "level_no": record["level"],
-                        "label": self._bidLabel(record),
+                        "reason": autoReason,
                     },
                     seat=seat,
-                    action=str(action.get("action") or "reveal_trump"),
+                    action=actionID,
                     cards=record["cards"],
                 )
             )
-        events.extend(self._advanceBid())
+        if rnd.bidding.isComplete():
+            events.extend(self._closeBid())
         return events
 
     def _bidLabel(self, record: dict) -> str:
@@ -554,34 +608,38 @@ class ShuangkouEngine(RuleEngine):
         suit = record["suit"]
         return f"亮主 {SUIT_GLYPHS.get(suit, suit)}（{suitName(suit)}）"
 
-    def _advanceBid(self) -> list[dict]:
+    def autoSkipPendingBids(self, receivedAt: float | None = None,
+                            reason: str = "turn_timeout") -> list[dict]:
+        """亮主窗口到点：未提交座位统一按「不亮主」自动提交并到达关窗（07 §0.5/§1.3）。"""
         rnd = self.round
-        rnd.bid_turn = (rnd.bid_turn + 1) % SEAT_COUNT
-        rnd.bid_turns_left -= 1
-        if rnd.bid_turns_left <= 0:
-            return self._closeBid()
-        return [
-            makeEvent(
-                "event.turn_changed",
-                {
-                    "seat": rnd.bid_turn,
-                    "phase": "bid",
-                    "sub_phase": "bid",
-                    "deadline": None,
-                },
-                seat=rnd.bid_turn,
-                action="turn",
+        if rnd is None or self.phase != PHASE_BID or rnd.bidding is None:
+            return []
+        events: list[dict] = []
+        for seat in list(rnd.bidding.pendingSeats()):
+            if self.phase != PHASE_BID:
+                break
+            events.extend(
+                self._applyBid(
+                    seat,
+                    {
+                        "action": "reveal_trump",
+                        "cards": [],
+                        "auto_reason": str(reason or "turn_timeout"),
+                    },
+                    receivedAt,
+                )
             )
-        ]
+        return events
 
     def _closeBid(self) -> list[dict]:
-        """亮主收口：有人亮主 → 定主花色；无人亮主 → 翻底定主（07 §1.3）。"""
+        """亮主收口：按权重/服务端收包时间选胜者；无人亮主 → 翻底定主（07 §1.3）。"""
         rnd = self.round
         events: list[dict] = []
-        if rnd.bidding.current is None:
+        declared = rnd.bidding.current
+        if declared is None:
             flip = flipTrump(rnd.bottom, rnd.level, self.no_trump_enabled)
             suit = flip["suit"]
-            dealerSeat = rnd.base_dealer  # 翻底牌者不因此坐庄，庄家按 §1.3 轮庄
+            dealerSeat = rnd.base_dealer  # 无人亮主：首局按种子兜底；后续局用轮庄庄家
             events.append(
                 makeEvent(
                     "event.trump_declared",
@@ -599,9 +657,28 @@ class ShuangkouEngine(RuleEngine):
                 )
             )
         else:
-            declared = rnd.bidding.current
             suit = declared["suit"]
-            dealerSeat = self._resolveDealer(rnd, rnd.bidding.history[-1]["seat"])
+            # 仅首局由最终亮主胜者坐庄；第 2 局起沿用 session 轮庄庄家（07 §1.3）
+            dealerSeat = (
+                int(declared["seat"]) if int(rnd.round_no) == 1 else rnd.base_dealer
+            )
+            events.append(
+                makeEvent(
+                    "event.trump_declared",
+                    {
+                        "seat": int(declared["seat"]),
+                        "mode": declared["mode"],
+                        "suit": suit,
+                        "no_trump": bool(declared["no_trump"]),
+                        "cards": list(declared["cards"]),
+                        "level_no": rnd.level,
+                        "label": str(declared.get("label") or self._bidLabel(declared)),
+                    },
+                    seat=int(declared["seat"]),
+                    action=str(declared.get("action") or "reveal_trump"),
+                    cards=declared["cards"],
+                )
+            )
 
         rnd.trump = TrumpContext(
             rnd.level, suit, levelAsTrump=self.level_as_trump, decks=self.decks
@@ -609,7 +686,10 @@ class ShuangkouEngine(RuleEngine):
         rnd.trump_suit = rnd.trump.suit
         rnd.trump_mode = rnd.trump.mode
         rnd.dealer_seat = dealerSeat
+        # 当前局庄家即时反映到 session（后续结算/轮庄仍以本局实际庄家为基准）
+        self.session.dealer_seat = dealerSeat
         rnd.turn = dealerSeat
+        rnd.bid_deadline = None
         # 底牌归庄家：庄家先收进手牌，再从中选等量 B 张扣回（07 §1.4 第 2 条）
         rnd.hands[dealerSeat] = list(rnd.hands[dealerSeat]) + list(rnd.bottom)
         self.phase = PHASE_BOTTOM
@@ -635,20 +715,6 @@ class ShuangkouEngine(RuleEngine):
             ]
         )
         return events
-
-    def _resolveDealer(self, rnd: ShuangkouRound, revealer: int) -> int:
-        """亮主者坐庄（07 §1.3）；级牌必须在发牌前定下，因此跨队亮主不改坐庄。
-
-        本局打的级别由**开局庄家**的队伍决定（发牌时就要知道哪些是级牌），
-        若亮主者属另一队，坐庄仍归开局庄家，避免「打 A 队级别、却由 B 队坐庄」。
-        两队级别相同（首局或追平）时不存在这个矛盾，亮主者直接坐庄。
-        """
-        baseDealer = rnd.base_dealer
-        if teamOf(revealer) == teamOf(baseDealer):
-            return revealer
-        if self.session.levelOf(teamOf(revealer)) == self.session.levelOf(teamOf(baseDealer)):
-            return revealer
-        return baseDealer
 
     # ------------------------------------------------------------ 扣底
 
@@ -1025,8 +1091,9 @@ class ShuangkouEngine(RuleEngine):
                 "trump": rnd.trump.describe() if rnd.trump else None,
                 "trump_suit": rnd.trump_suit,
                 "trump_mode": rnd.trump_mode,
-                "bid_turn": rnd.bid_turn,
-                "bid_turns_left": rnd.bid_turns_left,
+                "bid_deadline": rnd.bid_deadline,
+                "submitted": sorted(rnd.bidding.submitted) if rnd.bidding else [],
+                "pending": rnd.bidding.pendingSeats() if rnd.bidding else [],
                 "bids": list(rnd.bidding.history) if rnd.bidding else [],
                 "turn": rnd.turn,
                 "trick_no": rnd.trick_no,

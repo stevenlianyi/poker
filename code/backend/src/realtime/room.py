@@ -175,6 +175,8 @@ class RoomActor:
         self.turn: int | None = None
         self._turn_gen = 0
         self._turn_task: asyncio.Task | None = None
+        # U7：亮主窗口是否打开（共享 deadline / 到点自动不亮主）
+        self._bid_window_open = False
 
         # 引擎接入点：S8 起 `game.start` 建引擎并写 pk_game；`game_id/seed` 与引擎同源
         self.engine = None
@@ -608,6 +610,8 @@ class RoomActor:
         if msg_type == "ping":
             await self.send(login_id, self._envelope("pong", {}))
             return
+        # 服务端收包时间：统一在这里记录，亮主同时竞拍按它比较同权重先后（07 §1.3）
+        received_at = time.time()
         if self.closed:
             await self.sendError(login_id, "ROOM_CLOSED")
             return
@@ -624,7 +628,7 @@ class RoomActor:
             elif msg_type == "game.start":
                 await self._startGame(login_id, data)
             elif msg_type == "game.action":
-                await self._action(login_id, data)
+                await self._action(login_id, data, received_at)
             elif msg_type == "game.next":
                 await self._nextRound(login_id)
             elif msg_type in ("chat.send", "room.chat"):
@@ -867,6 +871,7 @@ class RoomActor:
                 "seats": self._seatContext(),
             },
         )
+        events = self._prepareEngineEvents(events, opening=True)
         await self._emitEngineEvents(events)
         await self.pushAll()
         logger.info(
@@ -893,7 +898,7 @@ class RoomActor:
             )
         return seats
 
-    async def _action(self, login_id: str, data: dict) -> None:
+    async def _action(self, login_id: str, data: dict, received_at: float | None = None) -> None:
         """`game.action`：交给引擎判定并推进；引擎拒绝时原样回错误码（04 §10.2）。"""
         slot = self.slot_of_login(login_id)
         if slot is None:
@@ -910,11 +915,16 @@ class RoomActor:
             "cards": data.get("cards") or [],
             "mode": data.get("mode"),
         }
+        timestamp = time.time() if received_at is None else float(received_at)
         try:
-            events = self.engine.apply(slot.seat, action)
+            if getattr(self.engine, "family_code", "") == "shuangkou":
+                events = self.engine.apply(slot.seat, action, receivedAt=timestamp)
+            else:
+                events = self.engine.apply(slot.seat, action)
         except EngineError as error:
             await self.sendError(login_id, error.code, error.message)
             return
+        events = self._prepareEngineEvents(events)
         await self._emitEngineEvents(events)
         await self._afterEngine(events)
 
@@ -940,6 +950,7 @@ class RoomActor:
         self.status = STATUS_PLAYING
         self.round_events = []
         self.last_result = None
+        events = self._prepareEngineEvents(events, opening=True)
         await self._emitEngineEvents(events)
         await self.pushAll()
 
@@ -1143,6 +1154,61 @@ class RoomActor:
 
     # ---------------------------------------------------------------- 出牌限时（框架）
 
+    def _prepareEngineEvents(self, events, opening: bool = False):
+        """亮主窗口生命周期与共享 deadline 注入（U7；引擎不读时钟）。"""
+        engine = self.engine
+        phase = getattr(engine, "phase", None)
+        if opening:
+            if phase == "BID":
+                self._bid_window_open = True
+                self._beginBidWindow()
+        elif self._bid_window_open and phase != "BID":
+            self._bid_window_open = False
+            self._endBidWindow()
+        deadline = self.currentDeadline()
+        for event in events or ():
+            if not isinstance(event, dict):
+                continue
+            eventType = str(event.get("type") or "")
+            data = event.get("data")
+            if not isinstance(data, dict):
+                continue
+            if eventType == "event.bid_opened":
+                data["deadline"] = deadline
+            elif eventType == "event.phase_changed" and data.get("phase") == "bid":
+                data["deadline"] = deadline
+        return events
+
+    def _beginBidWindow(self) -> None:
+        """亮主窗口统一建立共享 deadline（不是逐座倒计时）；关闭时不设截止、不建定时器。"""
+        self._clearTurnTimer()
+        self.turn = None
+        setter = getattr(self.engine, "setBidDeadline", None)
+        if not self.turn_timeout.get("enabled"):
+            self.deadline = None
+            if callable(setter):
+                setter(None)
+            return
+        limit = int(self.turn_timeout.get("seconds") or 0)
+        if limit <= 0:
+            self.deadline = None
+            if callable(setter):
+                setter(None)
+            return
+        self._turn_gen += 1
+        generation = self._turn_gen
+        self.deadline = time.time() + limit
+        if callable(setter):
+            setter(self.deadline)
+        self._turn_task = asyncio.create_task(self._turnTimeout(generation, None, limit))
+
+    def _endBidWindow(self) -> None:
+        self._clearTurnTimer()
+        self.deadline = None
+        setter = getattr(self.engine, "setBidDeadline", None)
+        if callable(setter):
+            setter(None)
+
     def turnTimeoutView(self) -> dict:
         return {
             "enabled": bool(self.turn_timeout.get("enabled")),
@@ -1168,6 +1234,9 @@ class RoomActor:
         if not self.turn_timeout["enabled"]:
             self._clearTurnTimer()
             self.deadline = None
+            setter = getattr(self.engine, "setBidDeadline", None)
+            if callable(setter):
+                setter(None)
         logger.info(
             "本场出牌限时 room=%s enabled=%s seconds=%s",
             self.code,
@@ -1199,7 +1268,7 @@ class RoomActor:
             task.cancel()
 
     async def _turnTimeout(self, generation: int, seat: int, seconds: int) -> None:
-        """限时到点：S6 **不自动出牌**，只记日志（07 §0.5、验收「全程无自动出牌」）。"""
+        """限时到点：亮主窗口按不亮主自动提交；其余阶段保持只记日志。"""
         await asyncio.sleep(max(0, seconds))
         if generation != self._turn_gen or self.closed:
             return
@@ -1207,6 +1276,22 @@ class RoomActor:
             if generation != self._turn_gen or self.closed:
                 return
             self._turn_task = None
+            engine = self.engine
+            if (
+                seat is None
+                and engine is not None
+                and getattr(engine, "phase", None) == "BID"
+            ):
+                events = engine.autoSkipPendingBids(
+                    receivedAt=time.time(), reason="turn_timeout"
+                )
+                self._bid_window_open = False
+                self._endBidWindow()
+                events = self._prepareEngineEvents(events)
+                await self._emitEngineEvents(events)
+                await self._afterEngine(events)
+                await self.pushAll()
+                return
             self.deadline = None
             logger.warning(
                 "出牌限时到点 room=%s seat=%s：S6 未接入引擎，不自动出牌（等待房主收桌）",

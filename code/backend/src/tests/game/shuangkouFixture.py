@@ -96,18 +96,21 @@ def autoPlayRound(engine, maxSteps: int = 6000) -> list[dict]:
         steps += 1
         if steps > maxSteps:
             raise AssertionError("自动出牌没有收敛")
-        seat = engine.currentTurn()
         if engine.phase == PHASE_BID:
+            # 四家同时竞拍：每步给一个未提交座位提交（按座位序），四家提交即关窗
+            seat = engine.round.bidding.pendingSeats()[0]
             options = engine.legal_actions(seat)["actions"]
             pick = next((item for item in options if item["cards"]), options[-1])
             events.extend(engine.apply(seat, {"action": pick["action"], "cards": pick["cards"]}))
         elif engine.phase == PHASE_BOTTOM:
+            seat = engine.currentTurn()
             size = engine.round.bottom_size
             hand = sorted(engine.round.hands[seat], key=lambda card: (cardPoints(card), card.id))
             events.extend(
                 engine.apply(seat, {"action": "bury_bottom", "cards": [card.id for card in hand[:size]]})
             )
         else:
+            seat = engine.currentTurn()
             options = engine.legal_actions(seat)["actions"]
             events.extend(engine.apply(seat, {"action": "play", "cards": options[0]["cards"]}))
     return events

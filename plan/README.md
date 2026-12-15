@@ -12,12 +12,12 @@
 | 1 | [01-系统架构设计.md](01-系统架构设计.md) | 分层与调用方向、目录映射、账号链路、群上下文、数据访问红线、连接池、内存边界、部署拓扑、日志与健康检查 | 草案 v0.1（2026-12-12；S4 群上下文口径已回写） |
 | 2 | [02-数据库设计.md](02-数据库设计.md) | `USER_BASIC` + 14 张 `pk_*` 字段定义、索引、JSON 列、生成/合并流程、种子 | 草案 v0.1（2026-12-12；S4 成员软删/群主转让口径已回写） |
 | 3 | [03-规则族设计.md](03-规则族设计.md) | 三族注册（`shuangkou` / `gongzhu` / `guandan`）、capability、引擎契约、模板 schema、快照、预置模板 | 草案 v0.1（2026-12-12） |
-| 4 | [04-协议设计.md](04-协议设计.md) | REST 资源与落地表、认证、WS 信封与快照、三族事件、错误码、6 位邀请码、观战与客队权限 | 草案 v0.4（2026-12-15；U 批次（原 V 批次并入 U6–U9）：亮主同时竞拍事件与快照段） |
+| 4 | [04-协议设计.md](04-协议设计.md) | REST 资源与落地表、认证、WS 信封与快照、三族事件、错误码、6 位邀请码、观战与客队权限 | 草案 v0.5（2026-12-15；U7 as-built：`event.bid_submitted`、BID 共享 deadline、快照 `bid`，schema v6） |
 | 5 | [05. UI设计规范.md](05.%20UI设计规范.md) | 设计系统（默认配色）、页面规格、牌面规格、响应式、牌桌交互 | 草案 v0.6（2026-12-15；U 批次：无群大厅邀请码入口、同时竞拍亮主；整理牌顺子成列/拖拉机不竖排；原 V 批次并入 U6–U9） |
 | 6 | [06-实施计划.md](06-实施计划.md) | S1–S15 交付物与验收、测试矩阵、发版与回滚 | 草案 v0.4（2026-12-15；U 批次 §18A 并入原 V 批次为 U6–U9） |
 | 7 | [07-规则细则.md](07-规则细则.md) | **三个玩法的逐条规则**（牌具、牌型、比较器、计分、结算、边界、金用例）——语义唯一权威 | v0.5.0（2026-12-14；升级亮主改为四家同时竞拍/新权重/首局庄家） |
 | 8 | [08-音效规划.md](08-音效规划.md) | 音效键、事件触发、优先级、并发降级、资源规格与缓存（音效唯一权威） | 草案 v0.3（2026-12-14；S14A 合成音 + `voice-xiaoyi` 报牌人声已回写） |
-| 9 | [step-prompts.md](step-prompts.md) | 分步实施提示语（S0–S15，含插入步骤 S14A/I0–I6/I3A/U0–U9；原 V1–V4 已并入 U6–U9，V0 为历史文档立项）：每步单独开一个对话，含前置、必读、任务、验收与硬约束 | v0.4（2026-12-15；U1–U6 已完成、U7–U9 待开始；V0 历史已完成） |
+| 9 | [step-prompts.md](step-prompts.md) | 分步实施提示语（S0–S15，含插入步骤 S14A/I0–I6/I3A/U0–U9；原 V1–V4 已并入 U6–U9，V0 为历史文档立项）：每步单独开一个对话，含前置、必读、任务、验收与硬约束 | v0.5（2026-12-15；U1–U7 已完成、U8–U9 待开始；V0 历史已完成） |
 
 ## 权威来源（禁止跨文档复制字段表）
 
@@ -81,7 +81,7 @@ WebSocket 入口固定 `/ws`（生产 `/pokerws`），握手参数固定 `token`
 - 客户端 → 服务端（10）：`ping`、`state.resync`、`seat.ready`、`seat.leave`、`game.start`、`game.next`、`game.finish`、`game.action`、`spectate.target`、`chat.send`。
 - 服务端会话（6）：`room.welcome`、`state.snapshot`、`state.delta`、`chat.message`、`error`、`pong`。
 - 通用事件（14）：`event.seat_changed`、`event.ready_changed`、`event.game_started`、`event.dealt`、`event.phase_changed`、`event.turn_changed`、`event.played`、`event.passed`、`event.trick_settled`、`event.round_settled`、`event.game_finished`、`event.room_closed`、`event.spectate_changed`、`event.auto_action`。
-- 升级(双扣)（6）：`event.bid_opened`、`event.bid_submitted`（U 批次 U7 新增，原 V 批次）、`event.trump_declared`、`event.bottom_buried`、`event.bottom_revealed`、`event.dealer_changed`。
+- 升级(双扣)（6）：`event.bid_opened`、`event.bid_submitted`（U7 已落地，原 V 批次）、`event.trump_declared`、`event.bottom_buried`、`event.bottom_revealed`、`event.dealer_changed`。
 - 拱猪（5）：`event.reveal_opened`、`event.revealed`、`event.reveal_forced`、`event.reveal_skipped`、`event.reveal_closed`。
 - 掼蛋（5）：`event.tribute_opened`、`event.tributed`、`event.returned`、`event.tribute_resisted`、`event.ace_result`。
 - 动作 id（9，`game.action.action`）：`reveal_trump`、`counter_trump`、`bury_bottom`、`reveal`、`reveal_skip`、`tribute`、`return_tribute`、`play`、`pass`。
@@ -109,7 +109,7 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 - 协议版本 `v=1`；分页参数 `limit` + `before_id`；单页上限 100。
 - 牌实例 ID 格式 `{card_key}#{deck_index}`；56 个 `card_key` 见 05 §5.1。
 - 金用例计数口径 **62 条**（07 §5.4）。
-- 快照字段 `last_trick`（U3 新增，**已落地**）与 `bid`（U7 新增，原 V2；04 §9.6）只增不删；`exposed` 保留。两者各使 `SNAPSHOT_SCHEMA_VERSION` 当前值 +1（**当前代码 5**：基线 4 + U3；U7 的 `bid` 落地后再 +1，全部落地后为 6），按落地顺序回写。
+- 快照字段 `last_trick`（U3 新增，**已落地**）与 `bid`（U7 新增，**已落地**，原 V2；04 §9.6）只增不删；`exposed` 保留。两者各使 `SNAPSHOT_SCHEMA_VERSION` 当前值 +1（**当前代码 6**：基线 4 + U3 的 `last_trick` + U7 的 `bid`），按落地顺序回写。
 - 音效静态路径 `/pokerapp/audio/sfx/` 与 25 个键名文件名一一对应（08 §3/§6），改名即为破坏性变更；追加的报牌人声目录 `/pokerapp/audio/voice-xiaoyi/`（与 `/pokermobile/audio/voice-xiaoyi/` 同源，`manifest.json` + 205 条 MP3）文件名按 `{category}_{idx}.mp3` 冻结，`voiceMap.ts` 按 id 引用，改名同为破坏性变更。
 
 ## 未决问题（❓，均有安全默认值，不阻塞 S1）
@@ -200,3 +200,4 @@ WS：`UNAUTHORIZED`、`BAD_VERSION`、`GROUP_DISABLED`、`ROOM_NOT_FOUND`、`ROO
 | 2026-12-15 | **U/V 批次合并（编号重整）**：原 V 批次并入 U 批次——原 V1→U6（无群大厅邀请码入口）、V2→U7（升级亮主四家同时竞拍后端）、V3→U8（竞拍前端），V4 与原 U6 验收合并为 U9（统一验收与回归，覆盖 #12–#20）；V0 文档立项保留为历史记录（已完成）。同步 `step-prompts.md` v0.4（状态表/目录/U6–U9 提示语/附录）、`06-实施计划.md` v0.4（原 §18B 并入 §18A U0–U9）、`04-协议设计.md` v0.4、`05. UI设计规范.md` v0.6、`改正错误.md` 与根 README 的步骤引用；代码与已完成 commit 历史未动。 |
 | 2026-12-15 | **U5 移动端同步叠放与摊牌口径**（`feat(U5): mobile stacked hand and last-trick table`）：移动端复用 U1–U4 共享组件——手牌 48px 竖列叠放（列内步距 14px、列间实测横向叠放、无横滚、`×N` 展开逐张选，删除 `.m-table .hand-scroll`）；自家小条右端新增可见「整理牌」按钮（「更多」保留主牌/点数/花色排序）；摊牌 `compact` 收口为单行「左/对/自己/圆心/右」+ 专属行一条，`exposed-cards` 无横向滚动、按实测宽度横向叠放，只显示最后一轮（含掼蛋 `.exposed-pass`「过」），过按钮在底部动作槽可见；拱猪自家收获行 44px 横向叠放并与出牌分行，他家分牌按收到者分组可见；`MobileRoomView` 补传底牌；`ScoreCardRow`/`layoutScoreRow` 支持 compact 最小步距与分组保底；05 §4.5.4/§4.5.5/§4.9/§7、改正 #12–#17 回写实测常量。新增 `ExposedCardRow.vue`、MobileRoomView/LandscapeGate 测试与 compact 用例；`npm test`（95）、`npm run build`、`npm run build:mobile` 通过；真实 RoomActor + `dist-mobile` 三族 667×375 与 375×667 竖屏引导实测通过，桌面 U4 四视口回归通过；协议/后端/表结构零改动。 |
 | 2026-12-15 | **U6 无群大厅邀请码入口**（`feat(U6): lobby invite entry for group-less users`）：桌面与手机 `/` 去掉 `requiresGroup`（`/rules` 保留），登录后无群直达大厅；`LobbyView`/`MobileLobbyView` 无群态只显示「凭邀请码入房」（复用 `CodeInput`/`lookupInvite`，6 位填满自动查询、错误在格下方）与「新建 / 管理好友群」，隐藏统计条、我的牌桌、创建牌桌（含底栏与弹窗）及规则/皮肤/成员管理等群内入口；有群布局不变。`AppHeader` 无群显示「还没有好友群」并隐藏规则导航。客队凭码进 `/room/:code` 而不自动加群、不改群成员，受 `guestAllow`/`join` 约束；退出回大厅可继续输入。新增 Lobby/MobileLobby/AppHeader/路由守卫/group store 测试；`npm test`（110）、`npm run build`、`npm run build:mobile` 通过；本地真实 FastAPI 进程 + 仓库内存假表实测无群进厅→邀请码→客队进房/聊天→退出返厅→拒绝码错误→再进码，有群大厅/切换/创建弹窗/规则入口回归，桌面 1440/1280/1024/768 与手机 667×375 无横向/页面级滚动。协议/后端/表结构零改动。 |
+| 2026-12-15 | **U7 升级亮主四家同时竞拍**（`feat(U7): simultaneous trump bidding`）：`shuangkou/bidding.py` 重写为权重模型（1 张级牌 < 小王 < 大王 < 同花色 2 张级牌 < 2 张小王 < 2 张大王；花色不参与；1 小 + 1 大非法；每家一次提交、提交后无选项；同权重按服务端收包时间早者胜、时间相同按收包顺序；`allow_counter=false` 第一笔有效亮主生效）；`engine.py` 移除 `bid_turn` 逐座轮询与亮主 `event.turn_changed`，每笔提交广播 `event.bid_submitted`，四家提交或到点后关窗，`event.trump_declared` 关窗只发一次（reveal/counter/flip）；仅首局亮主胜者坐庄，第 2 局起沿用 session 轮庄且亮主不改庄；`RoomActor` 统一记录服务端收包时间并传给引擎，`turn_timeout.enabled=true` 时 BID 建立共享 deadline、到点未提交座位自动按不亮主提交（`event.bid_submitted` + `event.auto_action`），关闭时无限等待；`public_state()`/快照新增 `bid`（open/submitted/pending/bids/deadline）、BID 阶段 `turn=null`、`legal` 按未提交座位，`SNAPSHOT_SCHEMA_VERSION` 5→6。`07-规则细则.md` §0.5/§1.3 补同时间回退与亮主共享限时，`04-协议设计.md` v0.5 回写 schema v6/重复提交拒绝/时间戳口径，README/step-prompts/06/改正错误 #20 同步。新增/重写 `test_shuangkou_bidding.py`、`test_shuangkou_engine.py` 与 room/last_trick/history 驱动用例；`pytest -q`（536 passed / 5 skipped）全绿。U8 前端竞拍界面待做。 |

@@ -64,7 +64,7 @@ GROUP_TRUMP = "T"
 TRUMP_MODE_SUIT = "suit"
 TRUMP_MODE_NO_TRUMP = "noTrump"
 
-# 07 §1.3 的定主优先级：黑桃 > 红桃 > 梅花 > 方片（同张数反主时比花色）
+# 花色展示顺序（♠ > ♥ > ♣ > ♦）；U7 起亮主权重不比较花色（07 v0.5.0 §1.3）
 SUIT_ORDER = ("S", "H", "C", "D")
 
 # 花色中文叫法（`SUIT_NAMES` / `suitName()`）在 `game/cards.py` 定义，这里直接转发，

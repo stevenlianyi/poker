@@ -906,16 +906,18 @@ async def _playShuangkou(actor: RoomActor, maxSteps: int = 800) -> None:
     while actor.status == "playing":
         maxSteps -= 1
         assert maxSteps > 0, "一局不应该超过 4×25 手 + 亮主/扣底"
-        seat = actor.engine.currentTurn()
         phase = actor.engine.phase
         if phase == "BID":
+            seat = actor.engine.round.bidding.pendingSeats()[0]
             options = actor.engine.legal_actions(seat)["actions"]
             pick = next((item for item in options if item["cards"]), options[-1])
         elif phase == "BOTTOM":
+            seat = actor.engine.currentTurn()
             size = actor.engine.round.bottom_size
             hand = sorted(actor.engine.round.hands[seat], key=lambda card: (card.rank, card.id))
             pick = {"action": "bury_bottom", "cards": [card.id for card in hand[:size]]}
         else:
+            seat = actor.engine.currentTurn()
             pick = {"action": "play", "cards": actor.engine.legal_actions(seat)["actions"][0]["cards"]}
         await _action(actor, seat, pick["action"], pick.get("cards"))
 

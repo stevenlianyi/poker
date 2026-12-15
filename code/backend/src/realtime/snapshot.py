@@ -25,7 +25,9 @@ __all__ = ["SNAPSHOT_SCHEMA_VERSION", "buildSnapshot", "roomView", "seatView", "
 # v5（U3）：新增 `last_trick`（最近一墩已结算的公开牌面：`trick_no/lead_seat/
 # `winner_seat/winner_team_no/points/plays[{seat,cards}]/passed[seat]`），供牌桌
 # 「只显示最后一轮」与刷新/重连补齐；`exposed` 保留不删（04 §9.6、05 §4.5.5）
-SNAPSHOT_SCHEMA_VERSION = 5
+# v6（U7）：新增 `bid`（升级(双扣)亮主窗口：`open/seats/submitted/pending/bids/deadline`），
+# BID 阶段 `turn=null`、`legal` 按未提交座位下发；`last_trick` 等旧字段保留不删
+SNAPSHOT_SCHEMA_VERSION = 6
 
 
 def _ruleBrief(actor) -> dict:
@@ -161,6 +163,8 @@ def buildSnapshot(actor, viewerSeat: int | None, viewerLoginID: str = "") -> dic
         "trick": (engineState or {}).get("trick"),
         # 最近一墩已结算的公开牌面（04 §9.6，U3）：无已完成墩时为 null
         "last_trick": (engineState or {}).get("last_trick"),
+        # 升级(双扣)亮主窗口（04 §9.6，U7）：仅 BID 阶段非空，其余阶段与其它族为 null
+        "bid": (engineState or {}).get("bid"),
         # 按席位摊开的已公开牌面（05 §4.5.5）：已打出 / 已收 / 分牌归属
         "exposed": (engineState or {}).get("exposed"),
         "bottom": (engineState or {}).get("bottom"),

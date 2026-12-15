@@ -2,7 +2,7 @@
 
 覆盖三族：初始 `last_trick` 为 null；结算一墩后快照 `last_trick` 正确且与
 `event.trick_settled` 一致；新一墩进行中 `last_trick` 保持不变。掼蛋另断言
-`passed` 为排序后的过牌座位，快照 `schemaVersion` = 5。
+`passed` 为排序后的过牌座位，快照 `schemaVersion` = 6（U7 新增 `bid` 后）。
 """
 
 from __future__ import annotations
@@ -55,12 +55,13 @@ def _advanceShuangkouToPlay(engine) -> None:
     while engine.phase != "PLAY":
         guard += 1
         assert guard < 100
-        seat = engine.currentTurn()
         if engine.phase == PHASE_BID:
+            seat = engine.round.bidding.pendingSeats()[0]
             options = engine.legal_actions(seat)["actions"]
             pick = next((item for item in options if item.get("cards")), options[-1])
             engine.apply(seat, {"action": pick["action"], "cards": pick.get("cards") or []})
         elif engine.phase == PHASE_BOTTOM:
+            seat = engine.currentTurn()
             size = engine.round.bottom_size
             hand = sorted(engine.round.hands[seat], key=lambda card: (card.rank, card.id))
             engine.apply(
@@ -75,7 +76,7 @@ def _settleEvent(events: list[dict]) -> dict:
 
 def _assertLastTrick(actor, engine, settled: dict) -> dict:
     snapshot = buildSnapshot(actor, 0, "u0")
-    assert snapshot["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 5
+    assert snapshot["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 6
     last = snapshot["last_trick"]
     assert last is not None
     data = settled["data"]
@@ -111,7 +112,7 @@ def test_shuangkou_last_trick() -> None:
 
     initial = buildSnapshot(actor, 0, "u0")
     assert initial["last_trick"] is None
-    assert initial["schemaVersion"] == 5
+    assert initial["schemaVersion"] == 6
 
     _advanceShuangkouToPlay(engine)
     events: list[dict] = []

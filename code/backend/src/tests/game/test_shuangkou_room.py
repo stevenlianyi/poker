@@ -13,8 +13,8 @@ import pytest
 
 from realtime import persist
 from realtime.room import RoomActor
-from realtime.snapshot import buildSnapshot
-from tests.game.shuangkouFixture import snapshotOf
+from realtime.snapshot import SNAPSHOT_SCHEMA_VERSION, buildSnapshot
+from tests.game.shuangkouFixture import cards, snapshotOf
 
 
 class FakeConn:
@@ -101,18 +101,20 @@ def recorded(monkeypatch):
 async def _playOneRound(actor: RoomActor, maxSteps: int = 600) -> None:
     """自动打完当前局（每一步都经 `game.action` 入口）。"""
     while actor.status == "playing":
-        seat = actor.engine.currentTurn()
         phase = actor.engine.phase
         if phase == "BID":
+            seat = actor.engine.round.bidding.pendingSeats()[0]
             options = actor.engine.legal_actions(seat)["actions"]
             pick = next((item for item in options if item["cards"]), options[-1])
         elif phase == "BOTTOM":
+            seat = actor.engine.currentTurn()
             size = actor.engine.round.bottom_size
             hand = sorted(
                 actor.engine.round.hands[seat], key=lambda card: (card.rank, card.id)
             )
             pick = {"action": "bury_bottom", "cards": [card.id for card in hand[:size]]}
         else:
+            seat = actor.engine.currentTurn()
             pick = actor.engine.legal_actions(seat)["actions"][0]
             pick = {"action": "play", "cards": pick["cards"]}
         await actor.handle(
@@ -206,6 +208,7 @@ def test_event_log_contains_bid_and_bottom(recorded, monkeypatch) -> None:
     for expected in (
         "event.dealt",
         "event.bid_opened",
+        "event.bid_submitted",
         "event.trump_declared",
         "event.bottom_buried",
         "event.bottom_revealed",
@@ -222,8 +225,7 @@ def test_bury_is_rejected_for_non_dealer(recorded) -> None:
     async def run() -> None:
         await actor.handle("u0", {"type": "game.start", "data": {}})
         # 先把亮主走完，进入扣底
-        for _ in range(4):
-            seat = actor.engine.currentTurn()
+        for seat in actor.engine.round.bidding.pendingSeats():
             options = actor.engine.legal_actions(seat)["actions"]
             pick = next((item for item in options if item["cards"]), options[-1])
             await actor.handle(
@@ -288,3 +290,192 @@ def test_pass_ace_finishes_match_and_closes_room(recorded) -> None:
     assert "event.room_closed" in types
     finished = [item for item in actor._events if item["type"] == "event.game_finished"][0]
     assert [row["team_no"] for row in finished["data"]["scores"]] == [0, 1, 0, 1]
+
+
+def test_bid_window_snapshot_and_realtime_broadcast(recorded) -> None:
+    actor = _actor()
+
+    async def run() -> None:
+        await actor.handle("u0", {"type": "game.start", "data": {}})
+        snapshot = buildSnapshot(actor, 0, "u0")
+        assert snapshot["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 6
+        assert snapshot["turn"] is None
+        assert snapshot["deadline"] is None
+        assert snapshot["bid"] == {
+            "open": True,
+            "seats": [0, 1, 2, 3],
+            "submitted": [],
+            "pending": [0, 1, 2, 3],
+            "bids": [],
+            "deadline": None,
+        }
+        opened = next(item for item in actor._events if item["type"] == "event.bid_opened")
+        assert "turn_seat" not in opened["data"]
+        assert opened["data"]["deadline"] is None
+        phase = next(
+            item
+            for item in actor._events
+            if item["type"] == "event.phase_changed" and item["data"]["phase"] == "bid"
+        )
+        assert phase["data"]["turn_seat"] is None
+
+        await actor.handle(
+            "u0",
+            {"type": "game.action", "data": {"action": "reveal_trump", "cards": []}},
+        )
+        mine = buildSnapshot(actor, 0, "u0")
+        other = buildSnapshot(actor, 1, "u1")
+        assert mine["bid"]["submitted"] == [0]
+        assert mine["bid"]["pending"] == [1, 2, 3]
+        assert len(mine["bid"]["bids"]) == 1
+        assert mine["bid"]["bids"][0]["seat"] == 0
+        assert mine["bid"]["bids"][0]["mode"] == "skip"
+        assert mine["legal"] == {"actions": []}
+        assert other["bid"] == mine["bid"]
+        assert other["legal"]["actions"]
+        broadcasts = [
+            message
+            for message in actor.connMessages["u1"].messages
+            if message["type"] == "event.bid_submitted"
+        ]
+        assert len(broadcasts) == 1
+        assert broadcasts[0]["data"]["seat"] == 0
+        assert broadcasts[0]["data"]["mode"] == "skip"
+
+    asyncio.run(run())
+
+
+def test_bid_timeout_disabled_waits_without_deadline(recorded) -> None:
+    actor = _actor()
+
+    async def run() -> None:
+        await actor.handle("u0", {"type": "game.start", "data": {}})
+        snapshot = buildSnapshot(actor, 0, "u0")
+        assert snapshot["deadline"] is None
+        assert snapshot["bid"]["deadline"] is None
+        assert actor._turn_task is None
+        await actor.handle(
+            "u0",
+            {"type": "game.action", "data": {"action": "reveal_trump", "cards": []}},
+        )
+        assert actor.engine.phase == "BID"
+        assert buildSnapshot(actor, 0, "u0")["deadline"] is None
+        assert not any(item["type"] == "event.auto_action" for item in actor._events)
+
+    asyncio.run(run())
+    assert actor.engine.phase == "BID"
+
+
+def test_bid_state_restored_in_reconnect_snapshot(recorded) -> None:
+    actor = _actor()
+
+    async def run() -> None:
+        await actor.handle("u0", {"type": "game.start", "data": {}})
+        await actor.handle(
+            "u0",
+            {"type": "game.action", "data": {"action": "reveal_trump", "cards": []}},
+        )
+        # 无 last_seq（或缓冲过旧）走整包快照，重连后从 bid 段补齐已提交/待提交
+        await actor.handle("u1", {"type": "state.resync", "data": {}})
+
+    asyncio.run(run())
+    snapshots = [
+        message
+        for message in actor.connMessages["u1"].messages
+        if message["type"] == "state.snapshot"
+    ]
+    assert snapshots
+    latest = snapshots[-1]["data"]
+    assert latest["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 6
+    assert latest["turn"] is None
+    assert latest["bid"]["submitted"] == [0]
+    assert latest["bid"]["pending"] == [1, 2, 3]
+    assert len(latest["bid"]["bids"]) == 1
+    assert latest["legal"]["actions"]
+
+
+def test_bid_timeout_auto_submits_pending_skips(recorded) -> None:
+    actor = _actor()
+
+    async def run() -> None:
+        await actor.handle(
+            "u0",
+            {
+                "type": "game.start",
+                "data": {"turn_timeout": {"enabled": True, "seconds": 30}},
+            },
+        )
+        snapshot = buildSnapshot(actor, 0, "u0")
+        assert snapshot["deadline"] is not None
+        assert snapshot["bid"]["deadline"] == snapshot["deadline"]
+        assert actor.engine.round.bid_deadline == snapshot["deadline"]
+        assert actor._turn_task is not None
+        opened = next(item for item in actor._events if item["type"] == "event.bid_opened")
+        assert opened["data"]["deadline"] == snapshot["deadline"]
+
+        await actor.handle(
+            "u0",
+            {"type": "game.action", "data": {"action": "reveal_trump", "cards": []}},
+        )
+        assert actor.engine.phase == "BID"
+        # 模拟共享 deadline 到点：清掉原长定时任务后以同一 generation 触发起火
+        actor._clearTurnTimer()
+        generation = actor._turn_gen
+        await actor._turnTimeout(generation, None, 0)
+
+        assert actor.engine.phase == "BOTTOM"
+        assert actor.currentDeadline() is None
+        assert actor._turn_task is None
+        after = buildSnapshot(actor, 0, "u0")
+        assert after["deadline"] is None
+        assert after["bid"] is None
+        types = [item["type"] for item in actor._events]
+        assert types.count("event.bid_submitted") == 4
+        assert types.count("event.auto_action") == 3
+        assert types.count("event.trump_declared") == 1
+        auto = [item for item in actor._events if item["type"] == "event.auto_action"]
+        assert [item["data"]["seat"] for item in auto] == [1, 2, 3]
+        assert all(item["data"]["reason"] == "turn_timeout" for item in auto)
+
+    asyncio.run(run())
+
+
+def test_room_passes_server_receive_time_to_bid(recorded, monkeypatch) -> None:
+    import realtime.room as room_module
+
+    actor = _actor(level_start=7)
+    now = {"value": 1000.0}
+    monkeypatch.setattr(room_module.time, "time", lambda: now["value"])
+
+    async def run() -> None:
+        await actor.handle("u0", {"type": "game.start", "data": {}})
+        actor.engine.round.hands[0] = cards("D7#0")
+        actor.engine.round.hands[1] = cards("S7#0")
+        actor.engine.round.hands[2] = []
+        actor.engine.round.hands[3] = []
+        now["value"] = 1001.0
+        await actor.handle(
+            "u0",
+            {"type": "game.action", "data": {"action": "reveal_trump", "cards": ["D7#0"]}},
+        )
+        now["value"] = 1000.0
+        await actor.handle(
+            "u1",
+            {"type": "game.action", "data": {"action": "reveal_trump", "cards": ["S7#0"]}},
+        )
+        now["value"] = 1002.0
+        await actor.handle(
+            "u2",
+            {"type": "game.action", "data": {"action": "reveal_trump", "cards": []}},
+        )
+        await actor.handle(
+            "u3",
+            {"type": "game.action", "data": {"action": "reveal_trump", "cards": []}},
+        )
+
+    asyncio.run(run())
+    assert actor.engine.phase == "BOTTOM"
+    declared = [item for item in actor._events if item["type"] == "event.trump_declared"]
+    assert len(declared) == 1
+    assert declared[0]["data"]["seat"] == 1
+    assert declared[0]["data"]["suit"] == "S"
