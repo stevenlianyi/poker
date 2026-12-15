@@ -286,23 +286,6 @@
     padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
   }
 
-  /* 05 §7：手牌横向滚动但不压缩宽度（48px 是硬下限） */
-  .hand-scroll {
-    display: flex;
-    /* 手牌多于一行宽度时收缩到可用宽度并在内部横滚；
-       缺 min-width:0 会按 max-content 撑开、把左右两端顶出毡面（拱猪 26 张必现） */
-    min-width: 0;
-    max-width: 100%;
-    gap: 0.25rem;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    padding-top: 0.5rem;
-    padding-bottom: 0.5rem;
-  }
-
   /* ---------------------------------------------------------------- *
    * 牌桌（I3，05 §4.5.1）：单行顶栏 + 观战条 + 毡面 + 四席牌位 +
    * 底部手牌 + 浮层动作条 + 浮层聊天（参照 majiang，一屏一张桌）
@@ -521,7 +504,7 @@
     padding: 0 2px;
   }
 
-  /* 手牌行：毡面底部居中，64px（lg+ 72px）不压缩，横向滚动 */
+  /* 手牌行：毡面底部居中，按 05 §4.5.4 竖列叠放，高度随列内张数自适应 */
   .hand-row {
     display: flex;
     flex-shrink: 0;
@@ -539,7 +522,8 @@
   .action-float {
     position: absolute;
     inset-inline: 0;
-    bottom: 192px;
+    /* U1：RoomView 按自家小条上缘实测写入，保证与手牌区/自家小条 ≥10px 间隙 */
+    bottom: var(--action-float-bottom, 192px);
     z-index: 30;
     display: flex;
     justify-content: center;
@@ -881,14 +865,53 @@
     color: rgba(168, 191, 180, 0.6);
   }
 
-  .hand-scroll {
-    padding-top: 14px;
-    padding-bottom: 6px;
-  }
-  .hand-group {
-    position: relative;
+  /* 手牌竖列叠放（05 §4.5.4，改正 #12/#13）：列内竖向叠放只露左上角牌名，
+     列间可横向叠放；整手牌不横向滚动，极端多副牌按列折两行。 */
+  .hand-columns {
     display: flex;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    /* 顶部留出选中牌 translateY(-10px) 的空间，底部容下 ×N 角标 */
+    padding: 12px 0 4px;
+    overflow-x: hidden;
+    overflow-y: hidden;
+  }
+  .hand-column-row {
+    display: flex;
+    max-width: 100%;
     align-items: flex-end;
+    justify-content: center;
+    /* 列间 z-index 只在同一行内比较；角标统一抬到所有牌面之上 */
+    isolation: isolate;
+  }
+  .hand-column {
+    position: relative;
+    width: var(--hand-card-w, 64px);
+    flex: 0 0 auto;
+  }
+  .hand-column + .hand-column {
+    margin-left: calc(
+      var(--hand-col-pitch, calc(var(--hand-card-w, 64px) + 6px)) - var(--hand-card-w, 64px)
+    );
+  }
+  .hand-column-stack {
+    position: relative;
+    width: var(--hand-card-w, 64px);
+    height: calc(
+      var(--hand-card-w, 64px) * 1.4 + (var(--hand-column-count, 1) - 1) * var(--hand-step, 20px)
+    );
+  }
+  .hand-column-card {
+    position: absolute;
+    left: 0;
+    top: calc(var(--hand-card-index, 0) * var(--hand-step, 20px));
+    display: block;
+    width: var(--hand-card-w, 64px);
+    line-height: 0;
   }
   .hand-card-btn {
     border: 0;
@@ -902,24 +925,16 @@
   .hand-card-static {
     cursor: default;
   }
-  /* 重复牌浅扇（改正 #9）：最多 2 张，第二张向左上错开一条边 */
-  .hand-fan-back {
-    position: absolute;
-    bottom: 3px;
-    left: 0;
-    z-index: 1;
-    pointer-events: none;
-  }
-  .hand-fan-front {
-    position: relative;
-    z-index: 2;
-    margin-left: 8px;
+  /* 手牌不可用态：遮罩叠在牌面之上，牌面本身保持不透明（叠放完全遮挡下层） */
+  .hand-card-dim {
+    background: rgba(7, 26, 18, 0.45);
   }
   .hand-count {
     position: absolute;
-    right: -2px;
+    right: 0;
     bottom: -2px;
-    z-index: 3;
+    /* 列间叠放时也保证 ×N 可见 */
+    z-index: 1000;
     min-width: 18px;
     height: 18px;
     border: 1px solid rgba(201, 160, 99, 0.75);

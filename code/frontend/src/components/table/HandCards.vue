@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import CardBadge from './CardBadge.vue'
 import CardFace from '../CardFace.vue'
 import type { HandSortMode } from '../../utils/cards'
-import { cardInfo, compareHandKeys, isTrumpKey, splitCardKey } from '../../utils/cards'
+import { cardInfo, splitCardKey, isTrumpKey } from '../../utils/cards'
+import {
+  HAND_COLUMN_VISIBLE_LIMIT,
+  buildHandColumns,
+  pickVisibleColumnIds
+} from '../../utils/handColumns'
+import type { HandColumn } from '../../utils/handColumns'
 import type { TrumpView, WildView } from '../../types'
 
 /**
@@ -12,19 +18,28 @@ import type { TrumpView, WildView } from '../../types'
  *
  * - 默认点数降序 + 花色 `♠♥♣♦`；可切「按花色」；升级(双扣) 另有「主牌」档
  *   （主牌归拢在最左，组内主花色靠左）；排序只改显示，不改牌 ID；
- * - 同一 `card_key` 折叠为最多 2 张浅扇 + `×n`，点角标展开；**任何情况下都保留数量**；
+ * - 竖列叠放：排序后相邻且点数相同的牌收进同一竖列，列内按花色 → 副号排序；
+ *   列内竖向叠放只露左上角牌名，列间可横向叠放，整手牌不横向滚动；
+ * - 同一列最多渲染 5 张牌面：≤5 张全显；>5 张优先露出带角标的牌面并在列右下
+ *   显示 `×N`（N＝列总张数），点击可展开整列逐张选；**任何情况下不丢总数**；
+ * - 点击折叠态可见牌 = 切换同 `card_key` 全部副本；展开后逐张切换；
  * - 升级(双扣)：主牌 / 级牌金框，无主局王牌金框（05 §4.5.2）；
  * - 掼蛋：级牌金框，红桃级牌（逢人配）额外 `badge-wild` 金虚线「配」，
  *   **永远显示原牌**，代哪张由服务端事件播报；
  * - 分牌角标只在拱猪手里出现（`scoreChips`），其他族不渲染；
  * - 选中 `translateY(-10px)` + `shadow-gold`；不可用牌 `opacity-45`；
- * - ←→ 移动焦点，Enter 提交、Space 选中/取消、Esc 清空。
+ * - ←→ 在可见牌间移动焦点，Enter 提交、Space 选中/取消、Esc 取消并收起。
  */
 type SortMode = HandSortMode
 
-interface CardGroup {
-  key: string
-  ids: string[]
+/** 列间默认间隙与最小步距（05 §4.5.4） */
+const COLUMN_GAP = 6
+const MIN_COLUMN_PITCH = 22
+
+interface ColumnRow {
+  columns: HandColumn[]
+  /** 相邻列左缘步距（px）；不足时压缩到 22px，再不足折两行 */
+  pitch: number
 }
 
 const props = withDefaults(
@@ -49,6 +64,8 @@ const props = withDefaults(
     showHeader?: boolean
     /** 固定牌宽（px）；不传则走默认断点宽度（手机端传 48，05 §7 不压缩） */
     cardWidth?: number
+    /** 初始展开的列键（可选；用户点击 ×N 后由组件内部维护） */
+    defaultExpanded?: string[]
   }>(),
   {
     sortMode: 'rank',
@@ -63,7 +80,8 @@ const props = withDefaults(
     wild: null,
     scoreChips: false,
     showHeader: true,
-    cardWidth: 0
+    cardWidth: 0,
+    defaultExpanded: () => []
   }
 )
 
@@ -73,8 +91,10 @@ const emit = defineEmits<{
   (event: 'submit'): void
 }>()
 
-const expanded = ref<string[]>([])
+const expanded = ref<string[]>([...props.defaultExpanded])
 const container = ref<HTMLElement | null>(null)
+const containerWidth = ref(0)
+const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1440)
 
 const playableSet = computed(() => new Set(props.playable))
 const dimEnabled = computed(() => props.interactive && playableSet.value.size > 0)
@@ -126,21 +146,23 @@ function isGold(key: string): boolean {
   return goldKeys.value.has(key)
 }
 
-const groups = computed<CardGroup[]>(() => {
+function cardKeyOf(id: string): string {
+  return splitCardKey(id).key
+}
+
+/** 同一 `card_key` 的全部实例（折叠态点击切换整组副本；不丢 ID） */
+const idsByKey = computed(() => {
   const map = new Map<string, string[]>()
   for (const id of props.cards) {
-    const { key } = splitCardKey(id)
+    const key = cardKeyOf(id)
     const bucket = map.get(key)
     if (bucket) bucket.push(id)
     else map.set(key, [id])
   }
-  const list: CardGroup[] = [...map.entries()].map(([key, ids]) => ({
-    key,
-    ids: [...ids].sort((left, right) => splitCardKey(left).deckIndex - splitCardKey(right).deckIndex)
-  }))
-  const view = props.trump
-  list.sort((left, right) => compareHandKeys(left.key, right.key, props.sortMode, view))
-  return list
+  for (const ids of map.values()) {
+    ids.sort((left, right) => splitCardKey(left).deckIndex - splitCardKey(right).deckIndex)
+  }
+  return map
 })
 
 /** 分数角标：文案按 07 §2.3，颜色之外还有正负号（05 §4.5.2） */
@@ -169,10 +191,6 @@ function scoreChip(cardKey: string): { text: string; sign: 'plus' | 'minus' | 'n
   return { text: `${value < 0 ? '−' : '+'}${Math.abs(value)}`, sign: value < 0 ? 'minus' : 'plus' }
 }
 
-function isExpanded(key: string): boolean {
-  return expanded.value.includes(key)
-}
-
 function chipText(cardKey: string): string {
   return scoreChip(cardKey)?.text || ''
 }
@@ -181,18 +199,135 @@ function chipSign(cardKey: string): 'plus' | 'minus' | 'none' {
   return scoreChip(cardKey)?.sign || 'none'
 }
 
+/** 带状态角标的牌面（主/亮/配/分）：列内超过 5 张时优先露出 */
+const priorityIds = computed(() => {
+  const result = new Set<string>()
+  for (const id of props.cards) {
+    const key = cardKeyOf(id)
+    if (
+      isGold(key) ||
+      isWild(key) ||
+      props.brightCards.includes(id) ||
+      props.dimCards.includes(id) ||
+      Boolean(scoreChip(key))
+    ) {
+      result.add(id)
+    }
+  }
+  return result
+})
+
+/** 当前排序档下的竖列（05 §4.5.4） */
+const columns = computed<HandColumn[]>(() =>
+  buildHandColumns(props.cards, props.sortMode, props.trump)
+)
+
+const columnOrder = computed(() => {
+  const map = new Map<string, number>()
+  columns.value.forEach((column, index) => map.set(column.key, index))
+  return map
+})
+
+/** 固定牌宽：桌面 64px（lg+ 72px）、手机传 48px；叠放不压缩牌宽 */
+const cardWidthPx = computed(() => {
+  if (props.cardWidth > 0) return Math.max(44, props.cardWidth)
+  const width = viewportWidth.value
+  if (width >= 1024) return 72
+  if (width >= 768) return 64
+  if (width >= 640) return 56
+  return 48
+})
+
+/** 列内竖向步距：桌面 20px（lg+ 22px）、手机 14px（U1/U5 实测回写） */
+const stepPx = computed(() => {
+  if (props.cardWidth > 0) return 14
+  if (viewportWidth.value >= 1024) return 22
+  if (viewportWidth.value >= 768) return 20
+  return 14
+})
+
+const handStyle = computed(() => ({
+  '--hand-card-w': `${cardWidthPx.value}px`,
+  '--hand-step': `${stepPx.value}px`
+}))
+
+/**
+ * 列间布局（05 §4.5.4）：优先单行，按可用宽度压缩列间步距到最小 22px；
+ * 压到最小仍放不下时按列折两行，仍不横向滚动。
+ */
+const columnRows = computed<ColumnRow[]>(() => {
+  const list = columns.value
+  if (!list.length) return []
+  const width = cardWidthPx.value
+  const available = containerWidth.value
+  const desiredPitch = width + COLUMN_GAP
+
+  const makeRow = (items: HandColumn[], allowBelowMin = false): ColumnRow => {
+    if (items.length <= 1 || !available) return { columns: items, pitch: desiredPitch }
+    const fit = (available - width) / (items.length - 1)
+    const floor = allowBelowMin ? 8 : MIN_COLUMN_PITCH
+    return { columns: items, pitch: Math.max(floor, Math.min(desiredPitch, fit)) }
+  }
+
+  if (!available || list.length === 1) return [makeRow(list)]
+  if (width + (list.length - 1) * desiredPitch <= available + 0.5) return [makeRow(list)]
+
+  const maxPerRow = Math.max(1, Math.floor((available - width) / MIN_COLUMN_PITCH + 1e-6) + 1)
+  if (list.length <= maxPerRow) return [makeRow(list)]
+
+  const firstCount = Math.min(maxPerRow, Math.ceil(list.length / 2))
+  const secondCount = list.length - firstCount
+  if (secondCount <= maxPerRow) {
+    return [makeRow(list.slice(0, firstCount)), makeRow(list.slice(firstCount))]
+  }
+  // 极端多副牌：两行仍放不下最小步距，保持两行并继续压缩，不产生横向滚动
+  const balanced = Math.ceil(list.length / 2)
+  return [
+    makeRow(list.slice(0, balanced), true),
+    makeRow(list.slice(balanced), true)
+  ]
+})
+
+function isExpanded(key: string): boolean {
+  return expanded.value.includes(key)
+}
+
 function toggleExpand(key: string): void {
   expanded.value = isExpanded(key)
     ? expanded.value.filter((item) => item !== key)
     : [...expanded.value, key]
 }
 
+function columnExpanded(column: HandColumn): boolean {
+  return column.ids.length > HAND_COLUMN_VISIBLE_LIMIT && isExpanded(column.key)
+}
+
+/** 列内该渲染的牌面：≤5 张全显；>5 张折叠 5 张（优先带角标），展开后全部 */
+function visibleIds(column: HandColumn): string[] {
+  if (columnExpanded(column)) return column.ids
+  return pickVisibleColumnIds(column.ids, HAND_COLUMN_VISIBLE_LIMIT, (id) =>
+    priorityIds.value.has(id)
+  )
+}
+
+function columnStackStyle(count: number): Record<string, string> {
+  return { '--hand-column-count': String(count) }
+}
+
+function cardStyle(index: number, columnIndex: number): Record<string, string | number> {
+  return {
+    '--hand-card-index': String(index),
+    zIndex: columnIndex * 10 + index + 1
+  }
+}
+
 function isSelected(id: string): boolean {
   return props.selected.includes(id)
 }
 
-function groupSelected(group: CardGroup): boolean {
-  return group.ids.every((id) => isSelected(id))
+function keySelected(key: string): boolean {
+  const ids = idsByKey.value.get(key) || []
+  return ids.length > 0 && ids.every((id) => isSelected(id))
 }
 
 function emitSelection(ids: string[], add: boolean): void {
@@ -201,26 +336,28 @@ function emitSelection(ids: string[], add: boolean): void {
   emit('update:selected', next)
 }
 
-function toggleGroup(group: CardGroup): void {
+/** 折叠态：点击可见牌 = 切换同 `card_key` 全部副本 */
+function toggleKey(key: string): void {
   if (!props.interactive) return
-  emitSelection(group.ids, !groupSelected(group))
+  const ids = idsByKey.value.get(key) || []
+  if (!ids.length) return
+  emitSelection(ids, !keySelected(key))
 }
 
+/** 展开态：只切换单个牌实例 ID */
 function toggleCard(id: string): void {
   if (!props.interactive) return
   emitSelection([id], !isSelected(id))
 }
 
-function isDimmed(group: CardGroup): boolean {
-  return dimEnabled.value && !group.ids.some((id) => playableSet.value.has(id))
+function keyDimmed(key: string): boolean {
+  if (!dimEnabled.value) return false
+  const ids = idsByKey.value.get(key) || []
+  return !ids.some((id) => playableSet.value.has(id))
 }
 
-function groupBright(group: CardGroup): string[] {
-  return group.ids.filter((id) => props.brightCards.includes(id))
-}
-
-function groupDim(group: CardGroup): string[] {
-  return group.ids.filter((id) => props.dimCards.includes(id))
+function dimCard(id: string): boolean {
+  return dimEnabled.value && !playableSet.value.has(id)
 }
 
 function dealStyle(index: number): Record<string, string> | undefined {
@@ -228,9 +365,16 @@ function dealStyle(index: number): Record<string, string> | undefined {
   return { animationDelay: `${Math.min(index * 45, 500)}ms` }
 }
 
+/** 中文牌名 + 列总张数（05 §4.5.4 / §8） */
 function cardButtonLabel(id: string, count: number): string {
   const alt = cardInfo(id).alt
   return count > 1 ? `${alt}，共 ${count} 张` : alt
+}
+
+function countAriaLabel(column: HandColumn): string {
+  const alt = cardInfo(column.ids[0]).alt
+  const action = isExpanded(column.key) ? '折叠' : '展开'
+  return `${alt} 共 ${column.ids.length} 张，点击${action}`
 }
 
 function focusCard(step: number): void {
@@ -260,10 +404,39 @@ function onKeydown(event: KeyboardEvent): void {
     emit('submit')
   }
 }
+
+function measureLayout(): void {
+  if (typeof window !== 'undefined') viewportWidth.value = window.innerWidth
+  if (container.value) containerWidth.value = container.value.clientWidth
+}
+
+let resizeObserver: ResizeObserver | null = null
+
+onMounted(() => {
+  measureLayout()
+  window.addEventListener('resize', measureLayout, { passive: true })
+  if (typeof ResizeObserver !== 'undefined' && container.value) {
+    resizeObserver = new ResizeObserver(measureLayout)
+    resizeObserver.observe(container.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', measureLayout)
+  resizeObserver?.disconnect()
+  resizeObserver = null
+})
+
+watch(
+  () => props.sortMode,
+  () => {
+    expanded.value = []
+  }
+)
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-col">
+  <div class="flex min-h-0 w-full min-w-0 flex-col">
     <div v-if="showHeader" class="flex items-center justify-between gap-2 px-1">
       <p class="text-[10px] tracking-[0.18em] text-ink-300/55">
         手牌 {{ cards.length }} 张
@@ -304,158 +477,103 @@ function onKeydown(event: KeyboardEvent): void {
 
     <div
       ref="container"
-      class="hand-scroll"
+      class="hand-columns"
+      :style="handStyle"
       role="group"
       aria-label="手牌，方向键移动，空格选中，回车出牌，Esc 取消"
       @keydown="onKeydown"
     >
       <div
-        v-for="(group, groupIndex) in groups"
-        :key="`${dealToken}-${group.key}`"
-        class="hand-group"
-        :class="dealing ? 'animate-deal' : ''"
-        :style="dealStyle(groupIndex)"
+        v-for="(row, rowIndex) in columnRows"
+        :key="`row-${rowIndex}`"
+        class="hand-column-row"
+        :style="{ '--hand-col-pitch': `${row.pitch}px` }"
       >
-        <!-- 折叠态：最多 2 张浅扇 + ×n（数量任何情况下都不隐藏） -->
-        <template v-if="group.ids.length === 1 || !isExpanded(group.key)">
-          <!-- 重复牌的第二张只做层叠提示，不进焦点链、不改变整组选中语义 -->
-          <div
-            v-if="group.ids.length > 1"
-            class="hand-fan-back"
-            aria-hidden="true"
-          >
-            <CardFace
-              :card-key="group.ids[1]"
-              :width="cardWidth"
-              :selected="groupSelected(group)"
-              :dim="isDimmed(group)"
-              :gold="isGold(group.key)"
-              eager
-            />
-          </div>
-          <button
-            type="button"
-            data-hand-card
-            class="hand-card-btn"
-            :class="[
-              interactive ? 'hand-card-live' : 'hand-card-static',
-              group.ids.length > 1 ? 'hand-fan-front' : ''
-            ]"
-            :aria-pressed="groupSelected(group)"
-            :aria-label="cardButtonLabel(group.ids[0], group.ids.length)"
-            @click="toggleGroup(group)"
-          >
-            <CardFace
-              :card-key="group.ids[0]"
-              :width="cardWidth"
-              :selected="groupSelected(group)"
-              :dim="isDimmed(group)"
-              :gold="isGold(group.key)"
-              eager
-            >
-              <span class="absolute right-0 top-0 flex flex-col items-end gap-0.5 p-0.5">
-                <CardBadge
-                  v-if="isWild(group.key)"
-                  variant="wild"
-                  text="配"
-                  title="逢人配（红桃级牌）：可代除王外任意牌，所代牌由服务端播报"
-                />
-                <CardBadge
-                  v-for="id in groupBright(group)"
-                  :key="`b-${id}`"
-                  variant="bright"
-                  text="亮"
-                  title="明亮：亮出牌面"
-                />
-                <CardBadge
-                  v-for="id in groupDim(group)"
-                  :key="`d-${id}`"
-                  variant="dim"
-                  text="暗"
-                  title="暗亮：只报张数"
-                />
-              </span>
-              <span
-                v-if="scoreChip(group.key)"
-                class="absolute bottom-0.5 left-0.5"
-              >
-                <CardBadge
-                  variant="score"
-                  :text="chipText(group.key)"
-                  :sign="chipSign(group.key)"
-                  :title="group.key === 'C10' ? '变压器：倍数牌' : '分牌'"
-                />
-              </span>
-            </CardFace>
-          </button>
-        </template>
-
-        <!-- 展开态：每张单独可选，牌 ID 不丢 -->
-        <template v-else>
-          <button
-            v-for="id in group.ids"
-            :key="id"
-            type="button"
-            data-hand-card
-            class="hand-card-btn"
-            :class="interactive ? 'hand-card-live' : 'hand-card-static'"
-            :aria-pressed="isSelected(id)"
-            :aria-label="cardButtonLabel(id, group.ids.length)"
-            @click="toggleCard(id)"
-          >
-            <CardFace
-              :card-key="id"
-              :width="cardWidth"
-              :selected="isSelected(id)"
-              :dim="isDimmed(group)"
-              :gold="isGold(group.key)"
-              eager
-            >
-              <span class="absolute right-0 top-0 flex flex-col items-end gap-0.5 p-0.5">
-                <CardBadge
-                  v-if="isWild(group.key)"
-                  variant="wild"
-                  text="配"
-                  title="逢人配（红桃级牌）：可代除王外任意牌，所代牌由服务端播报"
-                />
-                <CardBadge
-                  v-if="brightCards.includes(id)"
-                  variant="bright"
-                  text="亮"
-                  title="明亮：亮出牌面"
-                />
-                <CardBadge
-                  v-if="dimCards.includes(id)"
-                  variant="dim"
-                  text="暗"
-                  title="暗亮：只报张数"
-                />
-              </span>
-              <span v-if="scoreChip(group.key)" class="absolute bottom-0.5 left-0.5">
-                <CardBadge
-                  variant="score"
-                  :text="chipText(group.key)"
-                  :sign="chipSign(group.key)"
-                />
-              </span>
-            </CardFace>
-          </button>
-        </template>
-
-        <!-- 数量角标：独立 DOM，点击只展开/收起，不改变选中 -->
-        <button
-          v-if="group.ids.length > 1"
-          type="button"
-          class="hand-count"
-          :aria-expanded="isExpanded(group.key)"
-          :aria-label="`${cardInfo(group.key).alt} 共 ${group.ids.length} 张，点击${isExpanded(group.key) ? '折叠' : '展开'}`"
-          @click.stop="toggleExpand(group.key)"
+        <div
+          v-for="(column, columnIndex) in row.columns"
+          :key="`${dealToken}-${column.key}`"
+          class="hand-column"
+          :class="dealing ? 'animate-deal' : ''"
+          :style="dealStyle(columnOrder.get(column.key) ?? 0)"
         >
-          ×{{ group.ids.length }}
-        </button>
+          <div class="hand-column-stack" :style="columnStackStyle(visibleIds(column).length)">
+            <button
+              v-for="(id, cardIndex) in visibleIds(column)"
+              :key="`${dealToken}-${column.key}-${id}`"
+              type="button"
+              data-hand-card
+              :data-card-id="id"
+              class="hand-card-btn hand-column-card"
+              :class="interactive ? 'hand-card-live' : 'hand-card-static'"
+              :style="cardStyle(cardIndex, columnIndex)"
+              :aria-pressed="columnExpanded(column) ? isSelected(id) : keySelected(cardKeyOf(id))"
+              :aria-label="cardButtonLabel(id, column.ids.length)"
+              @click="columnExpanded(column) ? toggleCard(id) : toggleKey(cardKeyOf(id))"
+            >
+              <CardFace
+                :card-key="id"
+                :width="cardWidthPx"
+                :selected="columnExpanded(column) ? isSelected(id) : keySelected(cardKeyOf(id))"
+                :dim="false"
+                :gold="isGold(cardKeyOf(id))"
+                eager
+              >
+                <!-- 不可用牌：不透明暗色遮罩（不降整卡 opacity，叠放时下层牌面不透出） -->
+                <span
+                  v-if="columnExpanded(column) ? dimCard(id) : keyDimmed(cardKeyOf(id))"
+                  class="hand-card-dim absolute inset-0 rounded-[5px]"
+                  aria-hidden="true"
+                />
+                <span class="absolute right-0 top-0 flex flex-col items-end gap-0.5 p-0.5">
+                  <CardBadge
+                    v-if="isWild(cardKeyOf(id))"
+                    variant="wild"
+                    text="配"
+                    title="逢人配（红桃级牌）：可代除王外任意牌，所代牌由服务端播报"
+                  />
+                  <CardBadge
+                    v-if="brightCards.includes(id)"
+                    variant="bright"
+                    text="亮"
+                    title="明亮：亮出牌面"
+                  />
+                  <CardBadge
+                    v-if="dimCards.includes(id)"
+                    variant="dim"
+                    text="暗"
+                    title="暗亮：只报张数"
+                  />
+                </span>
+                <span
+                  v-if="scoreChip(cardKeyOf(id))"
+                  class="absolute bottom-0.5 left-0.5"
+                >
+                  <CardBadge
+                    variant="score"
+                    :text="chipText(cardKeyOf(id))"
+                    :sign="chipSign(cardKeyOf(id))"
+                    :title="cardKeyOf(id) === 'C10' ? '变压器：倍数牌' : '分牌'"
+                  />
+                </span>
+              </CardFace>
+            </button>
+          </div>
+
+          <!-- 数量角标：>5 张时显示，独立 DOM，点击只展开/收起，不改变选中 -->
+          <button
+            v-if="column.ids.length > HAND_COLUMN_VISIBLE_LIMIT"
+            type="button"
+            class="hand-count"
+            :aria-expanded="isExpanded(column.key)"
+            :aria-label="countAriaLabel(column)"
+            @click.stop="toggleExpand(column.key)"
+          >
+            ×{{ column.ids.length }}
+          </button>
+        </div>
       </div>
 
-      <p v-if="!groups.length" class="px-3 py-6 text-[12px] text-ink-300/50">
+      <p v-if="!columns.length" class="px-3 py-6 text-[12px] text-ink-300/50">
         暂无手牌
       </p>
     </div>

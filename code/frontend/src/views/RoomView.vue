@@ -50,6 +50,9 @@ const chatOpen = ref(false)
 const resultOpen = ref(false)
 const spectatePickerOpen = ref(false)
 const timeoutChoice = ref(0)
+const tableEl = ref<HTMLElement | null>(null)
+const selfBarEl = ref<HTMLElement | null>(null)
+const handRowEl = ref<HTMLElement | null>(null)
 
 const isGongzhu = computed(() => game.room?.rule_family_code === 'gongzhu')
 const isShuangkou = computed(() => game.room?.rule_family_code === 'shuangkou')
@@ -282,11 +285,39 @@ watch(roomCode, (code) => {
   if (code) game.enterRoom(code)
 })
 
+/**
+ * 动作条浮层底距（05 §4.5.1 / §4.5.4）：手牌竖列叠放后高度随列内张数变化，
+ * 按「自家小条上缘到牌桌容器下缘」实测，再加 10px 间隙，动作条绝不遮手牌/自家小条。
+ */
+function updateActionFloatBottom(): void {
+  const table = tableEl.value
+  const selfBar = selfBarEl.value
+  if (!table || !selfBar) return
+  const tableRect = table.getBoundingClientRect()
+  const selfRect = selfBar.getBoundingClientRect()
+  if (tableRect.height <= 0) return
+  const bottom = Math.max(0, tableRect.bottom - selfRect.top) + 10
+  table.style.setProperty('--action-float-bottom', `${Math.ceil(bottom)}px`)
+}
+
+let actionObserver: ResizeObserver | null = null
+
 onMounted(() => {
   if (roomCode.value) game.enterRoom(roomCode.value)
+  updateActionFloatBottom()
+  window.addEventListener('resize', updateActionFloatBottom, { passive: true })
+  if (typeof ResizeObserver !== 'undefined') {
+    actionObserver = new ResizeObserver(updateActionFloatBottom)
+    if (tableEl.value) actionObserver.observe(tableEl.value)
+    if (selfBarEl.value) actionObserver.observe(selfBarEl.value)
+    if (handRowEl.value) actionObserver.observe(handRowEl.value)
+  }
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateActionFloatBottom)
+  actionObserver?.disconnect()
+  actionObserver = null
   game.leaveRoom()
 })
 </script>
@@ -323,7 +354,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <section class="room-table" aria-label="牌桌">
+    <section ref="tableEl" class="room-table" aria-label="牌桌">
       <p v-if="showConnectionBanner" class="room-banner room-banner-warn absolute left-1/2 top-2 z-40 -translate-x-1/2" role="status">
         <RefreshCw class="h-3.5 w-3.5 animate-spin" />
         {{ game.connectionDetail }}
@@ -487,7 +518,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 自己：内联小条（头像 + 昵称 + 累计分/本局分），右侧放排序 chip 与明暗张数 -->
-        <div class="self-bar">
+        <div ref="selfBarEl" class="self-bar">
           <div class="flex min-w-0 items-center gap-2">
             <span
               class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
@@ -554,7 +585,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 手牌：毡面底部居中一行 -->
-        <div class="hand-row">
+        <div ref="handRowEl" class="hand-row">
           <HandCards
             v-if="!isWaiting && !(isSpectator && !spectating)"
             :cards="game.hand"
