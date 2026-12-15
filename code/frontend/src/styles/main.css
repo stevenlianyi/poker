@@ -751,8 +751,8 @@
     grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
     gap: 4px;
-    /* 底部留出动作条浮层的位置，摊牌牌面不被压住 */
-    padding: 4px 6px 72px;
+    /* 底部留出动作条浮层的位置（RoomView 按动作条实测高度写入，兜底 72px），摊牌牌面不被压住 */
+    padding: 4px 6px var(--exposed-bottom-pad, 72px);
   }
   .exposed-slot {
     display: flex;
@@ -843,6 +843,62 @@
     align-content: flex-start;
     gap: 2px;
     overflow-x: hidden;
+  }
+  /* 拱猪收获行 / 他家分牌行（05 §4.5.5，U4）：独立于本轮出牌行；
+     默认并排完整牌面，容器实测宽度不足时由 ScoreCardRow 计算步距后横向叠放 */
+  .exposed-zone-gongzhu {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .exposed-harvest,
+  .exposed-score-row {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .score-row-label {
+    flex-shrink: 0;
+    font-size: 10px;
+    line-height: 14px;
+    text-align: center;
+    letter-spacing: 0.08em;
+    color: rgba(201, 160, 99, 0.9);
+  }
+  .score-row-area {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    align-items: flex-end;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .exposed-left .score-row-area {
+    justify-content: flex-end;
+  }
+  .exposed-right .score-row-area {
+    justify-content: flex-start;
+  }
+  .score-row-cards {
+    display: flex;
+    min-width: 0;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+  }
+  .score-row-cards:not(.score-row-cards-overlap) {
+    gap: 2px;
+  }
+  /* 横向叠放：后一张压前一张右侧，步距由实测容器宽度写入，保底露出左上角牌名 */
+  .score-row-cards-overlap > .score-row-item + .score-row-item {
+    margin-left: calc(var(--score-step) - var(--score-card-width));
+  }
+  .score-row-item {
+    position: relative;
+    flex: 0 0 auto;
   }
   .exposed-center {
     grid-area: center;
@@ -1232,7 +1288,7 @@
     grid-template-columns: minmax(84px, 100px) minmax(0, 1fr) minmax(84px, 100px);
   }
   .exposed-zone {
-    padding-bottom: 60px;
+    padding-bottom: var(--exposed-bottom-pad, 60px);
   }
   .action-float {
     padding: 0 8px;

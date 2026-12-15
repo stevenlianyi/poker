@@ -142,7 +142,9 @@ function actBury(item: LegalAction): void {
 
 <template>
   <div class="action-bar action-bar-shell">
-    <div class="flex min-w-0 flex-1 flex-col gap-1">
+    <!-- 原因列保底宽度：窄窗下按钮换行，而不是把原因文案挤成一字一行的竖条
+         （U4 实测 768 宽亮牌阶段动作条高度，05 §4.5.1 / §4.5.5） -->
+    <div class="flex min-w-[160px] flex-1 flex-col gap-1">
       <p class="action-reason">
         <WifiOff v-if="!connected" class="h-3.5 w-3.5 shrink-0" />
         <AlertCircle v-else-if="reason" class="h-3.5 w-3.5 shrink-0 text-amber-400" />

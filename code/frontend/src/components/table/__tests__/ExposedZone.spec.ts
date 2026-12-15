@@ -152,6 +152,7 @@ describe('U3 ExposedZone：只显示最后一轮', () => {
 
   it('拱猪明亮牌单独成行、暗亮只计数；分牌按收到者标注', async () => {
     const html = await render({
+      family: 'gongzhu',
       seats: [
         seat(0, '玩家0', { reveal: { bright: 2, dim: 1 }, bright_cards: ['SQ#0'] }),
         seat(1, '玩家1'),
@@ -196,5 +197,130 @@ describe('U3 ExposedZone：只显示最后一轮', () => {
     expect(html).toContain('底牌（结算公开）')
     expect(html).toContain('exposed-extras')
     expect(html).toContain('方片4')
+  })
+})
+
+describe('U4 ExposedZone：拱猪自家「我的收获」独立行', () => {
+  /** 固定牌例：自家收到 红桃K/Q/10、猪 SQ、羊 DJ、变压器 C10 + 非分牌 S3；他家收到 红桃A */
+  const U4_EXPOSED: ExposedView = {
+    played_by_seat: [[], ['HA#0'], [], []],
+    captured_by_seat: [
+      ['HK#0', 'HQ#0', 'H10#0', 'SQ#0', 'DJ#0', 'C10#0', 'S3#0'],
+      ['HA#0'],
+      [],
+      []
+    ],
+    played_counts: [0, 1, 0, 0],
+    captured_counts: [7, 1, 0, 0],
+    score_cards: [
+      { seat: 0, card: 'HK#0', kind: 'heart', label: '红桃K', points: -40 },
+      { seat: 0, card: 'HQ#0', kind: 'heart', label: '红桃Q', points: -30 },
+      { seat: 0, card: 'H10#0', kind: 'heart', label: '红桃10', points: -10 },
+      { seat: 0, card: 'SQ#0', kind: 'pig', label: '猪', points: -100 },
+      { seat: 0, card: 'DJ#0', kind: 'sheep', label: '羊', points: 100 },
+      { seat: 0, card: 'C10#0', kind: 'transformer', label: '变压器', points: 0 },
+      { seat: 1, card: 'HA#0', kind: 'heart', label: '红桃A', points: -50 }
+    ]
+  }
+
+  function selfAndHarvest(html: string): { self: string; harvest: string; play: string } {
+    const selfStart = html.indexOf('exposed-self')
+    const selfEnd = html.indexOf('exposed-right')
+    const self = html.slice(selfStart, selfEnd)
+    const harvestStart = self.indexOf('exposed-harvest')
+    const harvest = self.slice(harvestStart)
+    const playStart = self.indexOf('exposed-cards')
+    const play = playStart >= 0 ? self.slice(playStart, harvestStart) : ''
+    return { self, harvest, play }
+  }
+
+  it('只渲染自家已收分牌，角标/正负号/变压器「变」与中文 title 正确，非分牌不出现', async () => {
+    const html = await render({
+      family: 'gongzhu',
+      exposed: U4_EXPOSED,
+      trick: trick({ trick_no: 2, plays: [{ seat: 0, cards: ['C2#0'] }] }),
+      seats: [
+        seat(0, '玩家0', { reveal: { bright: 0, dim: 1 } }),
+        seat(1, '玩家1'),
+        seat(2, '玩家2'),
+        seat(3, '玩家3')
+      ]
+    })
+    const { self, harvest, play } = selfAndHarvest(html)
+    expect(html).toContain('exposed-harvest')
+    expect(harvest).toContain('我的收获')
+    // 自家分牌牌面与中文 aria-label（牌名 + 分值）
+    for (const label of ['黑桃Q', '方片J', '梅花10', '红桃K', '红桃Q', '红桃10']) {
+      expect(harvest).toContain(label)
+    }
+    expect(harvest).toContain('aria-label="红桃K −40"')
+    expect(harvest).toContain('aria-label="红桃Q −30"')
+    expect(harvest).toContain('aria-label="红桃10 −10"')
+    expect(harvest).toContain('aria-label="黑桃Q 猪 −100"')
+    expect(harvest).toContain('aria-label="方片J 羊 +100"')
+    expect(harvest).toContain('aria-label="梅花10 变压器"')
+    // 分值角标：正负号与变压器「变」，title 给中文牌名与分值
+    expect(harvest).toContain('data-sign="minus"')
+    expect(harvest).toContain('data-sign="plus"')
+    expect(harvest).toContain('−40')
+    expect(harvest).toContain('−100')
+    expect(harvest).toContain('+100')
+    expect(harvest).toContain('>变<')
+    expect(harvest).toContain('title="红桃K：基础分 -40（收到者：玩家0）"')
+    expect(harvest).toContain('title="猪（黑桃Q）：基础分 -100（收到者：玩家0）"')
+    expect(harvest).toContain('title="变压器（梅花10）：倍数牌（收到者：玩家0）"')
+    // 非分牌不进收获行；暗亮只计数、不泄露牌面
+    expect(harvest).not.toContain('黑桃3')
+    expect(self).toContain('暗 ×1')
+    expect(html).not.toContain('红桃2')
+    // 与本轮出牌分行：出牌行只有本轮打出的梅花2，分牌不同时出现在出牌行
+    expect(play).toContain('梅花2')
+    expect(play).not.toContain('红桃K')
+    // 他家分牌按收到者显示在对方方位，不误归到自家收获行
+    expect(html).toContain('红桃A')
+    expect(html).toContain('title="红桃A：基础分 -50（收到者：玩家1）"')
+    expect(harvest).not.toContain('红桃A')
+    expect(harvest).not.toContain('玩家1')
+  })
+
+  it('明亮分牌保留「亮」且不在明亮专属行重复渲染', async () => {
+    const html = await render({
+      family: 'gongzhu',
+      exposed: U4_EXPOSED,
+      seats: [
+        seat(0, '玩家0', { reveal: { bright: 1, dim: 0 }, bright_cards: ['SQ#0'] }),
+        seat(1, '玩家1'),
+        seat(2, '玩家2'),
+        seat(3, '玩家3')
+      ]
+    })
+    const { self, harvest, play } = selfAndHarvest(html)
+    expect(harvest).toContain('明亮：亮出牌面')
+    expect(harvest).toContain('aria-label="黑桃Q 猪 −100"')
+    // 已被自家收进收获行的分牌不再出现在 extras 明亮行，避免同一张牌两行重复
+    expect(self.slice(self.indexOf('exposed-extras')).includes('黑桃Q')).toBe(false)
+    expect(play).not.toContain('黑桃Q')
+  })
+
+  it('升级(双扣)/掼蛋不渲染分牌行与收获行（视觉只属于拱猪）', async () => {
+    for (const family of ['shuangkou', 'guandan']) {
+      const html = await render({
+        family,
+        exposed: {
+          ...EMPTY_EXPOSED,
+          score_cards: [
+            { seat: 0, card: 'SQ#0', kind: 'pig', label: '猪', points: -100 },
+            { seat: 1, card: 'HK#0', kind: 'heart', label: '红桃K', points: -40 }
+          ]
+        }
+      })
+      expect(html).not.toContain('exposed-harvest')
+      expect(html).not.toContain('exposed-score-row')
+      expect(html).not.toContain('score-chip')
+      expect(html).not.toContain('score-row-label')
+      expect(html).not.toContain('data-row="harvest"')
+      expect(html).not.toContain('黑桃Q')
+      expect(html).not.toContain('红桃K')
+    }
   })
 })

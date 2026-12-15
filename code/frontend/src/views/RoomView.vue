@@ -55,6 +55,7 @@ const timeoutChoice = ref(0)
 const tableEl = ref<HTMLElement | null>(null)
 const selfBarEl = ref<HTMLElement | null>(null)
 const handRowEl = ref<HTMLElement | null>(null)
+const actionBarRef = ref<InstanceType<typeof ActionBar> | null>(null)
 
 const isGongzhu = computed(() => game.room?.rule_family_code === 'gongzhu')
 const isShuangkou = computed(() => game.room?.rule_family_code === 'shuangkou')
@@ -300,9 +301,27 @@ function updateActionFloatBottom(): void {
   if (tableRect.height <= 0) return
   const bottom = Math.max(0, tableRect.bottom - selfRect.top) + 10
   table.style.setProperty('--action-float-bottom', `${Math.ceil(bottom)}px`)
+  // 摊牌区底部为动作条浮层留位（05 §4.5.5，U4）：动作条按钮多到换行时
+  // 也要保住「我的收获」行/他家分牌行不被压住，按实测高度写入。
+  const barEl = actionBarRef.value?.$el
+  const barHeight =
+    barEl instanceof HTMLElement ? barEl.getBoundingClientRect().height : 0
+  const minPad = window.innerWidth < 768 ? 60 : 72
+  const exposedPad = Math.max(minPad, Math.ceil(barHeight + 12))
+  table.style.setProperty('--exposed-bottom-pad', `${exposedPad}px`)
 }
 
 let actionObserver: ResizeObserver | null = null
+let actionBarObserver: ResizeObserver | null = null
+
+function observeActionBar(): void {
+  if (typeof ResizeObserver === 'undefined') return
+  const barEl = actionBarRef.value?.$el
+  if (!(barEl instanceof HTMLElement)) return
+  actionBarObserver?.disconnect()
+  actionBarObserver = new ResizeObserver(updateActionFloatBottom)
+  actionBarObserver.observe(barEl)
+}
 
 onMounted(() => {
   if (roomCode.value) game.enterRoom(roomCode.value)
@@ -314,12 +333,24 @@ onMounted(() => {
     if (selfBarEl.value) actionObserver.observe(selfBarEl.value)
     if (handRowEl.value) actionObserver.observe(handRowEl.value)
   }
+  observeActionBar()
 })
+
+watch(
+  actionBarRef,
+  () => {
+    observeActionBar()
+    updateActionFloatBottom()
+  },
+  { flush: 'post' }
+)
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateActionFloatBottom)
   actionObserver?.disconnect()
   actionObserver = null
+  actionBarObserver?.disconnect()
+  actionBarObserver = null
   game.leaveRoom()
 })
 </script>
@@ -431,6 +462,7 @@ onBeforeUnmount(() => {
                 :tribute="game.tribute"
                 :bottom-cards="bottomCards"
                 :dealer-seat="bottomOwnerSeat"
+                :family="game.room?.rule_family_code || ''"
               />
 
               <!-- 等待开局：内层矩形里的中央浮层（05 §4.5.3） -->
@@ -630,6 +662,7 @@ onBeforeUnmount(() => {
       <!-- 动作条：浮层，不占布局高度 -->
       <div v-if="!isSpectator && !isWaiting" class="action-float">
         <ActionBar
+          ref="actionBarRef"
           :legal="game.legal"
           :selected="selected"
           :connected="game.connected"

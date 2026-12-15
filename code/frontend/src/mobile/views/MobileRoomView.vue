@@ -446,6 +446,7 @@ onBeforeUnmount(() => {
             :reveal="game.reveal"
             :tribute="game.tribute"
             :card-width="44"
+            :family="game.room?.rule_family_code || ''"
             layout="compact"
           />
 

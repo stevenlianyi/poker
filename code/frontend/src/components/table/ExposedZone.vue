@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import CardBadge from './CardBadge.vue'
 import CardFace from '../CardFace.vue'
+import ScoreCardRow from './ScoreCardRow.vue'
 import type { ExposedScoreCard, ExposedView, RevealView, SeatView, TributeView, TrickView } from '../../types'
 
 /**
@@ -40,6 +41,8 @@ const props = withDefaults(
     dealerSeat?: number | null
     /** 固定摊牌宽度（px）；不传则走断点 40/34（手机端传 44，05 §7 不压缩） */
     cardWidth?: number
+    /** 玩法族标识：拱猪才渲染「我的收获」行与各席已收分牌行（U4，05 §4.5.5） */
+    family?: string
     /**
      * 网格版式：`grid` 是桌面三行（对家上 / 左家左 / 右家右 / 自己下）；
      * `compact` 是手机横屏两行（左上对家右 / 自己 + 圆心），只为在 667×375 里
@@ -58,6 +61,7 @@ const props = withDefaults(
     bottomCards: () => [],
     dealerSeat: null,
     cardWidth: 0,
+    family: '',
     layout: 'grid'
   }
 )
@@ -90,6 +94,10 @@ interface Zone {
   passed: boolean
   /** 本轮最后一次出牌（已过座位为空，不显示其更早出牌） */
   playCards: ZoneCard[]
+  /** 拱猪已收分牌（按收到者）：自家进「我的收获」行，他家按各自方位专属行 */
+  scoreItems: ExposedScoreCard[]
+  /** 该席明亮牌牌面：分牌上的「亮」角标沿用同一份数据 */
+  brightCards: string[]
   /** 专属行：明亮牌 / 分牌归属 / 贡牌还贡 / 底牌（不混入最后一轮） */
   extras: ZoneCard[]
 }
@@ -103,6 +111,8 @@ const emptyExposed: ExposedView = {
 }
 
 const view = computed<ExposedView>(() => props.exposed || emptyExposed)
+/** 分牌行只属于拱猪；升级(双扣)/掼蛋不渲染（05 §4.5.5，U4） */
+const isGongzhu = computed(() => props.family === 'gongzhu')
 
 /** 分牌归属：只读 `exposed.score_cards`（按收到者），不再铺累计出/收牌面 */
 const scoreBySeat = computed(() => {
@@ -225,19 +235,23 @@ const zones = computed<Zone[]>(() => {
       }
     }
 
-    // 专属行：明亮牌 / 分牌归属（收到者）/ 贡牌还贡 / 底牌
+    // 拱猪已收分牌按收到者单列（自家进「我的收获」行，不与本轮出牌混排）
+    const scoreItems = isGongzhu.value
+      ? (scoreBySeat.value.get(slot.seat) || []).filter((item) =>
+          ['pig', 'sheep', 'transformer', 'heart'].includes(String(item.kind))
+        )
+      : []
+    const scoreCards = new Set(scoreItems.map((item) => String(item.card)))
+
+    // 专属行：明亮牌 / 贡牌还贡 / 底牌；已收分牌走上面的 scoreItems 独立行
     const extras: string[] = []
     const pushExtra = (card: string | null | undefined) => {
       if (!card) return
       const value = String(card)
+      if (scoreCards.has(value)) return
       if (!extras.includes(value)) extras.push(value)
     }
     for (const card of seatView?.bright_cards || []) pushExtra(card)
-    // 拱猪分牌归属按收到者单独成行（自家收获行 U4 再拆分）；升级(双扣)的
-    // `point` 分牌属于按局累计收牌，不在牌桌铺开（仅结算/回放使用）
-    for (const item of scoreBySeat.value.get(slot.seat) || []) {
-      if (item.kind !== 'point') pushExtra(item.card)
-    }
     for (const [card] of tributeBySeat.value.get(slot.seat) || []) pushExtra(card)
     if (props.dealerSeat === slot.seat) {
       for (const card of props.bottomCards || []) pushExtra(card)
@@ -258,6 +272,8 @@ const zones = computed<Zone[]>(() => {
         prominent: scoreByCard.value.has(card),
         highlight: card === lastCard && lastPlay?.seat === slot.seat
       })),
+      scoreItems,
+      brightCards: seatView?.bright_cards || [],
       extras: extras.map((card) => ({
         card,
         badges: badgesOf(slot.seat, card, bright),
@@ -283,7 +299,10 @@ const roleOf = (zone: Zone): string =>
 </script>
 
 <template>
-  <div class="exposed-zone" :class="compact ? 'exposed-zone-compact' : ''">
+  <div
+    class="exposed-zone"
+    :class="[compact ? 'exposed-zone-compact' : '', isGongzhu ? 'exposed-zone-gongzhu' : '']"
+  >
     <div
       v-for="zone in zones"
       :key="zone.key"
@@ -330,6 +349,17 @@ const roleOf = (zone: Zone): string =>
         </template>
       </div>
 
+      <!-- 拱猪自家「我的收获」：独立于上行本轮出牌，只显示已收分牌（05 §4.5.5，U4） -->
+      <ScoreCardRow
+        v-if="zone.key === 'self' && zone.scoreItems.length"
+        :items="zone.scoreItems"
+        :card-width="cardWidth"
+        label="我的收获"
+        :owner-name="zone.name"
+        :bright-cards="zone.brightCards"
+        harvest
+      />
+
       <div v-if="zone.extras.length" class="exposed-extras">
         <div
           v-for="item in zone.extras"
@@ -354,6 +384,15 @@ const roleOf = (zone: Zone): string =>
           </span>
         </div>
       </div>
+
+      <!-- 他家已收分牌：仍按收到者显示在各自方位，专属行独立于本轮出牌（05 §4.5.5） -->
+      <ScoreCardRow
+        v-if="zone.key !== 'self' && zone.scoreItems.length"
+        :items="zone.scoreItems"
+        :card-width="cardWidth"
+        :owner-name="zone.name"
+        :bright-cards="zone.brightCards"
+      />
     </div>
 
     <div class="exposed-center">

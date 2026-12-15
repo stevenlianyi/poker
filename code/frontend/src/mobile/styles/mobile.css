@@ -252,6 +252,25 @@ body {
   align-content: center;
   overflow: hidden;
 }
+/* 拱猪收获行/他家分牌行（U4 共享组件）：手机 compact 下暂按换行占满自身槽位，
+   最终 667×375 版式与高度由 U5 收口（不横滚、不丢牌） */
+.m-table .exposed-zone-compact.exposed-zone-gongzhu .exposed-self {
+  flex-wrap: wrap;
+  align-content: center;
+}
+.m-table .exposed-zone-compact .exposed-harvest {
+  flex: 1 1 100%;
+  min-width: 0;
+  align-items: flex-start;
+}
+.m-table .exposed-zone-compact .exposed-harvest .score-row-label {
+  text-align: left;
+}
+.m-table .exposed-zone-compact .exposed-score-row {
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: flex-start;
+}
 .m-table .exposed-center {
   width: 56px;
   height: 56px;
