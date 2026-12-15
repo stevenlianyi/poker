@@ -40,4 +40,12 @@ describe('U4 layoutScoreRow：按实测宽度切换并排/横向叠放', () => {
     expect(layoutScoreRow(10, 40, 1)).toEqual({ overlap: false, step: 40, width: 40 })
     expect(layoutScoreRow(10, 40, 0)).toEqual({ overlap: false, step: 40, width: 0 })
   })
+
+  it('手机 compact 可收紧最小步距，但不能小于 8px', () => {
+    const compact = layoutScoreRow(100, 44, 5, 2, 14)
+    expect(compact.overlap).toBe(true)
+    expect(compact.step).toBe(14)
+    expect(compact.width).toBe(44 + 4 * 14)
+    expect(layoutScoreRow(60, 44, 5, 2, 4).step).toBe(8)
+  })
 })

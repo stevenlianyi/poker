@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+/**
+ * U5 手机牌桌：
+ * - 「整理牌」按钮在自己小条（手牌区上沿）可见可点，点击只切换 HandCards 展示列，
+ *   不改手牌/legal、不发送任何 WS 动作；整理态传入 guandan 的顺子整理开关；
+ * - 「更多」面板仍保留排序档位（主牌/点数/花色）。
+ */
+import { createPinia, setActivePinia } from 'pinia'
+import { mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, nextTick } from 'vue'
+
+import HandCards from '../../../components/table/HandCards.vue'
+import { useGameStore } from '../../../stores/game'
+import type { TrumpView } from '../../../types'
+import MobileRoomView from '../MobileRoomView.vue'
+
+const ws = vi.hoisted(() => ({
+  sendMessage: vi.fn(() => true),
+  openSocket: vi.fn(),
+  closeSocket: vi.fn(),
+  setMessageHandler: vi.fn(),
+  setStatusHandler: vi.fn(),
+  setOpenHandler: vi.fn(),
+  setTerminalHandler: vi.fn()
+}))
+
+vi.mock('../../../api/ws', () => ws)
+
+const STRAIGHT = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0']
+const NINES = ['S9#0', 'S9#1', 'H9#0', 'H9#1', 'C9#0', 'C9#1', 'D9#0', 'D9#1']
+const HAND = [...STRAIGHT, ...NINES]
+
+const TRUMP: TrumpView = {
+  mode: 'suit',
+  no_trump: false,
+  level: 7,
+  level_label: '7',
+  suit: 'S',
+  suit_name: '黑桃',
+  suit_glyph: '♠',
+  level_as_trump: false,
+  trump_count: 18
+}
+
+function seat(seatIndex: number) {
+  const mine = seatIndex === 0
+  return {
+    seat: seatIndex,
+    occupied: mine,
+    login_id: mine ? 'me' : null,
+    display_name: mine ? '我' : '',
+    is_host: mine,
+    is_guest: false,
+    team_no: null,
+    ready: mine,
+    connected: mine,
+    hand_count: mine ? HAND.length : 0,
+    reveal: { bright: 0, dim: 0 },
+    bright_cards: [],
+    round_score: 0,
+    total_score: 0,
+    spectator_count: 0
+  }
+}
+
+const MobileSheetStub = defineComponent({
+  props: { open: Boolean },
+  setup(props, { slots }) {
+    return () => (props.open ? h('div', { class: 'sheet-stub' }, slots.default?.()) : null)
+  }
+})
+
+function makeRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: '/',
+        name: 'lobby',
+        component: defineComponent({ render: () => h('div') })
+      },
+      {
+        path: '/room/:code',
+        name: 'room',
+        component: defineComponent({ render: () => h('div') })
+      }
+    ]
+  })
+}
+
+async function mountMobile(family: string, extra: Record<string, unknown> = {}) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const game = useGameStore()
+  const hand = [...HAND]
+  const legal = { actions: [] }
+  game.snapshot = {
+    status: 'playing',
+    phase: 'play',
+    self_seat: 0,
+    turn: 0,
+    hand,
+    seats: [seat(0), seat(1), seat(2), seat(3)],
+    legal,
+    room: { rule_family_code: family },
+    ...extra
+  } as never
+  const router = makeRouter()
+  // 路由本身不带房间码，避免 mount 时 enterRoom() 把上面注入的测试快照清空
+  await router.push('/')
+  await router.isReady()
+  const wrapper = mount(MobileRoomView, {
+    props: { code: '' },
+    global: {
+      plugins: [pinia, router],
+      stubs: {
+        LandscapeGate: true,
+        MobileSheet: MobileSheetStub,
+        MobileSeatChip: true,
+        ActionBar: true,
+        ExposedZone: true,
+        ChatDrawer: true,
+        ResultModal: true,
+        GameOverOverlay: true,
+        SpectatePanel: true
+      }
+    }
+  })
+  return { wrapper, game, hand, legal }
+}
+
+describe('MobileRoomView 整理牌与排序（U5）', () => {
+  beforeEach(() => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    })) as unknown as typeof window.matchMedia
+    ws.sendMessage.mockClear()
+    ws.openSocket.mockClear()
+  })
+
+  it.each(['guandan', 'shuangkou', 'gongzhu'])(
+    '%s：整理牌按钮在自家小条可见，点击只切换展示、不改手牌/legal、不发 WS',
+    async (family) => {
+      const { wrapper, game, hand, legal } = await mountMobile(family)
+      const organize = wrapper.find('.m-self-bar .organize-btn')
+      expect(organize.exists()).toBe(true)
+      expect(organize.text()).toBe('整理牌')
+      expect(organize.attributes('aria-pressed')).toBe('false')
+      expect(organize.attributes('aria-label')).toBe('整理牌：顺子压成一列，拖拉机不竖排')
+
+      ws.sendMessage.mockClear()
+      ws.openSocket.mockClear()
+      await organize.trigger('click')
+      await nextTick()
+      expect(organize.attributes('aria-pressed')).toBe('true')
+      expect(wrapper.findComponent(HandCards).props('organized')).toBe(true)
+      expect(wrapper.findComponent(HandCards).props('straightOrganize')).toBe(
+        family === 'guandan'
+      )
+      expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(
+        family === 'guandan' ? 1 : 0
+      )
+      expect(game.snapshot?.hand).toEqual(hand)
+      expect(game.snapshot?.legal).toEqual(legal)
+      expect(ws.sendMessage).not.toHaveBeenCalled()
+      expect(ws.openSocket).not.toHaveBeenCalled()
+
+      await organize.trigger('click')
+      await nextTick()
+      expect(organize.attributes('aria-pressed')).toBe('false')
+      expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(0)
+      wrapper.unmount()
+    }
+  )
+
+  it('「更多」仍保留主牌/点数/花色排序档位，点击只改排序不改牌', async () => {
+    const { wrapper, game } = await mountMobile('shuangkou', { trump: TRUMP })
+    await wrapper.find('button[aria-label="更多"]').trigger('click')
+    await nextTick()
+    const chips = wrapper.findAll('.sheet-stub .sort-chip')
+    expect(chips.map((chip) => chip.text())).toEqual(['主牌', '点数', '花色'])
+    await chips[2].trigger('click')
+    await nextTick()
+    expect(wrapper.findComponent(HandCards).props('sortMode')).toBe('suit')
+    expect(game.snapshot?.hand).toEqual(HAND)
+    wrapper.unmount()
+  })
+})

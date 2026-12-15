@@ -183,129 +183,203 @@ body {
   border-top: 1px solid rgba(201, 160, 99, 0.16);
 }
 
-/* 中央内层摊牌矩形：桌面是「对家上 / 左家左 / 右家右 / 自己下」三行，
- * 横屏 375 高塞不下三行 44px 牌（每张 62px 高），于是改成两行两列：
- *   第一行 左家 | 对家 | 右家，第二行 自己（跨两列）+ 圆心。
- * 方位语义不变，牌宽 44px、牌高 62px 一张不压缩；标签改到牌左侧横排，
- * 每席一行、超出横向滚动（不换行、不折叠），保证每张牌都完整可见。 */
+/* 中央内层摊牌矩形（05 §4.9）：667×375 只留一行 44px 摊牌（61.6px 高）
+ * + 一条专属行（拱猪收获/他家分牌/明亮/贡牌/底牌）。
+ * 方位语义不变（对家/左家/右家/自己），牌宽 44px 不压缩；每席标签压缩到 38px
+ * 竖排三行，牌行按容器实测宽度横向叠放（不横滚、不换行、不丢牌）。 */
 .m-table .exposed-zone {
-  padding: 2px 4px 4px;
-  gap: 3px;
+  padding: 0;
+  gap: 0;
+  min-width: 0;
 }
 .m-table .exposed-zone-compact {
-  grid-template-areas:
-    'left top right'
-    'self self center';
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-content: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
 }
-.m-table .exposed-zone-compact .exposed-slot {
+.m-table .exposed-zone-compact .exposed-line {
+  display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+.m-table .exposed-zone-compact .exposed-slot {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
   overflow: hidden;
 }
-.m-table .exposed-zone-compact .exposed-left,
-.m-table .exposed-zone-compact .exposed-self {
+.m-table .exposed-zone-compact .exposed-left {
   justify-content: flex-start;
 }
 .m-table .exposed-zone-compact .exposed-top {
+  justify-content: center;
+}
+.m-table .exposed-zone-compact .exposed-self {
   justify-content: center;
 }
 .m-table .exposed-zone-compact .exposed-right {
   justify-content: flex-end;
 }
 .m-table .exposed-zone-compact .exposed-label {
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
+  flex: 0 0 38px;
   flex-direction: column;
   align-items: flex-start;
   gap: 0;
-  max-width: 76px;
+  width: 38px;
+  max-width: 38px;
   overflow: hidden;
-  font-size: 10px;
-  line-height: 12px;
-  white-space: nowrap;
+  font-size: 8px;
+  line-height: 10px;
+  white-space: normal;
+}
+.m-table .exposed-zone-compact .exposed-label .truncate {
+  max-width: 100%;
+}
+.m-table .exposed-zone-compact .exposed-label .exposed-counts {
+  white-space: normal;
 }
 .m-table .exposed-zone-compact .exposed-cards {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 44px;
+  max-width: 100%;
   max-height: none;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-content: center;
   overflow-x: hidden;
   overflow-y: hidden;
 }
-.m-table .exposed-zone-compact .exposed-cards > div {
+.m-table .exposed-zone-compact .exposed-cards > .exposed-row-item {
   flex: 0 0 auto;
 }
-.m-table .exposed-zone-compact .exposed-center {
-  align-self: center;
-  justify-self: end;
+.m-table .exposed-zone-compact .exposed-row-overlap > .exposed-row-item + .exposed-row-item {
+  margin-left: calc(var(--exposed-step) - var(--exposed-card-width));
 }
-.m-table .exposed-zone-compact .exposed-extras {
-  flex: 0 1 auto;
+.m-table .exposed-zone-compact .exposed-center {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  align-self: center;
+  justify-self: center;
+}
+.m-table .exposed-zone-compact .exposed-center-value {
+  font-size: 14px;
+}
+.m-table .exposed-zone-compact .exposed-center-label {
+  font-size: 8px;
+  line-height: 9px;
+}
+/* 专属行（手机 compact）：一条横向分组的行，组内按实测宽度横向叠放，不横滚 */
+.m-table .exposed-zone-compact .exposed-compact-strip {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
   min-width: 0;
-  max-height: none;
-  flex-wrap: wrap;
+  overflow: hidden;
+}
+.m-table .exposed-zone-compact .exposed-compact-strip > .exposed-harvest,
+.m-table .exposed-zone-compact .exposed-compact-strip > .exposed-score-row {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.m-table .exposed-zone-compact .exposed-compact-strip .score-row-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 8px;
+  line-height: 8px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.m-table .exposed-zone-compact .exposed-compact-extras {
+  display: flex;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 44px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  overflow: hidden;
+}
+.m-table .exposed-zone-compact .exposed-compact-extras .exposed-extras {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 44px;
+  flex-wrap: nowrap;
   align-content: center;
   overflow: hidden;
 }
-/* 拱猪收获行/他家分牌行（U4 共享组件）：手机 compact 下暂按换行占满自身槽位，
-   最终 667×375 版式与高度由 U5 收口（不横滚、不丢牌） */
-.m-table .exposed-zone-compact.exposed-zone-gongzhu .exposed-self {
-  flex-wrap: wrap;
-  align-content: center;
-}
-.m-table .exposed-zone-compact .exposed-harvest {
-  flex: 1 1 100%;
-  min-width: 0;
-  align-items: flex-start;
-}
-.m-table .exposed-zone-compact .exposed-harvest .score-row-label {
-  text-align: left;
-}
-.m-table .exposed-zone-compact .exposed-score-row {
-  flex: 0 1 auto;
-  min-width: 0;
-  align-items: flex-start;
-}
-.m-table .exposed-center {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-}
-.m-table .exposed-center-value {
-  font-size: 16px;
-}
-.m-table .exposed-center-label {
-  font-size: 9px;
-  line-height: 11px;
-}
-.m-table .exposed-label {
-  gap: 4px;
-  font-size: 9px;
-  line-height: 12px;
-}
-.m-table .exposed-cards {
+/* 手牌：48px 竖列叠放、列间横向叠放，不横向滚动（05 §4.5.4 / §4.9） */
+.m-table .hand-columns {
   gap: 2px;
+  padding: 10px 0 0;
 }
-/* 手牌：48px 单行横向滚动，不换行、不压缩（05 §2.5 / §7） */
-.m-table .hand-scroll {
-  padding-top: 6px;
-  padding-bottom: 2px;
-  gap: 3px;
-  /* 牌少时居中；牌多到需要横滚时退回左对齐，否则开头几张会被推到滚动区外 */
-  justify-content: safe center;
+.m-table .hand-column-row {
+  gap: 0;
 }
 .m-table .hand-count {
   right: -1px;
-  bottom: -1px;
+  bottom: 0;
   min-width: 16px;
   height: 16px;
   font-size: 9px;
   line-height: 14px;
+}
+
+/* 自己小条：压缩到 24px，整理牌按钮可见可点（与排序 chip 同级小按钮） */
+.m-table .m-self-bar {
+  min-height: 20px;
+  gap: 4px;
+}
+.m-table .m-self-bar .m-self-avatar {
+  width: 20px;
+  height: 20px;
+  font-size: 9px;
+}
+.m-table .m-organize-btn {
+  min-height: 20px;
+  padding: 0 8px;
+  font-size: 10px;
+  line-height: 18px;
+}
+
+/* 对家横条：单行（头像/昵称/张数/分），不给摊牌区让出高度 */
+.m-table .m-seat-bar {
+  gap: 4px;
+  padding: 0 6px;
+}
+.m-table .m-seat-bar > .min-w-0 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.m-table .m-seat-bar .m-seat-avatar {
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
+}
+.m-table .m-seat-bar > .min-w-0 > p {
+  margin-top: 0;
+  min-width: 0;
+  line-height: 12px;
+}
+.m-table .m-seat-bar > .min-w-0 > p + p {
+  flex-shrink: 0;
 }
 
 /* 动作条：独立底部槽位，永远不覆盖手牌。
@@ -314,10 +388,10 @@ body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 3px;
+  gap: 2px;
   border-top: 0;
   background: transparent;
-  padding-top: 0;
+  padding: 0;
 }
 .m-action-slot .action-bar-shell > div:last-child {
   flex-wrap: nowrap;
@@ -333,15 +407,30 @@ body {
 }
 .m-action-slot .action-bar-shell button {
   flex-shrink: 0;
-  padding: 6px 12px;
-  font-size: 13px;
+  min-height: 20px;
+  padding: 2px 9px;
+  font-size: 11px;
+  line-height: 14px;
 }
 .m-action-slot .action-reason {
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: 10px;
+  line-height: 1.2;
+}
+.m-action-slot .action-reason svg {
+  width: 10px;
+  height: 10px;
 }
 .m-action-slot .action-hint {
   display: none;
+}
+.m-action-slot {
+  padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px));
+}
+.m-action-slot > p {
+  margin: 0;
+  padding: 2px 0;
+  font-size: 10px;
+  line-height: 1.2;
 }
 
 /* 座位小条：竖条与横条都用紧凑版，昵称可折行但不撑破 62px */

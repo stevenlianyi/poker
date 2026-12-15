@@ -29,13 +29,16 @@ const props = withDefaults(
     brightCards?: string[]
     /** 自家收获行样式（独立于本轮出牌行） */
     harvest?: boolean
+    /** 最小横向步距覆盖（手机 compact 分组并排时；0/不传走牌宽 40% 且不小于 12px） */
+    minStep?: number
   }>(),
   {
     cardWidth: 0,
     label: '',
     ownerName: '',
     brightCards: () => [],
-    harvest: false
+    harvest: false,
+    minStep: 0
   }
 )
 
@@ -56,9 +59,25 @@ const effectiveCardWidth = computed(() =>
 )
 
 const layout = computed(() =>
-  layoutScoreRow(containerWidth.value, effectiveCardWidth.value, visible.value.length)
+  layoutScoreRow(
+    containerWidth.value,
+    effectiveCardWidth.value,
+    visible.value.length,
+    undefined,
+    props.minStep
+  )
 )
 const overlap = computed(() => layout.value.overlap)
+
+/** compact 分组的最小宽度：整行不得把某组压到会裁掉左上角牌名的地步 */
+const rootStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = {}
+  if (props.minStep <= 0 || visible.value.length <= 0) return style
+  const minStep = Math.max(8, props.minStep)
+  const width = effectiveCardWidth.value + (visible.value.length - 1) * minStep
+  style['min-width'] = `${width}px`
+  return style
+})
 
 const cardsStyle = computed(() => {
   const style: Record<string, string> = {}
@@ -151,6 +170,7 @@ function ariaOf(item: ExposedScoreCard): string {
     class="score-row"
     :class="[harvest ? 'exposed-harvest' : 'exposed-score-row']"
     :data-row="harvest ? 'harvest' : 'captured'"
+    :style="rootStyle"
   >
     <span v-if="label" class="score-row-label">{{ label }}</span>
     <div ref="areaEl" class="score-row-area">

@@ -754,6 +754,11 @@
     /* 底部留出动作条浮层的位置（RoomView 按动作条实测高度写入，兜底 72px），摊牌牌面不被压住 */
     padding: 4px 6px var(--exposed-bottom-pad, 72px);
   }
+  /* 摊牌行包裹层：桌面 grid 下透明（四个方位与圆心仍是 exposed-zone 的网格项）；
+     手机 compact 下变成单行 flex（见 mobile.css） */
+  .exposed-line {
+    display: contents;
+  }
   .exposed-slot {
     display: flex;
     min-width: 0;

@@ -70,6 +70,8 @@ const moreOpen = ref(false)
 const resultOpen = ref(false)
 const spectateOpen = ref(false)
 const timeoutChoice = ref(0)
+/** 整理牌态（05 §4.5.4）：只改手牌展示列，不改牌 ID / 排序档 / 不发动作 */
+const handOrganized = ref(false)
 
 const isGongzhu = computed(() => game.room?.rule_family_code === 'gongzhu')
 const isShuangkou = computed(() => game.room?.rule_family_code === 'shuangkou')
@@ -131,6 +133,18 @@ const selfTotal = computed(() => selfSeatView.value?.total_score || 0)
 const selfRound = computed(() => selfSeatView.value?.round_score || 0)
 const brightCount = computed(() => selfSeatView.value?.reveal?.bright || 0)
 const dimCount = computed(() => selfSeatView.value?.reveal?.dim || 0)
+
+/** 升级(双扣)：结算后公开的底牌牌面（只读服务端 `detail.bottom.cards`） */
+const bottomCards = computed(() => {
+  const detail = (game.result?.detail || {}) as Record<string, unknown>
+  const bottom = (detail.bottom || {}) as { cards?: string[] }
+  return Array.isArray(bottom.cards) ? bottom.cards : []
+})
+const bottomOwnerSeat = computed(() => {
+  const detail = (game.result?.detail || {}) as Record<string, unknown>
+  const value = detail.dealer_seat ?? game.scoreView?.dealer_seat
+  return typeof value === 'number' ? value : null
+})
 
 const showResult = computed(() => resultOpen.value && Boolean(game.result) && !game.gameOverVisible)
 const showGameOver = computed(() => game.gameOverVisible && !game.roomGone)
@@ -403,7 +417,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 牌桌主体：左右 62px 竖条 + 对家横条 + 中央内层摊牌 -->
-    <div class="flex min-h-0 flex-1 gap-1 px-1 pt-0.5">
+    <div class="flex min-h-0 flex-1 gap-1 px-1">
       <div class="w-[62px] shrink-0">
         <MobileSeatChip
           :seat="leftSeat"
@@ -419,7 +433,7 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <div class="flex min-h-0 flex-1 flex-col gap-1">
+      <div class="flex min-w-0 min-h-0 flex-1 flex-col gap-0.5">
         <div class="shrink-0">
           <MobileSeatChip
             :seat="topSeat"
@@ -435,7 +449,7 @@ onBeforeUnmount(() => {
           />
         </div>
 
-        <div class="relative flex min-h-0 flex-1 overflow-hidden rounded-xl border border-cream-100/[0.06] bg-felt-950/25">
+        <div class="relative flex min-w-0 min-h-0 flex-1 overflow-hidden rounded-xl border border-cream-100/[0.06] bg-felt-950/25">
           <ExposedZone
             :seats="game.seats"
             :look-seat="game.lookSeat"
@@ -445,6 +459,8 @@ onBeforeUnmount(() => {
             :turn="game.turn"
             :reveal="game.reveal"
             :tribute="game.tribute"
+            :bottom-cards="bottomCards"
+            :dealer-seat="bottomOwnerSeat"
             :card-width="44"
             :family="game.room?.rule_family_code || ''"
             layout="compact"
@@ -540,12 +556,12 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 自己：内联小条 + 手牌（48px 单行横向滚动） -->
+    <!-- 自己：内联小条 + 手牌（48px 竖列叠放，不横向滚动） -->
     <div class="shrink-0 px-1">
-      <div class="flex items-center gap-2 pt-0.5">
+      <div class="m-self-bar flex items-center gap-2">
         <div class="relative shrink-0">
           <span
-            class="flex h-6 w-6 items-center justify-center rounded-full bg-gold-400/20 text-[10px] font-semibold text-gold-100"
+            class="m-self-avatar flex h-6 w-6 items-center justify-center rounded-full bg-gold-400/20 text-[10px] font-semibold text-gold-100"
             :class="seatIsTurn(anchorSeat) ? 'animate-breathe' : ''"
           >
             {{ selfInitial }}
@@ -576,11 +592,22 @@ onBeforeUnmount(() => {
           {{ game.connectionDetail || '重连中' }}
         </span>
         <span class="ml-auto shrink-0 text-[10px] text-ink-300/55">手牌 {{ game.hand.length }} 张</span>
+        <button
+          type="button"
+          class="sort-chip organize-btn m-organize-btn shrink-0"
+          :class="handOrganized ? 'sort-chip-on' : ''"
+          :aria-pressed="handOrganized"
+          aria-label="整理牌：顺子压成一列，拖拉机不竖排"
+          title="整理牌：顺子压成一列，拖拉机不竖排"
+          @click="handOrganized = !handOrganized"
+        >
+          整理牌
+        </button>
       </div>
 
       <div class="flex w-full items-end justify-center">
-        <!-- HandCards 根节点自身没有 min-w-0：包一层可收缩容器，27 张手牌才会在行内横滚
-             而不是把整排顶出屏幕（05 §7 手牌不压缩，只滚动）。 -->
+        <!-- HandCards 根节点自身没有 min-w-0：包一层可收缩容器，整手牌才能
+             在列间压缩/折行而不撑出屏幕（05 §4.5.4 手牌不压缩，不横向滚动）。 -->
         <div class="min-w-0 flex-1">
           <HandCards
             v-if="!isWaiting && !needSpectateChoice"
@@ -598,6 +625,8 @@ onBeforeUnmount(() => {
             :score-chips="isGongzhu"
             :show-header="false"
             :card-width="48"
+            :organized="handOrganized"
+            :straight-organize="isGuandan"
             @update:selected="selected = $event"
             @submit="submitPlay"
           />

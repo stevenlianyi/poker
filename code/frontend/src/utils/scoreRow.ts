@@ -19,7 +19,9 @@ export function layoutScoreRow(
   containerWidth: number,
   cardWidth: number,
   count: number,
-  gap = SCORE_ROW_GAP
+  gap = SCORE_ROW_GAP,
+  /** 最小步距覆盖（手机 compact 分组更窄时用；仍不得小于露出左上角牌名） */
+  minStepOverride?: number
 ): ScoreRowLayout {
   if (count <= 0 || cardWidth <= 0) return { overlap: false, step: cardWidth, width: 0 }
   if (count === 1) return { overlap: false, step: cardWidth, width: cardWidth }
@@ -30,7 +32,10 @@ export function layoutScoreRow(
   }
 
   // 左上角牌名至少保留牌宽的 40%（40px → 16px、34px → 14px），且不小于 12px
-  const minStep = Math.max(12, Math.round(cardWidth * 0.4))
+  const minStep =
+    minStepOverride && minStepOverride > 0
+      ? Math.max(8, Math.round(minStepOverride))
+      : Math.max(12, Math.round(cardWidth * 0.4))
   const step = Math.max(minStep, Math.min(cardWidth, (containerWidth - cardWidth) / (count - 1)))
   return { overlap: true, step, width: cardWidth + (count - 1) * step }
 }

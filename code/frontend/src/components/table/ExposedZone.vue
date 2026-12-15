@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import CardBadge from './CardBadge.vue'
 import CardFace from '../CardFace.vue'
+import ExposedCardRow from './ExposedCardRow.vue'
 import ScoreCardRow from './ScoreCardRow.vue'
 import type { ExposedScoreCard, ExposedView, RevealView, SeatView, TributeView, TrickView } from '../../types'
 
@@ -45,8 +46,8 @@ const props = withDefaults(
     family?: string
     /**
      * 网格版式：`grid` 是桌面三行（对家上 / 左家左 / 右家右 / 自己下）；
-     * `compact` 是手机横屏两行（左上对家右 / 自己 + 圆心），只为在 667×375 里
-     * 保住 44px 牌面的完整高度，方位语义不变。
+     * `compact` 是手机横屏单行（左 / 对 / 自己 / 圆心 / 右）+ 专属行一条，
+     * 只为在 667×375 里保住 44px 牌面的完整高度，方位语义不变。
      */
     layout?: 'grid' | 'compact'
   }>(),
@@ -296,6 +297,61 @@ const revealText = computed(() => {
 })
 const roleOf = (zone: Zone): string =>
   zone.key === 'self' ? '自己' : zone.key === 'top' ? '对家' : zone.key === 'left' ? '左家' : '右家'
+
+const COMPACT_ORDER = ['self', 'left', 'top', 'right'] as const
+
+interface CompactScoreGroup {
+  key: string
+  label: string
+  ownerName: string
+  items: ExposedScoreCard[]
+  brightCards: string[]
+  harvest: boolean
+}
+
+interface CompactExtraGroup {
+  key: string
+  label: string
+  items: ZoneCard[]
+}
+
+/** compact 专属行里的分牌组：自家「我的收获」在前，他家按收到者分组（不横滚） */
+const compactScoreGroups = computed<CompactScoreGroup[]>(() => {
+  if (!isGongzhu.value) return []
+  return COMPACT_ORDER.flatMap((key) => {
+    const zone = zones.value.find((item) => item.key === key)
+    if (!zone || !zone.scoreItems.length) return []
+    return [
+      {
+        key: `score-${zone.key}-${zone.seat}`,
+        label: zone.key === 'self' ? '我的收获' : `${roleOf(zone)} ${zone.name}`,
+        ownerName: zone.name,
+        items: zone.scoreItems,
+        brightCards: zone.brightCards,
+        harvest: zone.key === 'self'
+      }
+    ]
+  })
+})
+
+/** compact 专属行里的明亮牌 / 贡牌 / 底牌（不混入最后一轮） */
+const compactExtraGroups = computed<CompactExtraGroup[]>(() =>
+  COMPACT_ORDER.flatMap((key) => {
+    const zone = zones.value.find((item) => item.key === key)
+    if (!zone || !zone.extras.length) return []
+    return [
+      {
+        key: `extra-${zone.key}-${zone.seat}`,
+        label: `${roleOf(zone)} ${zone.name}`,
+        items: zone.extras
+      }
+    ]
+  })
+)
+
+const hasCompactGroups = computed(
+  () => compactScoreGroups.value.length > 0 || compactExtraGroups.value.length > 0
+)
 </script>
 
 <template>
@@ -303,103 +359,115 @@ const roleOf = (zone: Zone): string =>
     class="exposed-zone"
     :class="[compact ? 'exposed-zone-compact' : '', isGongzhu ? 'exposed-zone-gongzhu' : '']"
   >
-    <div
-      v-for="zone in zones"
-      :key="zone.key"
-      class="exposed-slot"
-      :class="[zone.area, zone.occupied ? '' : 'exposed-slot-empty', zone.isTurn ? 'exposed-slot-turn' : '']"
-    >
-      <p class="exposed-label" :title="`${roleOf(zone)} · ${zone.name}`">
-        <span class="truncate">{{ zone.name }}</span>
-        <span v-if="zone.passed" class="exposed-counts">· 过</span>
-        <span v-else-if="zone.playCards.length" class="exposed-counts">
-          · 本轮出 {{ zone.playCards.length }} 张
-        </span>
-        <span v-if="zone.dimCount > 0" class="text-amber-400/90" title="暗亮：只报张数，不出牌面">
-          暗 ×{{ zone.dimCount }}
-        </span>
-      </p>
+    <div class="exposed-line">
+      <div
+        v-for="zone in zones"
+        :key="zone.key"
+        class="exposed-slot"
+        :class="[zone.area, zone.occupied ? '' : 'exposed-slot-empty', zone.isTurn ? 'exposed-slot-turn' : '']"
+      >
+        <p class="exposed-label" :title="`${roleOf(zone)} · ${zone.name}`">
+          <span class="truncate">{{ zone.name }}</span>
+          <span v-if="zone.passed" class="exposed-counts">· 过</span>
+          <span v-else-if="zone.playCards.length" class="exposed-counts">
+            · 本轮出 {{ zone.playCards.length }} 张
+          </span>
+          <span v-if="zone.dimCount > 0" class="text-amber-400/90" title="暗亮：只报张数，不出牌面">
+            暗 ×{{ zone.dimCount }}
+          </span>
+        </p>
 
-      <div v-if="zone.passed || zone.playCards.length" class="exposed-cards">
-        <span v-if="zone.passed" class="exposed-pass">过</span>
-        <template v-else>
-          <div
-            v-for="item in zone.playCards"
-            :key="`${zone.seat}-play-${item.card}`"
-            class="relative"
-            :class="item.prominent ? 'exposed-card-score' : ''"
-          >
-            <CardFace
-              :card-key="item.card"
-              :width="cardWidth"
-              :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
-              :highlight="item.highlight"
-            />
-            <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
-              <CardBadge
-                v-for="badge in item.badges"
-                :key="`${badge.variant}-${badge.text}`"
-                :variant="badge.variant"
-                :text="badge.text"
-                :sign="badge.sign || 'none'"
-                :title="badge.title"
+        <!-- 掼蛋「过」：只显示标记，不显示其更早出牌（05 §4.5.5） -->
+        <div v-if="zone.passed" class="exposed-cards">
+          <span class="exposed-pass">过</span>
+        </div>
+        <ExposedCardRow
+          v-else-if="zone.playCards.length"
+          :items="zone.playCards"
+          :card-width="cardWidth"
+          :stack="compact"
+          :min-step="compact ? 8 : 0"
+        />
+
+        <template v-if="!compact">
+          <!-- 拱猪自家「我的收获」：独立于上行本轮出牌，只显示已收分牌（05 §4.5.5，U4） -->
+          <ScoreCardRow
+            v-if="zone.key === 'self' && zone.scoreItems.length"
+            :items="zone.scoreItems"
+            :card-width="cardWidth"
+            label="我的收获"
+            :owner-name="zone.name"
+            :bright-cards="zone.brightCards"
+            harvest
+          />
+
+          <div v-if="zone.extras.length" class="exposed-extras">
+            <div
+              v-for="item in zone.extras"
+              :key="`${zone.seat}-extra-${item.card}`"
+              class="relative"
+              :class="item.prominent ? 'exposed-card-score' : ''"
+            >
+              <CardFace
+                :card-key="item.card"
+                :width="cardWidth"
+                :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
               />
-            </span>
+              <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
+                <CardBadge
+                  v-for="badge in item.badges"
+                  :key="`${badge.variant}-${badge.text}`"
+                  :variant="badge.variant"
+                  :text="badge.text"
+                  :sign="badge.sign || 'none'"
+                  :title="badge.title"
+                />
+              </span>
+            </div>
           </div>
+
+          <!-- 他家已收分牌：仍按收到者显示在各自方位，专属行独立于本轮出牌（05 §4.5.5） -->
+          <ScoreCardRow
+            v-if="zone.key !== 'self' && zone.scoreItems.length"
+            :items="zone.scoreItems"
+            :card-width="cardWidth"
+            :owner-name="zone.name"
+            :bright-cards="zone.brightCards"
+          />
         </template>
       </div>
 
-      <!-- 拱猪自家「我的收获」：独立于上行本轮出牌，只显示已收分牌（05 §4.5.5，U4） -->
-      <ScoreCardRow
-        v-if="zone.key === 'self' && zone.scoreItems.length"
-        :items="zone.scoreItems"
-        :card-width="cardWidth"
-        label="我的收获"
-        :owner-name="zone.name"
-        :bright-cards="zone.brightCards"
-        harvest
-      />
-
-      <div v-if="zone.extras.length" class="exposed-extras">
-        <div
-          v-for="item in zone.extras"
-          :key="`${zone.seat}-extra-${item.card}`"
-          class="relative"
-          :class="item.prominent ? 'exposed-card-score' : ''"
-        >
-          <CardFace
-            :card-key="item.card"
-            :width="cardWidth"
-            :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
-          />
-          <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
-            <CardBadge
-              v-for="badge in item.badges"
-              :key="`${badge.variant}-${badge.text}`"
-              :variant="badge.variant"
-              :text="badge.text"
-              :sign="badge.sign || 'none'"
-              :title="badge.title"
-            />
-          </span>
-        </div>
+      <div class="exposed-center">
+        <span class="exposed-center-value">{{ remainingCards }}</span>
+        <span class="exposed-center-label">
+          {{ revealText || `第 ${trickNo || '—'} 墩` }}
+        </span>
       </div>
-
-      <!-- 他家已收分牌：仍按收到者显示在各自方位，专属行独立于本轮出牌（05 §4.5.5） -->
-      <ScoreCardRow
-        v-if="zone.key !== 'self' && zone.scoreItems.length"
-        :items="zone.scoreItems"
-        :card-width="cardWidth"
-        :owner-name="zone.name"
-        :bright-cards="zone.brightCards"
-      />
     </div>
 
-    <div class="exposed-center">
-      <span class="exposed-center-value">{{ remainingCards }}</span>
-      <span class="exposed-center-label">
-        {{ revealText || `第 ${trickNo || '—'} 墩` }}
-      </span>
+    <!-- 手机 compact 专属行：拱猪收获/他家分牌 + 明亮/贡牌/底牌，独立于最后一轮 -->
+    <div v-if="compact && hasCompactGroups" class="exposed-compact-strip">
+      <ScoreCardRow
+        v-for="group in compactScoreGroups"
+        :key="group.key"
+        :items="group.items"
+        :card-width="cardWidth"
+        :label="group.label"
+        :owner-name="group.ownerName"
+        :bright-cards="group.brightCards"
+        :harvest="group.harvest"
+        :min-step="14"
+      />
+      <div v-for="group in compactExtraGroups" :key="group.key" class="exposed-compact-extras">
+        <span class="score-row-label">{{ group.label }}</span>
+        <ExposedCardRow
+          :items="group.items"
+          :card-width="cardWidth"
+          row-class="exposed-extras"
+          stack
+          :min-step="10"
+        />
+      </div>
     </div>
   </div>
 </template>

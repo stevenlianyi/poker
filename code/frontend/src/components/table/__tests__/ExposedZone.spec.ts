@@ -324,3 +324,83 @@ describe('U4 ExposedZone：拱猪自家「我的收获」独立行', () => {
     }
   })
 })
+
+describe('U5 ExposedZone：手机 compact 单行 + 专属行', () => {
+  const COMPACT_EXPOSED: ExposedView = {
+    played_by_seat: [[], [], [], []],
+    captured_by_seat: [[], [], [], []],
+    played_counts: [0, 0, 0, 0],
+    captured_counts: [0, 0, 0, 0],
+    score_cards: [
+      { seat: 0, card: 'HK#0', kind: 'heart', label: '红桃K', points: -40 },
+      { seat: 0, card: 'SQ#0', kind: 'pig', label: '猪', points: -100 },
+      { seat: 1, card: 'HA#0', kind: 'heart', label: '红桃A', points: -50 }
+    ]
+  }
+
+  it('compact 渲染单行摊牌、掼蛋过标记与专属行（我的收获 + 他家分牌）', async () => {
+    const html = await render({
+      layout: 'compact',
+      family: 'gongzhu',
+      cardWidth: 44,
+      exposed: COMPACT_EXPOSED,
+      trick: trick({
+        trick_no: 3,
+        plays: [
+          { seat: 0, cards: ['C2#0'] },
+          { seat: 1, cards: ['H9#0'] }
+        ],
+        passed: [2]
+      })
+    })
+    expect(html).toContain('exposed-zone-compact')
+    expect(html).toContain('exposed-line')
+    expect(html).toContain('exposed-compact-strip')
+    expect(html).toContain('exposed-pass')
+    expect(html).toContain('过')
+    expect(html).toContain('我的收获')
+    expect(html).toContain('exposed-harvest')
+    expect(html).toContain('exposed-score-row')
+    expect(html).toContain('红桃A')
+    expect(html).toContain('收到者：玩家1')
+    // 只保留最后一轮 + 专属行，不再出现累计铺牌/容量折叠
+    expect(html).not.toContain('exposed-folded')
+    expect(html.match(/exposed-pass/g)).toHaveLength(1)
+  })
+
+  it('compact 没有专属牌时不渲染专属行', async () => {
+    const html = await render({
+      layout: 'compact',
+      trick: trick({ plays: [{ seat: 1, cards: ['S3#0'] }] })
+    })
+    expect(html).toContain('exposed-zone-compact')
+    expect(html).toContain('exposed-line')
+    expect(html).not.toContain('exposed-compact-strip')
+  })
+
+  it('compact 的贡牌/还贡/底牌进专属行，不与最后一轮混排', async () => {
+    const tribute: TributeView = {
+      mode: 'single',
+      pairs: [{ from_seat: 1, to_seat: 0 }],
+      resisted: false,
+      first_lead: 0,
+      tributed: [{ from_seat: 1, to_seat: 0, card: 'S5#0' }],
+      returned: [{ from_seat: 0, to_seat: 1, card: 'C6#0' }]
+    }
+    const html = await render({
+      layout: 'compact',
+      cardWidth: 44,
+      tribute,
+      bottomCards: ['H2#0'],
+      dealerSeat: 2,
+      trick: trick({ trick_no: 2, plays: [{ seat: 3, cards: ['D4#0'] }] })
+    })
+    expect(html).toContain('exposed-zone-compact')
+    expect(html).toContain('exposed-compact-strip')
+    expect(html).toContain('exposed-compact-extras')
+    expect(html).toContain('进贡到手')
+    expect(html).toContain('还贡到手')
+    expect(html).toContain('底牌（结算公开）')
+    expect(html).toContain('方片4')
+  })
+})
