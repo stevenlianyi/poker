@@ -8,9 +8,11 @@
    （07 §5.4 用例 35：8 张 `AAAA+KKKK` 必须出满 8 张，不能只出 4 张的 `66+77`）。
 3. **拖拉机按总张数对齐**：只要求总张数一致，不要求每组张数一致
    （07 §5.4 用例 34：领 `主7对+副7对`，跟家 `AA+KK` 必须跟）。
-4. **毙牌结构**：全部为主牌、总张数不少于领出、**对子数不少于领出**
-   （07 §5.4 用例 2 合法 / 用例 3 非法：0 对 < 2 对）。无主局主牌只有王，
-   因此「只能用王毙」是同一套判定的自然结果（07 §1.6 表）。
+4. **毙牌结构**：全部为主牌、总张数不少于领出、**对子数不少于领出** 才是「毙牌」，
+   才能赢墩（07 §5.4 用例 2 合法）。**完全缺门时结构不足的全主牌不算毙牌，
+   改按垫牌处理：合法、视为最小、不能赢**（Steven 2026-12-15 定稿）——
+   例如领出一对方片、手里只有主牌时，垫两张主牌或「一张主牌 + 一张副牌」都允许。
+   无主局主牌只有王，因此「只能用王毙」是同一套判定的自然结果（07 §1.6 表）。
 5. **甩牌被管住**：默认 strict —— 强制改出其中最小的一组合法牌并记违规（07 §1.6）。
 
 `validateLead()` 返回 `{"cards", "corrected", "reason", "pattern"}`：`corrected=True`
@@ -213,18 +215,12 @@ def validateFollow(hand, cards, lead: dict, trump) -> None:
             )
         return
 
-    # ③ 完全缺门：垫牌或毙牌
-    if not played.is_trump:
-        # 垫牌：任意张数对齐即可（不能赢，07 §1.7）
-        return
-    # ④ 毙牌：全主牌 + 张数不少于领出 + 对子数不少于领出（07 §1.6）
-    if played.count < leadPattern.count:
-        raise EngineError("ILLEGAL_PLAY", "毙牌张数不能少于领出")
-    if played.pairs < leadPattern.pairs:
-        raise EngineError(
-            "ILLEGAL_PLAY",
-            f"毙牌结构不足：领出 {leadPattern.pairs} 个对子，毙牌只有 {played.pairs} 个",
-        )
+    # ③ 完全缺门：垫牌或毙牌，二者都合法。
+    # 只有「全主牌 + 张数不少于领出 + 对子数不少于领出」才构成毙牌、才能赢墩
+    # （07 §1.6）。结构不足的全主牌不再被拒，而是按垫牌处理：视为最小、不能赢
+    # （trick.beats 已按对子数/张数判其压不过领出）。这样缺门且手里只有主牌时，
+    # 垫两张主牌、或「一张主牌 + 一张副牌」都能出（Steven 2026-12-15 定稿）。
+    return
 
 
 def _groupName(group: str, trump) -> str:
@@ -373,6 +369,16 @@ def _minimalRuff(hand, expected: int, need: int, trump) -> list:
     return chosen[:expected]
 
 
+def _isRuff(cards, leadPattern: Pattern, trump) -> bool:
+    """全主牌且结构达标（张数、对子数都不少于领出）才算毙牌；否则是垫牌。"""
+    played = patternOf(cards, trump)
+    return (
+        played.is_trump
+        and played.count >= leadPattern.count
+        and played.pairs >= leadPattern.pairs
+    )
+
+
 def enumerateFollows(hand, lead: dict, trump, limit: int = LEGAL_LIMIT) -> list[dict]:
     """跟牌候选：最小合法 + 按牌力升序的前若干组合，全部过一遍 `validateFollow`。"""
     leadPattern: Pattern = lead["pattern"]
@@ -426,8 +432,10 @@ def enumerateFollows(hand, lead: dict, trump, limit: int = LEGAL_LIMIT) -> list[
         except EngineError:
             continue
         seen.add(key)
-        pattern = patternOf(cards, trump)
-        kind = "ruff" if (not pool and pattern.is_trump) else ("follow" if pool else "discard")
+        kind = (
+            "ruff" if (not pool and _isRuff(cards, leadPattern, trump))
+            else ("follow" if pool else "discard")
+        )
         keys = cardsText(cards)
         label = f"毙 {keys}" if kind == "ruff" else (f"跟 {keys}" if kind == "follow" else f"垫 {keys}")
         result.append({"cards": cards, "kind": kind, "label": label})

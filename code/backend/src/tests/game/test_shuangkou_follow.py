@@ -1,7 +1,9 @@
 """升级(双扣) 跟牌 / 毙牌 / 甩牌校验（07 §1.6；07 §5.4 用例 2、3、4、34、35）。
 
 - 有牌必跟、对子必跟对、拖拉机按总张数对齐；
-- 毙牌：全主牌 + 张数不少于领出 + **对子数不少于领出**；
+- 毙牌：全主牌 + 张数不少于领出 + **对子数不少于领出**，才能赢墩；
+- 完全缺门时结构不足的全主牌不算毙牌，按垫牌处理（合法、视为最小、不能赢）——
+  缺门且只有主牌时可垫两张主牌或「一张主牌 + 一张副牌」（Steven 2026-12-15 定稿）；
 - 无主局只能用王毙（同一套判定的自然结果）；
 - 甩牌被管住按 strict 强制改出最小一组合法牌。
 """
@@ -43,15 +45,57 @@ def test_ruff_with_two_pairs_is_legal():
     validateFollow(hand, cards("S2#0", "S2#1", "S3#0", "S3#1"), lead, trump)
 
 
-def test_ruff_without_pairs_is_illegal():
-    """同样 2 对，用 4 张互不成对的主牌毙 → 非法（0 对 < 2 对，07 §5.4 用例 3）。"""
+def test_void_trumps_without_pairs_are_legal_discards():
+    """完全缺门、结构不足的全主牌按垫牌处理：合法但不能赢（07 §5.4 用例 3 修订）。
+
+    Steven 2026-12-15 定稿：领 2 对方片、手里只有 4 张互不成对的主牌时，
+    允许垫这 4 张主牌（视为最小），不再以「毙牌结构不足」拒绝。
+    """
     trump = trumpOf(10, "S")
     lead = _lead(cards("H6#0", "H6#1", "H7#0", "H7#1"), trump)
     hand = cards("S2#0", "S3#0", "S4#0", "S5#0")
-    with pytest.raises(EngineError) as error:
-        validateFollow(hand, cards("S2#0", "S3#0", "S4#0", "S5#0"), lead, trump)
-    assert error.value.code == "ILLEGAL_PLAY"
-    assert "毙牌结构不足" in error.value.message
+    played = cards("S2#0", "S3#0", "S4#0", "S5#0")
+    validateFollow(hand, played, lead, trump)
+    assert beats(
+        {"cards": played, "pattern": patternOf(played, trump)},
+        {"cards": lead["cards"], "pattern": lead["pattern"]},
+        lead,
+        trump,
+    ) is False
+
+
+def test_void_only_trumps_can_discard_two_trumps():
+    """打 2 主红桃：缺方片且手里全是主牌，垫两张主牌（含红桃 Q）合法且不能赢。"""
+    trump = trumpOf(2, "H")
+    lead = _lead(cards("D7#0", "D7#1"), trump)
+    hand = cards("HQ#0", "H8#0", "HJ#0", "H7#0", "C2#0", "D2#0")
+    played = cards("HQ#0", "H8#0")
+    validateFollow(hand, played, lead, trump)
+    assert beats(
+        {"cards": played, "pattern": patternOf(played, trump)},
+        {"cards": lead["cards"], "pattern": lead["pattern"]},
+        lead,
+        trump,
+    ) is False
+    options = enumerateFollows(hand, lead, trump)
+    assert any(_ids(option["cards"]) == _ids(played) for option in options)
+    assert all(option["kind"] == "discard" for option in options)
+    assert any(option["label"].startswith("垫 ") for option in options)
+
+
+def test_void_can_discard_one_trump_plus_one_side_card():
+    """完全缺门时「一张主牌 + 一张副牌」也合法、视为最小、不能赢。"""
+    trump = trumpOf(2, "H")
+    lead = _lead(cards("D7#0", "D7#1"), trump)
+    hand = cards("HQ#0", "S9#0", "HJ#0", "H8#0", "C3#0", "C4#0")
+    played = cards("HQ#0", "S9#0")
+    validateFollow(hand, played, lead, trump)
+    assert beats(
+        {"cards": played, "pattern": patternOf(played, trump)},
+        {"cards": lead["cards"], "pattern": lead["pattern"]},
+        lead,
+        trump,
+    ) is False
 
 
 def test_no_trump_can_only_ruff_with_jokers():
