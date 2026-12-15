@@ -69,7 +69,6 @@ class GongzhuRound:
     hands: list[list[Card]]
     states: dict[str, str]
     first_lead_seat: int
-    must_lead_club2: bool
     phase: str = PHASE_REVEAL
     turn: int = 0
     trick_no: int = 1
@@ -169,7 +168,7 @@ class GongzhuEngine(RuleEngine):
         cards = shuffle(buildDeck(self.decks), seed)
         hands = deal(cards, SEAT_COUNT, 0)
         states = initialStates(cards)
-        firstSeat, mustClub2 = self._firstLeadSeat(hands, roundNo)
+        firstSeat = self._firstLeadSeat(hands, roundNo)
 
         self.round = GongzhuRound(
             round_no=roundNo,
@@ -177,7 +176,6 @@ class GongzhuEngine(RuleEngine):
             hands=hands,
             states=states,
             first_lead_seat=firstSeat,
-            must_lead_club2=mustClub2,
             turn=firstSeat,
             captured=[[] for _ in range(SEAT_COUNT)],
             played=[[] for _ in range(SEAT_COUNT)],
@@ -197,7 +195,6 @@ class GongzhuEngine(RuleEngine):
                     "dealer_seat": firstSeat,
                     "decks": self.decks,
                     "first_lead_seat": firstSeat,
-                    "must_lead_club2": mustClub2,
                 },
                 action="deal",
             ),
@@ -224,11 +221,11 @@ class GongzhuEngine(RuleEngine):
             ),
         ]
 
-    def _firstLeadSeat(self, hands, roundNo: int) -> tuple[int, bool]:
+    def _firstLeadSeat(self, hands, roundNo: int) -> int:
         """首引归属（07 §2.4）。
 
-        首局：持 ♣2 者先出且首引必须是 ♣2；两副牌两张 ♣2 分属两人时，以发牌起点
-        （座位 0）为基准逆时针先遇到者先出。
+        首局：持 ♣2 者先出，但首引可出任意结构合法的牌，不强制 ♣2；两副牌两张 ♣2
+        分属两人时，以发牌起点（座位 0）为基准逆时针先遇到者先出。
         后续每局：上局得猪张数多者先出，1:1 时按座位序靠前者。
         """
         if roundNo <= 1:
@@ -237,14 +234,14 @@ class GongzhuEngine(RuleEngine):
                 for seat, hand in enumerate(hands)
                 if any(card.suit == SUIT_CLUB and int(card.rank) == RANK_TWO for card in hand)
             ]
-            return (min(holders) if holders else 0), True
+            return min(holders) if holders else 0
         best = max(self._last_pig_counts) if self._last_pig_counts else 0
         if best <= 0:
-            return 0, False
+            return 0
         for seat, count in enumerate(self._last_pig_counts):
             if count == best:
-                return seat, False
-        return 0, False
+                return seat
+        return 0
 
     # ------------------------------------------------------------ 视图
 
@@ -451,10 +448,7 @@ class GongzhuEngine(RuleEngine):
 
         if seat == rnd.turn:
             if not rnd.plays:
-                mustClub2 = rnd.must_lead_club2 and rnd.trick_no == 1
-                options = enumerateLeads(
-                    hand, self.decks, rnd.states, rnd.suit_opened, mustLeadClub2=mustClub2
-                )
+                options = enumerateLeads(hand, self.decks, rnd.states, rnd.suit_opened)
             else:
                 options = enumerateFollows(hand, self._leadDict(), self.decks, rnd.states, rnd.suit_opened)
             for option in options:
@@ -638,7 +632,6 @@ class GongzhuEngine(RuleEngine):
         cards = [handMap[cardID] for cardID in cardIDs]
 
         lead = self._leadDict() if rnd.plays else None
-        mustClub2 = rnd.must_lead_club2 and rnd.trick_no == 1 and not rnd.plays
         validatePlay(
             hand,
             cards,
@@ -646,7 +639,6 @@ class GongzhuEngine(RuleEngine):
             self.decks,
             rnd.states,
             rnd.suit_opened,
-            mustLeadClub2=mustClub2,
         )
 
         # 校验通过后才关亮牌窗：非法动作不得把 REVEAL 推进成 PLAY（07 §2.5「开局后不可亮」）
@@ -928,7 +920,6 @@ class GongzhuEngine(RuleEngine):
                 },
                 "reveal_skipped": sorted(rnd.reveal_skipped),
                 "first_lead_seat": rnd.first_lead_seat,
-                "must_lead_club2": rnd.must_lead_club2,
                 "reveal_open": rnd.reveal_open,
                 "last_trick": rnd.last_trick,
             }

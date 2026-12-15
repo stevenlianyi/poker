@@ -48,4 +48,12 @@ describe('U4 layoutScoreRow：按实测宽度切换并排/横向叠放', () => {
     expect(compact.width).toBe(44 + 4 * 14)
     expect(layoutScoreRow(60, 44, 5, 2, 4).step).toBe(8)
   })
+
+  it('stacked：容器再宽也始终叠放，步距只取 minStep（只露牌角）', () => {
+    const stacked = layoutScoreRow(1000, 40, 6, 2, 14, true)
+    expect(stacked.overlap).toBe(true)
+    expect(stacked.step).toBe(14)
+    expect(stacked.width).toBe(40 + 5 * 14)
+    expect(layoutScoreRow(1000, 40, 6, 2, 0, true).step).toBe(16)
+  })
 })

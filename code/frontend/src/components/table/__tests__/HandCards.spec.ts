@@ -71,17 +71,55 @@ describe('手牌竖列列模型（改正 #12）', () => {
     expect(columns.every((column) => column.ids.length === 1)).toBe(true)
   })
 
-  it('主牌档：主花色级牌与副花色级牌按档位分开成列', () => {
+  it('主牌档：主花色级牌与副花色级牌按档位分开，副花色级牌按花色各成一列', () => {
     const columns = buildHandColumns(
       ['S7#0', 'H7#0', 'C7#0', 'D7#0', 'H3#0'],
       'trump',
       TRUMP
     )
-    const spadeLevel = columns.find((column) => column.ids.includes('S7#0'))
-    const otherLevels = columns.find((column) => column.ids.includes('H7#0'))
-    expect(spadeLevel?.ids).toEqual(['S7#0'])
-    expect(otherLevels?.ids).toEqual(['H7#0', 'C7#0', 'D7#0'])
+    expect(columns.find((column) => column.ids.includes('S7#0'))?.ids).toEqual(['S7#0'])
+    expect(columns.find((column) => column.ids.includes('H7#0'))?.ids).toEqual(['H7#0'])
+    expect(columns.find((column) => column.ids.includes('C7#0'))?.ids).toEqual(['C7#0'])
+    expect(columns.find((column) => column.ids.includes('D7#0'))?.ids).toEqual(['D7#0'])
     expect(columns.find((column) => column.ids.includes('H3#0'))?.ids).toEqual(['H3#0'])
+  })
+
+  it('主牌档：副花色级牌黑桃2与梅花2不竖排', () => {
+    // 主花色方片、级牌 2：♠2/♣2 同为 tier1 级牌，修复前共用 T|1|15 被叠成一列
+    const view: TrumpView = {
+      ...TRUMP,
+      suit: 'D',
+      suit_name: '方片',
+      suit_glyph: '♦',
+      level: 2,
+      level_label: '2'
+    }
+    const columns = buildHandColumns(['C2#0', 'S2#0'], 'trump', view)
+    expect(columns).toHaveLength(2)
+    expect(columns.find((column) => column.ids.includes('S2#0'))?.ids).toEqual(['S2#0'])
+    expect(columns.find((column) => column.ids.includes('C2#0'))?.ids).toEqual(['C2#0'])
+  })
+
+  it('主牌档：同花色级牌副本仍合为一列', () => {
+    const columns = buildHandColumns(['C7#0', 'C7#1'], 'trump', TRUMP)
+    expect(columns).toHaveLength(1)
+    expect(columns[0].ids).toEqual(['C7#0', 'C7#1'])
+  })
+
+  it('主牌档：副牌按花色分列，不同花色的同点数不竖排', () => {
+    // 主花色 S、级牌 7：♣K 与 ♦K 都是副牌且排序后相邻；修复前共用 N|K 被叠成一列
+    const columns = buildHandColumns(['DK#0', 'CK#0', 'D9#0', 'C9#0'], 'trump', TRUMP)
+    expect(columns).toHaveLength(4)
+    expect(columns.find((column) => column.ids.includes('CK#0'))?.ids).toEqual(['CK#0'])
+    expect(columns.find((column) => column.ids.includes('DK#0'))?.ids).toEqual(['DK#0'])
+    expect(columns.find((column) => column.ids.includes('C9#0'))?.ids).toEqual(['C9#0'])
+    expect(columns.find((column) => column.ids.includes('D9#0'))?.ids).toEqual(['D9#0'])
+  })
+
+  it('主牌档：同花色同点数的副本仍合为一列（对子叠放不变）', () => {
+    const columns = buildHandColumns(['CK#0', 'CK#1'], 'trump', TRUMP)
+    expect(columns).toHaveLength(1)
+    expect(columns[0].ids).toEqual(['CK#0', 'CK#1'])
   })
 
   it('超过 5 张时优先保留带状态角标的牌面，其余按列内顺序补足', () => {

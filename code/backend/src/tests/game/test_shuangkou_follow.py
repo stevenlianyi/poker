@@ -234,6 +234,17 @@ def test_follow_pair_when_lead_is_pair():
     assert error.value.code == "ILLEGAL_PLAY"
 
 
+def test_follow_single_may_break_pair():
+    """领单张时手里只有对子也可拆出一张（07 §1.6：对子必跟对只针对领出含对）。"""
+    trump = trumpOf(10, "S")
+    lead = _lead(cards("H6#0"), trump)
+    hand = cards("H9#0", "H9#1", "S3#0")
+    validateFollow(hand, cards("H9#0"), lead, trump)
+    options = enumerateFollows(hand, lead, trump)
+    singleIDs = {_ids(option["cards"])[0] for option in options if len(option["cards"]) == 1}
+    assert {"H9#0", "H9#1"} <= singleIDs
+
+
 # ---------------------------------------------------------------- 甩牌
 
 

@@ -93,6 +93,11 @@ describe('compareHandKeys（三档排序）', () => {
     expect(order.slice(0, firstPlain).every((key) => isTrumpKey(key, view))).toBe(true)
   })
 
+  it('主牌档：同档同点数按 ♠♥♣♦ 排，副花色级牌不再按牌键乱序', () => {
+    const view = trumpOf(7, 'S')
+    expect(sorted(['D7', 'C7', 'H7'], 'trump', view)).toEqual(['H7', 'C7', 'D7'])
+  })
+
   it('主牌档：无 trump 段时等价点数档（拱猪/掼蛋不显示该 chip）', () => {
     const keys = ['D3', 'SA', 'S2', 'H2']
     expect(sorted(keys, 'trump', null)).toEqual(sorted(keys, 'rank'))

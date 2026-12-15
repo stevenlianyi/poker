@@ -398,6 +398,8 @@ const hasCompactGroups = computed(
             label="我的收获"
             :owner-name="zone.name"
             :bright-cards="zone.brightCards"
+            :min-step="14"
+            stacked
             harvest
           />
 
@@ -433,6 +435,8 @@ const hasCompactGroups = computed(
             :card-width="cardWidth"
             :owner-name="zone.name"
             :bright-cards="zone.brightCards"
+            :min-step="14"
+            stacked
           />
         </template>
       </div>
@@ -457,6 +461,7 @@ const hasCompactGroups = computed(
         :bright-cards="group.brightCards"
         :harvest="group.harvest"
         :min-step="14"
+        stacked
       />
       <div v-for="group in compactExtraGroups" :key="group.key" class="exposed-compact-extras">
         <span class="score-row-label">{{ group.label }}</span>

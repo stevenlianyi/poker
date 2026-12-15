@@ -456,7 +456,7 @@ def test_preset_configs_match_plan_03_field_by_field():
             "turn_timeout": {"enabled": False, "seconds": 0},
         },
         "gongzhu_2deck_1000": {
-            "decks": 2,
+            "decks": 1,
             "players": 4,
             "allow_dim_reveal": True,
             "allow_no_reveal": True,

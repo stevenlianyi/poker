@@ -112,8 +112,8 @@ def test_same_seed_replay_is_identical() -> None:
     assert first.to_state()["round"] == second.to_state()["round"]
 
 
-def test_first_lead_holder_of_club_two_must_lead_it() -> None:
-    """首局持 ♣2 者先出，且首引必须是 ♣2（07 §2.4）。"""
+def test_first_lead_holder_of_club_two_may_lead_any_legal_card() -> None:
+    """首局持 ♣2 者先出，但首引可出任意结构合法的牌（07 §2.4）。"""
     engine = engineOf(seed=5)
     engine.start()
     hands = {int(seat): ids for seat, ids in engine.to_state()["round"]["hands"].items()}
@@ -128,21 +128,12 @@ def test_first_lead_holder_of_club_two_must_lead_it() -> None:
     assert engine.currentTurn() == min(holders)
 
     seat = engine.currentTurn()
-    illegal = next(
+    nonClubTwo = next(
         cardID
         for cardID in hands[seat]
         if not (table[cardID].suit == SUIT_CLUB and table[cardID].rank == RANK_TWO)
     )
-    with pytest.raises(EngineError) as info:
-        engine.apply(seat, {"action": "play", "cards": [illegal]})
-    assert info.value.code == "ILLEGAL_PLAY"
-
-    clubTwo = next(
-        cardID
-        for cardID in hands[seat]
-        if table[cardID].suit == SUIT_CLUB and table[cardID].rank == RANK_TWO
-    )
-    engine.apply(seat, {"action": "play", "cards": [clubTwo]})
+    engine.apply(seat, {"action": "play", "cards": [nonClubTwo]})
     assert engine.public_state(seat)["sub_phase"] == "follow"
 
 
@@ -236,15 +227,11 @@ def test_second_round_leader_is_pig_holder() -> None:
     ]
     engine.nextRound()
     assert engine.currentTurn() == min(pigSeats)
-    assert engine.to_state()["round"]["must_lead_club2"] is False
     assert settlement["round_no"] == 1
 
 
 def test_two_decks_has_pair_leads() -> None:
-    """两副牌允许领对子（07 §2.6），一副牌不允许。
-
-    首局首引被 ♣2 限死（07 §2.4），因此这里直接枚举「非首引」的领出候选。
-    """
+    """两副牌允许领对子（07 §2.6），一副牌不允许。"""
     from game.families.gongzhu.validate import enumerateLeads
 
     engine = engineOf(seed=3)

@@ -176,11 +176,12 @@ def test_wrong_card_count() -> None:
     _expect("WRONG_CARD_COUNT", validatePlay, hand, cards("S5#0", "S9#0"), _lead(cards("SK#0")), 2, {}, set())
 
 
-def test_first_lead_must_be_club_two() -> None:
-    """首局首引必须是 ♣2（07 §2.4）。"""
+def test_first_lead_may_be_any_legal_card() -> None:
+    """♣2 持有者先出，但首引可出任意结构合法的牌（07 §2.4）。"""
     hand = cards("C2#0", "S5#0")
-    validatePlay(hand, cards("C2#0"), None, 2, {}, set(), mustLeadClub2=True)
-    _expect("ILLEGAL_PLAY", validatePlay, hand, cards("S5#0"), None, 2, {}, set(), mustLeadClub2=True)
+    validatePlay(hand, cards("C2#0"), None, 2, {}, set())
+    validatePlay(hand, cards("S5#0"), None, 2, {}, set())
+    _expect("ILLEGAL_PLAY", validatePlay, hand, cards("C2#0", "S5#0"), None, 1, {}, set())
 
 
 def test_card_not_in_hand() -> None:
@@ -195,9 +196,9 @@ def test_card_not_in_hand() -> None:
 def test_legal_labels_use_chinese_card_names() -> None:
     """`legal.actions[].label` 必须给中文牌名，不得出现 `C9` / `D4` 这类裸键。"""
     hand = cards("C2#0", "S5#0", "D4#0")
-    leads = [option["label"] for option in enumerateLeads(hand, 2, {}, set(), mustLeadClub2=True)]
-    assert leads == ["首引 梅花2"]
-    assert "出 方片4" in [option["label"] for option in enumerateLeads(hand, 2, {}, set())]
+    leads = [option["label"] for option in enumerateLeads(hand, 2, {}, set())]
+    assert "出 梅花2" in leads
+    assert "出 方片4" in leads
 
     following = enumerateFollows(hand, _lead(cards("SA#0")), 2, {}, set())
     assert "跟 黑桃5" in [option["label"] for option in following]

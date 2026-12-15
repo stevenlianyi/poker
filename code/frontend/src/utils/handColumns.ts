@@ -37,7 +37,8 @@ export const HAND_STRAIGHT_MIN_LENGTH = 5
  * 排序分段的列键：
  * - `rank`：同点数一列（跨花色合并）；
  * - `suit`：同花色 + 同点数一列（不同花色不合并）；
- * - `trump`（升级/双扣）：主牌与非主牌、不同主牌档位分开；
+ * - `trump`（升级/双扣）：主牌按档位 + 花色 + 点数分开，副牌按花色 + 点数分开
+ *   （不同花色的同点数牌不竖排，例如 ♠2 与 ♣2、♠K 与 ♣K 各成一列）；
  * - 王各自成列。
  */
 export function handColumnGroupKey(
@@ -50,8 +51,8 @@ export function handColumnGroupKey(
   if (info.isJoker) return `J|${info.key}`
   if (mode === 'suit') return `S|${info.suit}|${info.rank}`
   if (mode === 'trump' && view) {
-    if (isTrumpKey(key, view)) return `T|${trumpTierOf(key, view)}|${info.rank}`
-    return `N|${info.rank}`
+    if (isTrumpKey(key, view)) return `T|${trumpTierOf(key, view)}|${info.suit}|${info.rank}`
+    return `N|${info.suit}|${info.rank}`
   }
   return `R|${info.rank}`
 }

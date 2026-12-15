@@ -7,7 +7,7 @@
    两张；只剩 1 张 F 时必须带上这一张；缺门则垫 2 张。
 3. **明亮牌限制**：该花色**第一次出牌**时，明亮牌不得领出、不得跟出；手里该花色只剩
    这一张（一对）时例外（07 §2.5「出牌限制」、§2.10）。
-4. **首局首引**：持 ♣2 者先出且首引必须是 ♣2（07 §2.4）。
+4. **首局首引**：持 ♣2 者先出，但首引可出任意结构合法的牌，不强制 ♣2（07 §2.4）。
 
 明亮牌限制只作用于「该花色首次出牌」这一个时机，因此实现上以**本轮领出花色**为锚：
 跨花色垫牌（别人领 ♥、我垫明亮 ♠Q）不受限（07 §2.5「缺门垫牌」）；暗亮完全不受限。
@@ -86,7 +86,7 @@ def _brightYields(hand, options, states, suitOpened) -> bool:
 # ---------------------------------------------------------------- 校验
 
 
-def _validateLead(hand, cards, decks: int, states: dict, suitOpened, mustLeadClub2: bool) -> None:
+def _validateLead(hand, cards, decks: int, states: dict, suitOpened) -> None:
     if len(cards) == 1:
         pass
     elif len(cards) == 2:
@@ -96,11 +96,6 @@ def _validateLead(hand, cards, decks: int, states: dict, suitOpened, mustLeadClu
             raise EngineError("ILLEGAL_PLAY", "领出两张必须是对子（同花色同点数）")
     else:
         raise EngineError("WRONG_CARD_COUNT", "一次只能出 1 张或 2 张")
-
-    if mustLeadClub2:
-        only = cards[0]
-        if len(cards) != 1 or only.suit != SUIT_CLUB or int(only.rank) != RANK_TWO:
-            raise EngineError("ILLEGAL_PLAY", "首局首引必须是 ♣2")
 
     suit = cards[0].suit
     if isBrightBlocked(hand, cards, suit, states, suitOpened):
@@ -144,8 +139,7 @@ def _validateFollow(hand, cards, lead: dict, states: dict, suitOpened) -> None:
             )
 
 
-def validatePlay(hand, cards, lead, decks: int, states: dict, suitOpened,
-                 mustLeadClub2: bool = False) -> None:
+def validatePlay(hand, cards, lead, decks: int, states: dict, suitOpened) -> None:
     """校验一次出牌；不合法抛 `EngineError`（04 §10.2）。
 
     `lead=None` 表示领出；否则 `lead={"suit","cards","isPair"}` 是当前轮的领出牌。
@@ -162,7 +156,7 @@ def validatePlay(hand, cards, lead, decks: int, states: dict, suitOpened,
         raise EngineError("ILLEGAL_PLAY", "同一张牌不能出两次")
 
     if lead is None:
-        _validateLead(hand, cards, decks, states, suitOpened, mustLeadClub2)
+        _validateLead(hand, cards, decks, states, suitOpened)
     else:
         _validateFollow(hand, cards, lead, states, suitOpened)
 
@@ -185,16 +179,9 @@ def _leadOptions(hand, decks: int, states: dict, suitOpened) -> list[dict]:
     return options
 
 
-def enumerateLeads(hand, decks: int, states: dict, suitOpened, mustLeadClub2: bool = False,
+def enumerateLeads(hand, decks: int, states: dict, suitOpened,
                    limit: int = LEGAL_LIMIT) -> list[dict]:
-    """领出候选：单张（受明亮限制）+ 两副牌的对子。"""
-    if mustLeadClub2:
-        return [
-            {"cards": [card], "kind": "single", "label": f"首引 {cardText(card.key)}"}
-            for card in hand
-            if card.suit == SUIT_CLUB and int(card.rank) == RANK_TWO
-        ][:limit]
-
+    """领出候选：单张（受明亮限制）+ 两副牌的对子；首局不强制 ♣2。"""
     structural = _leadOptions(hand, decks, states, suitOpened)
     kept = [
         option

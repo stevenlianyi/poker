@@ -219,3 +219,38 @@ describe('HandCards 整理牌交互（改正 #16）', () => {
     wrapper.unmount()
   })
 })
+
+describe('折叠态拆对选牌（跟单牌只出一张）', () => {
+  it('服务端只给出单张动作时，点击对子列只选一张', async () => {
+    const { wrapper, selected } = mountHarness({
+      cards: ['H9#0', 'H9#1', 'S3#0'],
+      sortMode: 'suit',
+      legalCardSets: [['H9#0'], ['H9#1'], ['S3#0']]
+    })
+    await wrapper.find('[data-card-id="H9#0"]').trigger('click')
+    expect(selected.value).toHaveLength(1)
+    expect(['H9#0', 'H9#1']).toContain(selected.value[0])
+    wrapper.unmount()
+  })
+
+  it('服务端给出整组对子动作时，点击对子列仍选两张', async () => {
+    const { wrapper, selected } = mountHarness({
+      cards: ['H9#0', 'H9#1', 'S3#0'],
+      sortMode: 'suit',
+      legalCardSets: [['H9#0', 'H9#1']]
+    })
+    await wrapper.find('[data-card-id="H9#0"]').trigger('click')
+    expect([...selected.value].sort()).toEqual(['H9#0', 'H9#1'])
+    wrapper.unmount()
+  })
+
+  it('未传合法组合时维持整组选中（兼容旧调用）', async () => {
+    const { wrapper, selected } = mountHarness({
+      cards: ['H9#0', 'H9#1'],
+      sortMode: 'suit'
+    })
+    await wrapper.find('[data-card-id="H9#0"]').trigger('click')
+    expect([...selected.value].sort()).toEqual(['H9#0', 'H9#1'])
+    wrapper.unmount()
+  })
+})

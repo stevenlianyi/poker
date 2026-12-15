@@ -628,7 +628,13 @@ export const useGameStore = defineStore('game', () => {
         view.sub_phase = data.sub_phase === undefined ? view.sub_phase : (data.sub_phase as string | null)
         view.deadline = typeof data.deadline === 'number' ? data.deadline : null
         if (!silent && view.turn === selfSeat.value && view.turn !== null) {
-          flash(view.phase === 'reveal' ? '轮到你亮牌' : '轮到你出牌', 'action')
+          const hint =
+            view.phase === 'reveal'
+              ? '轮到你亮牌'
+              : view.sub_phase === 'lead'
+                ? '轮到你领出 · 本轮先出'
+                : '轮到你出牌'
+          flash(hint, 'action')
         }
         requestRefresh()
         break

@@ -234,7 +234,7 @@ describe('U4 ExposedZone：拱猪自家「我的收获」独立行', () => {
     return { self, harvest, play }
   }
 
-  it('只渲染自家已收分牌，角标/正负号/变压器「变」与中文 title 正确，非分牌不出现', async () => {
+  it('只渲染自家已收分牌，分值保留在 aria-label、牌面不再叠角标，非分牌不出现', async () => {
     const html = await render({
       family: 'gongzhu',
       exposed: U4_EXPOSED,
@@ -259,16 +259,11 @@ describe('U4 ExposedZone：拱猪自家「我的收获」独立行', () => {
     expect(harvest).toContain('aria-label="黑桃Q 猪 −100"')
     expect(harvest).toContain('aria-label="方片J 羊 +100"')
     expect(harvest).toContain('aria-label="梅花10 变压器"')
-    // 分值角标：正负号与变压器「变」，title 给中文牌名与分值
-    expect(harvest).toContain('data-sign="minus"')
-    expect(harvest).toContain('data-sign="plus"')
-    expect(harvest).toContain('−40')
-    expect(harvest).toContain('−100')
-    expect(harvest).toContain('+100')
-    expect(harvest).toContain('>变<')
-    expect(harvest).toContain('title="红桃K：基础分 -40（收到者：玩家0）"')
-    expect(harvest).toContain('title="猪（黑桃Q）：基础分 -100（收到者：玩家0）"')
-    expect(harvest).toContain('title="变压器（梅花10）：倍数牌（收到者：玩家0）"')
+    // 分牌已单独成行：牌面不再叠分值角标，分值仍留在 aria-label 供读屏
+    expect(harvest).not.toContain('data-sign=')
+    expect(harvest).not.toContain('score-chip')
+    expect(harvest).not.toContain('基础分')
+    expect(harvest).not.toContain('>变<')
     // 非分牌不进收获行；暗亮只计数、不泄露牌面
     expect(harvest).not.toContain('黑桃3')
     expect(self).toContain('暗 ×1')
@@ -278,7 +273,7 @@ describe('U4 ExposedZone：拱猪自家「我的收获」独立行', () => {
     expect(play).not.toContain('红桃K')
     // 他家分牌按收到者显示在对方方位，不误归到自家收获行
     expect(html).toContain('红桃A')
-    expect(html).toContain('title="红桃A：基础分 -50（收到者：玩家1）"')
+    expect(html).toContain('aria-label="红桃A −50"')
     expect(harvest).not.toContain('红桃A')
     expect(harvest).not.toContain('玩家1')
   })
@@ -362,7 +357,7 @@ describe('U5 ExposedZone：手机 compact 单行 + 专属行', () => {
     expect(html).toContain('exposed-harvest')
     expect(html).toContain('exposed-score-row')
     expect(html).toContain('红桃A')
-    expect(html).toContain('收到者：玩家1')
+    expect(html).toContain('aria-label="红桃A −50"')
     // 只保留最后一轮 + 专属行，不再出现累计铺牌/容量折叠
     expect(html).not.toContain('exposed-folded')
     expect(html.match(/exposed-pass/g)).toHaveLength(1)

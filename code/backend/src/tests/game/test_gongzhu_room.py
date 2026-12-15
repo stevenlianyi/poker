@@ -48,7 +48,7 @@ def _actor(**overrides) -> RoomActor:
         rule_family_code="gongzhu",
         rule_family_name="拱猪",
         template_id=1,
-        template_name="拱猪·两副 1000 分",
+        template_name="拱猪·一副 1000 分",
         rule_snapshot=snapshotOf(**overrides),
     )
     actor.connMessages = {}

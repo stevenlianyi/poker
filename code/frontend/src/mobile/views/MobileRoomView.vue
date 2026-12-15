@@ -115,6 +115,10 @@ const canInteract = computed(() => {
   return game.isMyTurn
 })
 const playable = computed(() => [...game.playableCards])
+/** 折叠态手牌按合法组合决定整组/单张选择（跟单牌拆对） */
+const legalCardSets = computed(() =>
+  game.legalPlays.flatMap((item) => (item.cards ? [item.cards] : []))
+)
 const isGroupOwner = computed(() => game.viewer.member_role === 'OWNER')
 const canEndGame = computed(() => game.canEndGame && game.status !== 'waiting')
 
@@ -634,6 +638,7 @@ onBeforeUnmount(() => {
             :bright-cards="game.brightCards"
             :dim-cards="game.dimCards"
             :playable="playable"
+            :legal-card-sets="legalCardSets"
             :interactive="!isSpectator"
             :dealing="game.dealing"
             :deal-token="game.dealToken"

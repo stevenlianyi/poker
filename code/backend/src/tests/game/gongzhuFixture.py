@@ -10,7 +10,7 @@ from game.cards import buildDeck, indexByID
 from game.families.gongzhu.engine import GongzhuEngine
 from game.families.gongzhu.reveal import REVEAL_BRIGHT, REVEAL_DIM, REVEAL_NONE, isRevealable
 
-# 03 §4.2 的预置模板参数（拱猪·两副 1000 分）
+# 03 §4.2 的预置模板参数（拱猪·一副 1000 分）
 GONGZHU_PARAMS = {
     "decks": 2,
     "players": 4,

@@ -187,7 +187,8 @@ export type HandSortMode = 'rank' | 'suit' | 'trump'
  *
  * - `rank`：点数降序，同点按 `♠♥♣♦`；
  * - `suit`：花色 `♠♥♣♦` 升序，同花色点数降序；
- * - `trump`：主牌整体在前，组内主花色 → 级牌 → 王，各自点数降序；
+ * - `trump`：主牌整体在前，组内主花色 → 级牌 → 王，各自点数降序，
+ *   同档同点数再按 ♠♥♣♦（副花色级牌因此按花色分列）；
  *   非主牌沿用「花色 → 点数降序」。无 `trump` 段时等价于 `rank`。
  */
 export function compareHandKeys(
@@ -203,10 +204,13 @@ export function compareHandKeys(
     if (leftTrump) {
       const tierDiff = trumpTierOf(left, view) - trumpTierOf(right, view)
       if (tierDiff !== 0) return tierDiff
-    } else {
+      const rankDiff = rankOf(right) - rankOf(left)
+      if (rankDiff !== 0) return rankDiff
       const suitDiff = suitOrderOf(left) - suitOrderOf(right)
-      if (suitDiff !== 0) return suitDiff
+      return suitDiff !== 0 ? suitDiff : left.localeCompare(right)
     }
+    const suitDiff = suitOrderOf(left) - suitOrderOf(right)
+    if (suitDiff !== 0) return suitDiff
     const rankDiff = rankOf(right) - rankOf(left)
     return rankDiff !== 0 ? rankDiff : left.localeCompare(right)
   }

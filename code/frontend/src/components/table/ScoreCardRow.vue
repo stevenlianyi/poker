@@ -13,8 +13,10 @@ import { layoutScoreRow } from '../../utils/scoreRow'
  * - 只显示分牌（猪 / 羊 / 变压器 / 计分红桃），非分牌不渲染；分值、正负号、
  *   「变」与中文 title 全部沿用服务端 `exposed.score_cards`，不在本地算分。
  * - 默认并排完整牌面；容器实测宽度不足时由 `layoutScoreRow` 计算步距，
- *   改为横向叠放（后一张压前一张右侧，逐张至少露出左上角牌名），不横滚、不换行。
- * - 明亮的分牌仍带 `badge-reveal`「亮」；暗亮未公开牌面不会出现在这里。
+ *   改为横向叠放（后一张压前一张右侧，逐张至少露出左上角牌名），不横滚、不换行；
+ *   `stacked` 时始终叠放、步距取 `minStep`，只露牌角以压缩宽度。
+ * - 分牌已单独成行，牌面不再叠分值角标（分值仍在 aria-label 里可读）；
+ *   明亮的分牌仍带 `badge-reveal`「亮」；暗亮未公开牌面不会出现在这里。
  */
 const props = withDefaults(
   defineProps<{
@@ -31,6 +33,8 @@ const props = withDefaults(
     harvest?: boolean
     /** 最小横向步距覆盖（手机 compact 分组并排时；0/不传走牌宽 40% 且不小于 12px） */
     minStep?: number
+    /** 始终叠放只露牌角（拱猪收牌省宽度） */
+    stacked?: boolean
   }>(),
   {
     cardWidth: 0,
@@ -38,7 +42,8 @@ const props = withDefaults(
     ownerName: '',
     brightCards: () => [],
     harvest: false,
-    minStep: 0
+    minStep: 0,
+    stacked: false
   }
 )
 
@@ -64,7 +69,8 @@ const layout = computed(() =>
     effectiveCardWidth.value,
     visible.value.length,
     undefined,
-    props.minStep
+    props.minStep,
+    props.stacked
   )
 )
 const overlap = computed(() => layout.value.overlap)
@@ -131,29 +137,6 @@ function cardName(card: string): string {
   return cardInfo(String(card)).alt
 }
 
-function signOf(item: ExposedScoreCard): 'plus' | 'minus' | 'none' {
-  const points = Number(item.points || 0)
-  return points > 0 ? 'plus' : points < 0 ? 'minus' : 'none'
-}
-
-/** 角标文案：分值 + 正负号；变压器只写「变」，倍数口径仍由服务端结算 */
-function chipText(item: ExposedScoreCard): string {
-  if (item.kind === 'transformer') return '变'
-  const points = Number(item.points || 0)
-  const sign = points > 0 ? '+' : points < 0 ? '−' : ''
-  return `${sign}${Math.abs(points)}`
-}
-
-function titleOf(item: ExposedScoreCard): string {
-  const name = cardName(item.card)
-  const owner = props.ownerName ? `（收到者：${props.ownerName}）` : ''
-  if (item.kind === 'transformer') return `变压器（${name}）：倍数牌${owner}`
-  const points = Number(item.points || 0)
-  const signed = `${points > 0 ? '+' : ''}${points}`
-  const label = item.label && item.label !== name ? `${item.label}（${name}）` : name
-  return `${label}：基础分 ${signed}${owner}`
-}
-
 function ariaOf(item: ExposedScoreCard): string {
   const name = cardName(item.card)
   if (item.kind === 'transformer') return `${name} 变压器`
@@ -191,19 +174,11 @@ function ariaOf(item: ExposedScoreCard): string {
             :width="cardWidth"
             :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
           />
-          <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
-            <CardBadge
-              v-if="brightSet.has(String(item.card))"
-              variant="bright"
-              text="亮"
-              title="明亮：亮出牌面"
-            />
-            <CardBadge
-              variant="score"
-              :text="chipText(item)"
-              :sign="signOf(item)"
-              :title="titleOf(item)"
-            />
+          <span
+            v-if="brightSet.has(String(item.card))"
+            class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]"
+          >
+            <CardBadge variant="bright" text="亮" title="明亮：亮出牌面" />
           </span>
         </div>
       </div>

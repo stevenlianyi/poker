@@ -161,7 +161,7 @@
 2. 写 02-数据库设计.md：USER_BASIC（44 列，与 contentHub 一致，不改列）+ 14 张 pk_*：
    pk_group、pk_group_member、pk_user_pref、pk_rule_family、pk_rule_template、pk_room、pk_game、pk_game_player、pk_game_round、pk_room_message、pk_audit_log、pk_skin、pk_skin_asset、pk_schema_version。
    逐表字段/类型/默认值/索引/JSON 列/软删；`pk_room.roomCode CHAR(6) UNIQUE`、`ruleSnapshot JSON`；`pk_game.ruleSnapshot` 与 `seed`；`pk_game_round.eventsJson` 供回放；时间列一律 VARCHAR(16)；无外键；生成器约束（单空格、无 Tab、COMMENT 无 % 与 #、首列 recID INT）；种子清单。
-3. 写 03-规则族设计.md：registry 与三族 capability（decks/players/patterns/actions/params/switches/scoring）、模板 schema（snake_case）、快照结构 `{snapshotVersion, ruleFamilyCode, templateID, params, frozenAt}`、三套预置模板（升级·标准 2 副 / 拱猪·两副 1000 分 / 掼蛋·标准）、引擎契约（纯函数、无 IO、不触库）、族差异只走 capability。
+3. 写 03-规则族设计.md：registry 与三族 capability（decks/players/patterns/actions/params/switches/scoring）、模板 schema（snake_case）、快照结构 `{snapshotVersion, ruleFamilyCode, templateID, params, frozenAt}`、三套预置模板（升级·标准 2 副 / 拱猪·一副 1000 分 / 掼蛋·标准）、引擎契约（纯函数、无 IO、不触库）、族差异只走 capability。
 4. 写 04-协议设计.md：REST 资源与字段（auth/groups/rules/rooms/history/skins/health）、错误码表、WS 握手与信封、客户端消息与服务端事件全表（含三族亮牌/贡牌/扣底/出牌/结算/收桌）、state.snapshot 形状、lastSeq 增量、观战、聊天、限时、邀请码、客队权限。
 5. 写 06-实施计划.md：S1–S15 的交付物、验收、测试矩阵、发版与回滚，与本文步骤一一对应。
 6. 口径核对与统一（发现冲突先改文档）：

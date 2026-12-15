@@ -38,14 +38,14 @@ const game = useGameStore()
 const SORT_KEY = 'pk_card_sort'
 type SortMode = HandSortMode
 
-/** 兼容旧 localStorage：只认三个合法值，其余（含旧版本残留）回落点数 */
-function readSortMode(): SortMode {
+/** 兼容旧 localStorage：只认三个合法值；null 表示用户未显式选过排序 */
+function readSortMode(): SortMode | null {
   const stored = localStorage.getItem(SORT_KEY)
-  return stored === 'suit' || stored === 'trump' ? stored : 'rank'
+  return stored === 'suit' || stored === 'trump' ? stored : stored === 'rank' ? 'rank' : null
 }
 
 const roomCode = computed(() => String(route.params.code || props.code || ''))
-const sortMode = ref<SortMode>(readSortMode())
+const sortMode = ref<SortMode | null>(readSortMode())
 /** 整理态（05 §4.5.4，改正 #16）：只切换手牌展示列，不写 localStorage、不改排序/牌 ID */
 const handOrganized = ref(false)
 const selected = ref<string[]>([])
@@ -103,7 +103,16 @@ const canInteract = computed(() => {
   if (game.phase === 'bid') return game.canBid
   return game.isMyTurn
 })
+/** 轮到本人且本墩由本人领出时在名字下方持续提示；拱猪首引可出任意牌 */
+const leadHint = computed(() => {
+  if (!game.isMyTurn || game.phase !== 'play' || game.subPhase !== 'lead') return ''
+  return isGongzhu.value ? '轮到你领出 · 可出任意牌' : '轮到你领出 · 本轮先出'
+})
 const playable = computed(() => [...game.playableCards])
+/** 折叠态手牌按合法组合决定整组/单张选择（跟单牌拆对） */
+const legalCardSets = computed(() =>
+  game.legalPlays.flatMap((item) => (item.cards ? [item.cards] : []))
+)
 const isGroupOwner = computed(() => game.viewer.member_role === 'OWNER')
 const showConnectionBanner = computed(
   () => !game.connected && !game.roomClosed && !game.roomGone && Boolean(game.connectionDetail)
@@ -252,13 +261,20 @@ function cancelFollow(): void {
   game.followSeat(null)
 }
 
-/** 拱猪/掼蛋没有 `trump` 段：不提供「主牌」档，旧偏好回落点数（手牌组件也不渲染该 chip） */
-const handSortMode = computed<SortMode>(() =>
-  sortMode.value === 'trump' && !game.trump ? 'rank' : sortMode.value
-)
+/**
+ * 手牌实际排序：
+ * - 拱猪牌桌且用户未显式选过排序时默认花色，默认值不写 localStorage；
+ * - 拱猪/掼蛋没有 `trump` 段，不提供「主牌」档；
+ * - 其他玩法未显式选择时仍为点数，与旧行为一致。
+ */
+const handSortMode = computed<SortMode>(() => {
+  if (sortMode.value === null) return isGongzhu.value ? 'suit' : 'rank'
+  if (sortMode.value === 'trump' && !game.trump) return 'rank'
+  return sortMode.value
+})
 
 watch(sortMode, (value) => {
-  localStorage.setItem(SORT_KEY, value)
+  if (value !== null) localStorage.setItem(SORT_KEY, value)
 })
 
 watch(
@@ -584,6 +600,10 @@ onBeforeUnmount(() => {
                 <span v-if="game.selfSeat === anchorSeat && isGroupOwner" class="seat-badge badge-group">群主</span>
                 <span v-if="isSpectator" class="text-[10px] text-gold-400/70">只读</span>
               </p>
+              <p v-if="leadHint" class="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-gold-300">
+                <span class="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-gold-300"></span>
+                {{ leadHint }}
+              </p>
               <p class="font-num text-[10px]">
                 <span :class="selfTotal >= 0 ? 'text-jade-400' : 'text-vermilion-400'">
                   累计 {{ selfTotal > 0 ? '+' : '' }}{{ selfTotal }}
@@ -656,6 +676,7 @@ onBeforeUnmount(() => {
             :bright-cards="game.brightCards"
             :dim-cards="game.dimCards"
             :playable="playable"
+            :legal-card-sets="legalCardSets"
             :interactive="!isSpectator"
             :dealing="game.dealing"
             :deal-token="game.dealToken"

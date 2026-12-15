@@ -18,12 +18,14 @@ import type { TrumpView, WildView } from '../../types'
  * 手牌（05 §4.5.4、§5.3）。
  *
  * - 默认点数降序 + 花色 `♠♥♣♦`；可切「按花色」；升级(双扣) 另有「主牌」档
- *   （主牌归拢在最左，组内主花色靠左）；排序只改显示，不改牌 ID；
+ *   （主牌归拢在最左，组内主花色靠左；副牌仍按花色分组，不同花色同点数不竖排）；
+ *   排序只改显示，不改牌 ID；
  * - 竖列叠放：排序后相邻且点数相同的牌收进同一竖列，列内按花色 → 副号排序；
  *   列内竖向叠放只露左上角牌名，列间可横向叠放，整手牌不横向滚动；
  * - 同一列最多渲染 5 张牌面：≤5 张全显；>5 张优先露出带角标的牌面并在列右下
  *   显示 `×N`（N＝列总张数），点击可展开整列逐张选；**任何情况下不丢总数**；
- * - 点击折叠态可见牌 = 切换同 `card_key` 全部副本；展开后逐张切换；
+ * - 点击折叠态可见牌：整组本身是合法组合时切换同 `card_key` 全部副本；否则若
+ *   服务端只给出单张动作（跟单牌拆对）则只切换一张；展开后仍逐张切换；
  * - 整理态（父组件按钮切换 `organized`）：只把顺子压成一列（`straightOrganize`
  *   仅掼蛋为真），拖拉机/连对仍按同点数竖列；收起全部展开列、保留选中，不发动作；
  * - 升级(双扣)：主牌 / 级牌金框，无主局王牌金框（05 §4.5.2）；
@@ -54,6 +56,8 @@ const props = withDefaults(
     dimCards?: string[]
     /** 服务端 `legal` 里出现过的牌实例 ID（只做集合比对） */
     playable?: string[]
+    /** 服务端 `legal` 的出牌组合：折叠态据此决定整组选还是单张选（跟单牌可拆对） */
+    legalCardSets?: string[][]
     interactive?: boolean
     dealing?: boolean
     dealToken?: number
@@ -80,6 +84,7 @@ const props = withDefaults(
     brightCards: () => [],
     dimCards: () => [],
     playable: () => [],
+    legalCardSets: () => [],
     interactive: true,
     dealing: false,
     dealToken: 0,
@@ -339,9 +344,31 @@ function isSelected(id: string): boolean {
   return props.selected.includes(id)
 }
 
+function sameIdSet(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) return false
+  const set = new Set(left)
+  return right.every((id) => set.has(id))
+}
+
+/** 该 card_key 的整组本身是否就是一个合法出牌组合 */
+function groupIsLegal(ids: string[]): boolean {
+  return (props.legalCardSets || []).some((set) => sameIdSet(set, ids))
+}
+
+/** 整组不合法时，组内可作单张出的牌（跟单牌拆对用） */
+function legalSinglesOf(ids: string[]): string[] {
+  const sets = props.legalCardSets || []
+  return ids.filter((id) => sets.some((set) => set.length === 1 && set[0] === id))
+}
+
 function keySelected(key: string): boolean {
   const ids = idsByKey.value.get(key) || []
-  return ids.length > 0 && ids.every((id) => isSelected(id))
+  if (!ids.length) return false
+  if (!groupIsLegal(ids) && ids.length > 1) {
+    // 拆对模式：组内任一张合法单张被选中即视为选中（仅服务端给出单张动作时成立）
+    return legalSinglesOf(ids).some((id) => isSelected(id))
+  }
+  return ids.every((id) => isSelected(id))
 }
 
 function emitSelection(ids: string[], add: boolean): void {
@@ -350,11 +377,17 @@ function emitSelection(ids: string[], add: boolean): void {
   emit('update:selected', next)
 }
 
-/** 折叠态：点击可见牌 = 切换同 `card_key` 全部副本 */
+/** 折叠态点击：整组合法则切换整组；整组不合法但单张可出时只切换那一张（跟单牌拆对） */
 function toggleKey(key: string): void {
   if (!props.interactive) return
   const ids = idsByKey.value.get(key) || []
   if (!ids.length) return
+  const singles = groupIsLegal(ids) ? [] : legalSinglesOf(ids)
+  if (singles.length) {
+    const id = singles[0]
+    emitSelection([id], !isSelected(id))
+    return
+  }
   emitSelection(ids, !keySelected(key))
 }
 
