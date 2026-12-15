@@ -28,7 +28,7 @@ import type { TrumpView, WildView } from '../../types'
  *   服务端只给出单张动作（跟单牌拆对）则只切换一张；展开后仍逐张切换；
  * - 整理态（父组件按钮切换 `organized`）：只把顺子压成一列（`straightOrganize`
  *   仅掼蛋为真），拖拉机/连对仍按同点数竖列；收起全部展开列、保留选中，不发动作；
- * - 升级(双扣)：主牌 / 级牌金框，无主局王牌金框（05 §4.5.2）；
+ * - 升级(双扣)：主牌 / 级牌金框，无主局王与级牌金框（05 §4.5.2）；
  * - 掼蛋：级牌金框，红桃级牌（逢人配）额外 `badge-wild` 金虚线「配」，
  *   **永远显示原牌**，代哪张由服务端事件播报；
  * - 分牌角标只在拱猪手里出现（`scoreChips`），其他族不渲染；
@@ -116,7 +116,7 @@ const dimEnabled = computed(() => props.interactive && playableSet.value.size > 
 /** 只有拿到服务端 `trump` 段（升级/双扣）才有「主牌」档与主牌金框 */
 const canSortByTrump = computed(() => Boolean(props.trump))
 
-/** 主牌 / 级牌金框（05 §4.5.2）：有主局看主花色与级牌，无主局只看王 */
+/** 主牌 / 级牌金框（05 §4.5.2）：有主局看主花色与级牌，无主局看王与级牌 */
 const goldKeys = computed(() => {
   const result = new Set<string>()
   // 掼蛋：级牌（四种花色）金框；逢人配再叠「配」角标

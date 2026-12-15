@@ -129,7 +129,6 @@ class ShuangkouEngine(RuleEngine):
         self.level_start = int(self.params.get("level_start") or 2)
         self.allow_counter = bool(self.params.get("allow_counter", True))
         self.no_trump_enabled = bool(self.params.get("no_trump_enabled", True))
-        self.level_as_trump = bool(self.params.get("level_as_trump_in_no_trump", False))
         self.sweep_strict = bool(self.params.get("sweep_strict", True))
         self.max_consecutive_dealer = int(self.params.get("max_consecutive_dealer") or 0)
         self.ace_must_win = bool(self.params.get("ace_must_win", True))
@@ -212,7 +211,6 @@ class ShuangkouEngine(RuleEngine):
                 decks=self.decks,
                 allowCounter=self.allow_counter,
                 noTrumpEnabled=self.no_trump_enabled,
-                levelAsTrump=self.level_as_trump,
                 seats=SEAT_COUNT,
             ),
             captured=[[] for _ in range(SEAT_COUNT)],
@@ -501,17 +499,20 @@ class ShuangkouEngine(RuleEngine):
             options = enumerateLeads(hand, rnd.trump, otherHands=others)
         else:
             options = enumerateFollows(hand, self._leadDict(), rnd.trump)
-        return {
-            "actions": [
-                {
-                    "action": "play",
-                    "cards": [card.id for card in option["cards"]],
-                    "kind": option.get("kind"),
-                    "label": option.get("label", ""),
-                }
-                for option in options
-            ]
-        }
+        actions: list[dict] = []
+        for option in options:
+            item = {
+                "action": "play",
+                "cards": [card.id for card in option["cards"]],
+                "kind": option.get("kind"),
+                "label": option.get("label", ""),
+            }
+            if option.get("count") is not None:
+                item["count"] = int(option["count"])
+            if option.get("open"):
+                item["open"] = True
+            actions.append(item)
+        return {"actions": actions}
 
     def _leadDict(self) -> dict:
         rnd = self.round
@@ -680,9 +681,7 @@ class ShuangkouEngine(RuleEngine):
                 )
             )
 
-        rnd.trump = TrumpContext(
-            rnd.level, suit, levelAsTrump=self.level_as_trump, decks=self.decks
-        )
+        rnd.trump = TrumpContext(rnd.level, suit, decks=self.decks)
         rnd.trump_suit = rnd.trump.suit
         rnd.trump_mode = rnd.trump.mode
         rnd.dealer_seat = dealerSeat

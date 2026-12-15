@@ -152,8 +152,9 @@ export function suitOrderOf(cardKey: string): number {
 /**
  * 升级(双扣) 主牌判定（07 §1.2，与后端 `trump.TrumpContext.isTrump()` 同口径）。
  *
- * 王恒为主；有主局 = 主花色 + 级牌；无主局只看王（`level_as_trump_in_no_trump`
- * 打开时级牌也算主）。金框与「主牌」排序共用这一处判断，不在组件里另写一套。
+ * 王恒为主；有主局 = 主花色 + 级牌；无主局 = 王 + 级牌（四色级牌同为主牌，
+ * 不再有「无主局级牌不算主」的变体）。金框与「主牌」排序共用这一处判断，
+ * 不在组件里另写一套。
  */
 export function isTrumpKey(cardKey: string, view: TrumpView | null | undefined): boolean {
   if (!view) return false
@@ -161,7 +162,7 @@ export function isTrumpKey(cardKey: string, view: TrumpView | null | undefined):
   if (info.isJoker) return true
   const level = Number(view.level || 0)
   if (level > 0 && info.rank === (level === 2 ? 15 : level)) {
-    return view.no_trump ? Boolean(view.level_as_trump) : true
+    return true
   }
   if (view.no_trump) return false
   return info.suit === String(view.suit || '')

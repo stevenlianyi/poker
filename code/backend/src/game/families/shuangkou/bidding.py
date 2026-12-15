@@ -192,13 +192,11 @@ class BiddingState:
     """一局的亮主窗口：记录每座一次提交，窗口关闭时统一按权重/收包时间选胜者。"""
 
     def __init__(self, level: int, decks: int, allowCounter: bool = True,
-                 noTrumpEnabled: bool = True, levelAsTrump: bool = False,
-                 seats: int = 4):
+                 noTrumpEnabled: bool = True, seats: int = 4):
         self.level = int(level)
         self.decks = int(decks)
         self.allow_counter = bool(allowCounter)
         self.no_trump_enabled = bool(noTrumpEnabled) and self.decks >= 2
-        self.level_as_trump = bool(levelAsTrump)
         self.seats = int(seats or 4)
         self.submitted: set[int] = set()
         self.history: list[dict] = []

@@ -4,7 +4,8 @@
 - 毙牌：全主牌 + 张数不少于领出 + **对子数不少于领出**，才能赢墩；
 - 完全缺门时结构不足的全主牌不算毙牌，按垫牌处理（合法、视为最小、不能赢）——
   缺门且只有主牌时可垫两张主牌或「一张主牌 + 一张副牌」（Steven 2026-12-15 定稿）；
-- 无主局只能用王毙（同一套判定的自然结果）；
+- 完全缺门时任意同张数组合都合法：枚举另给「任选 N 张」动作，前端放开整手牌；
+- 无主局主牌 = 王 + 级牌，级牌对与王对都能毙副牌（同一套判定的自然结果）；
 - 甩牌被管住按 strict 强制改出最小一组合法牌。
 """
 
@@ -98,8 +99,8 @@ def test_void_can_discard_one_trump_plus_one_side_card():
     ) is False
 
 
-def test_no_trump_can_only_ruff_with_jokers():
-    """无主局没有主花色牌，只能用王毙（07 §1.6 表）：非王牌只能垫、赢不了。"""
+def test_no_trump_level_pair_and_joker_pair_can_ruff():
+    """无主局主牌 = 王 + 级牌（07 §1.6）：级牌对能毙，王对更大；普通副牌只能垫。"""
     trump = trumpOf(7, None)
     lead = _lead(cards("H6#0", "H6#1"), trump)
     # 手里没有 ♥，出 ♠2♠2 只是垫牌：合法，但压不过领出
@@ -111,12 +112,28 @@ def test_no_trump_can_only_ruff_with_jokers():
         lead,
         trump,
     ) is False
+    # 一对级牌（♠7）全主牌、张数与对子数对齐 → 真毙牌、能赢
+    levelRuff = cards("S7#0", "S7#1")
+    validateFollow(levelRuff, levelRuff, lead, trump)
+    assert beats(
+        {"cards": levelRuff, "pattern": patternOf(levelRuff, trump)},
+        {"cards": lead["cards"], "pattern": lead["pattern"]},
+        lead,
+        trump,
+    ) is True
     # 一对王既能毙、也能赢
     ruff = cards("JOKER_BIG#0", "JOKER_BIG#1")
     validateFollow(ruff, ruff, lead, trump)
     assert beats(
         {"cards": ruff, "pattern": patternOf(ruff, trump)},
         {"cards": lead["cards"], "pattern": lead["pattern"]},
+        lead,
+        trump,
+    ) is True
+    # 王对大于级牌对
+    assert beats(
+        {"cards": ruff, "pattern": patternOf(ruff, trump)},
+        {"cards": levelRuff, "pattern": patternOf(levelRuff, trump)},
         lead,
         trump,
     ) is True
@@ -341,6 +358,52 @@ def test_enumerate_leads_contains_singles_pairs_and_tractors():
     assert "single" in kinds
     assert "pair" in kinds
     assert "tractor" in kinds
+    # 甩牌候选不可穷举：另给「任选」动作，允许提交任意选择，由服务端判定/自动改小
+    openAction = next(option for option in options if option.get("open"))
+    assert openAction["cards"] == []
+    assert openAction["label"] == "出牌"
+
+
+def test_lead_throw_any_selection_is_auto_corrected_to_smallest_component():
+    """领出 A♠K♠ 若被对手的 A♠ 管住 → 服务端自动改出最小的 K♠（07 §1.6 strict）。
+
+    Steven 2026-12-15 定稿：A♠K♠ 可以作为甩牌一起出；只有存在比 K 大的同组牌
+    （或能毙的牌）时才自动改小出 K♠。
+    """
+    trump = trumpOf(2, "S")
+    hand = cards("SA#0", "SK#0", "S9#0", "C6#0")
+    beatenOthers = [cards("SA#1"), cards("C3#0"), cards("C4#0")]
+    result = validateLead(hand, cards("SA#0", "SK#0"), trump, beatenOthers, True)
+    assert result["corrected"] is True
+    assert [card.key for card in result["cards"]] == ["SK"]
+    # 无人能管住时，A♠K♠ 原样作为甩牌打出（对手只有更小的同组牌）
+    safeOthers = [cards("SQ#0"), cards("C3#0"), cards("C4#0")]
+    safe = validateLead(hand, cards("SA#0", "SK#0"), trump, safeOthers, True)
+    assert safe["corrected"] is False
+    assert [card.key for card in safe["cards"]] == ["SA", "SK"]
+
+
+def test_engine_legal_actions_include_open_lead_choice():
+    """引擎领出 legal 透传 open=true，前端据此放开任意选择（甩牌由服务端判定）。"""
+    trump = trumpOf(2, "S")
+    handCards = cards("SA#0", "SK#0", "S9#0", "C6#0")
+    engine = engineOf(seed=42)
+    engine.start()
+    rnd = engine.round
+    rnd.trump = trump
+    rnd.hands = [handCards, [], [], []]
+    rnd.turn = 0
+    rnd.plays = []
+    engine.phase = PHASE_PLAY
+
+    actions = engine.legal_actions(0)["actions"]
+    openAction = next(
+        action
+        for action in actions
+        if action["action"] == "play" and action.get("open") and not action["cards"]
+    )
+    assert openAction["label"] == "出牌"
+    assert openAction["kind"] == "throw"
 
 
 def test_enumerate_follows_returns_only_legal_options():
@@ -395,6 +458,60 @@ def test_labels_use_chinese_card_names() -> None:
 
     ## 缺门垫牌同样是中文
     voidHand = cards("D4#0", "D3#0")
-    discards = [option["label"] for option in enumerateFollows(voidHand, lead, trump)]
+    options = enumerateFollows(voidHand, lead, trump)
+    discards = [option["label"] for option in options if option["cards"]]
     assert discards
     assert all(label.startswith("垫 ") for label in discards)
+    free = [option for option in options if not option["cards"] and option.get("count")]
+    assert free and free[0]["label"] == "出牌（任选 2 张）"
+
+
+def test_void_follow_allows_any_same_count_cards():
+    """完全缺门：任意同张数组合都合法（垫牌/真毙牌），枚举给出「任选 N 张」动作。
+
+    Steven 2026-12-15 定稿：对方出方片 Q 对、手里没有方片时，应可随便垫任意两张，
+    不能只可选枚举候选里的最小组合（如梅花 6 对）。
+    """
+    trump = trumpOf(2, "S")
+    lead = _lead(cards("DQ#0", "DQ#1"), trump)
+    hand = cards("C6#0", "C6#1", "S7#0", "H8#0", "JOKER_BIG#0", "JOKER_BIG#1")
+    options = enumerateFollows(hand, lead, trump)
+    free = next(option for option in options if not option["cards"])
+    assert free["count"] == 2
+    assert free["label"] == "出牌（任选 2 张）"
+    # 任意两张都通过服务端校验：对子、散牌、王对
+    for combo in (
+        cards("C6#0", "C6#1"),
+        cards("S7#0", "H8#0"),
+        cards("JOKER_BIG#0", "JOKER_BIG#1"),
+    ):
+        validateFollow(hand, combo, lead, trump)
+
+
+def test_void_follow_engine_legal_actions_include_free_choice():
+    """引擎 legal_actions 透传「任选 N 张」动作的 count，前端据此放开整手牌。"""
+    trump = trumpOf(2, "S")
+    leadCards = cards("DQ#0", "DQ#1")
+    handCards = cards("C6#0", "C6#1", "S7#0", "H8#0")
+    engine = engineOf(seed=42)
+    engine.start()
+    rnd = engine.round
+    rnd.trump = trump
+    rnd.hands = [[], handCards, [], []]
+    rnd.turn = 1
+    rnd.lead_cards = leadCards
+    rnd.lead_pattern = patternOf(leadCards, trump)
+    rnd.plays = [{"seat": 0, "cards": leadCards, "pattern": rnd.lead_pattern}]
+    engine.phase = PHASE_PLAY
+
+    actions = engine.legal_actions(1)["actions"]
+    free = next(
+        action
+        for action in actions
+        if action["action"] == "play" and not action["cards"] and action.get("count")
+    )
+    assert free["count"] == 2
+    assert free["kind"] == "discard"
+    # 任意选择两张都能真正落下（服务端校验通过、进入下一家）
+    events = engine.apply(1, {"action": "play", "cards": ["C6#0", "S7#0"]})
+    assert any(event["type"] == "event.played" for event in events)

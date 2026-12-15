@@ -71,6 +71,10 @@ const tributes = computed(() => props.legal.filter((item) => item.action === 'tr
 const returns = computed(() => props.legal.filter((item) => item.action === 'return_tribute'))
 /** 掼蛋：跟牌阶段的显式「过」按钮（文案取服务端 label；领出阶段服务端不下发） */
 const passes = computed(() => props.legal.filter((item) => item.action === 'pass'))
+/** 升级(双扣)：服务端给的「任选」出牌动作（open=true；带 count 时须恰好选 N 张） */
+const openPlay = computed(
+  () => plays.value.find((item) => item.open === true) || null
+)
 const others = computed(() =>
   props.legal.filter(
     (item) =>
@@ -88,9 +92,18 @@ const others = computed(() =>
   )
 )
 
-const matched = computed(
-  () => plays.value.find((item) => sameSet(item.cards || [], props.selected)) || null
-)
+const matched = computed(() => {
+  const exact = plays.value.find(
+    (item) => (item.cards || []).length > 0 && sameSet(item.cards || [], props.selected)
+  )
+  if (exact) return exact
+  const open = openPlay.value
+  if (open) {
+    const need = Number(open.count || 0)
+    if (need > 0 ? props.selected.length === need : props.selected.length > 0) return open
+  }
+  return null
+})
 
 const disabled = computed(() => !props.connected || props.dealing)
 /** 亮主竞拍：本人已提交后按钮消失/禁用，绝不本地比较权重 */
@@ -131,6 +144,15 @@ const reasonLine = computed(() => {
     return '轮到你：可以点「过」'
   }
   if (props.interactive && plays.value.length) {
+    if (openPlay.value) {
+      const need = Number(openPlay.value.count || 0)
+      if (need > 0) {
+        if (!props.selected.length) return `缺门：可任选 ${need} 张牌（全主牌结构够可毙）`
+        if (props.selected.length !== need) return `需选 ${need} 张（已选 ${props.selected.length} 张）`
+      }
+      if (!props.selected.length) return '轮到你出牌：点牌选择，再按「出牌」'
+      return matched.value?.label || openPlay.value.label || '出牌'
+    }
     if (!props.selected.length) return '轮到你出牌：点牌选择，再按「出牌」'
     if (!matched.value) return '这组牌不在服务端给出的可出范围，换一张试试'
     return matched.value.label

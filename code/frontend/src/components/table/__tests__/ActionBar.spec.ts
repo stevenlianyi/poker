@@ -86,3 +86,66 @@ describe('U8 ActionBar：升级亮主竞拍', () => {
     expect(buttons.every((button) => button.attributes('disabled') !== undefined)).toBe(true)
   })
 })
+
+describe('升级完全缺门：任选 N 张出牌', () => {
+  const FREE: LegalAction = {
+    action: 'play',
+    cards: [],
+    count: 2,
+    open: true,
+    kind: 'discard',
+    label: '出牌（任选 2 张）'
+  }
+
+  function mountVoid(selected: string[]) {
+    return mount(ActionBar, {
+      props: {
+        legal: [PLAY, FREE],
+        selected,
+        interactive: true,
+        connected: true,
+        phase: 'play'
+      }
+    })
+  }
+
+  it('选满任意 2 张即可提交，按钮文案取服务端任选动作', async () => {
+    const wrapper = mountVoid(['C6#0', 'S7#0'])
+    const submit = wrapper.findAll('button').find((button) => button.text().includes('出牌'))
+    expect(submit).toBeTruthy()
+    expect(submit?.text()).toContain('出牌（任选 2 张）')
+    expect(submit?.attributes('disabled')).toBeUndefined()
+    await submit?.trigger('click')
+    expect(wrapper.emitted('submit')).toHaveLength(1)
+  })
+
+  it('张数不符时禁用并提示，不允许只选一张或空选', () => {
+    const one = mountVoid(['C6#0'])
+    expect(one.text()).toContain('需选 2 张（已选 1 张）')
+    const submitOne = one.findAll('button').find((button) => button.text().includes('出牌'))
+    expect(submitOne?.attributes('disabled')).toBeDefined()
+
+    const none = mountVoid([])
+    expect(none.text()).toContain('缺门：可任选 2 张牌')
+    const submitNone = none.findAll('button').find((button) => button.text().includes('出牌'))
+    expect(submitNone?.attributes('disabled')).toBeDefined()
+  })
+
+  it('领出 open 动作允许提交不在具体候选里的组合（如 A♠K♠ 甩牌）', async () => {
+    const OPEN: LegalAction = { action: 'play', cards: [], open: true, kind: 'throw', label: '出牌' }
+    const wrapper = mount(ActionBar, {
+      props: {
+        legal: [PLAY, OPEN],
+        selected: ['SA#0', 'SK#0'],
+        interactive: true,
+        connected: true,
+        phase: 'play'
+      }
+    })
+    const submit = wrapper.findAll('button').find((button) => button.text().includes('出牌'))
+    expect(submit?.text()).toBe('出牌')
+    expect(submit?.attributes('disabled')).toBeUndefined()
+    await submit?.trigger('click')
+    expect(wrapper.emitted('submit')).toHaveLength(1)
+  })
+})

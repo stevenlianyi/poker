@@ -456,6 +456,10 @@ export interface LegalAction {
   action: string
   /** 本次动作涉及的牌实例 ID（服务端判定，前端只做集合比对） */
   cards?: string[]
+  /** 服务端「任选 count 张」动作（如升级完全缺门垫牌）：cards 为空 + count>0 */
+  count?: number
+  /** 服务端允许任意选牌提交（如升级领出甩牌/完全缺门垫牌）：合法性由服务端判定 */
+  open?: boolean
   /** 拱猪亮牌：bright / dim */
   mode?: string
   kind?: string

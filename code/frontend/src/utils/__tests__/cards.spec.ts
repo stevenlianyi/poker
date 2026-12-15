@@ -48,12 +48,18 @@ describe('isTrumpKey（07 §1.2 主牌口径）', () => {
     expect(isTrumpKey('H3', view)).toBe(false)
   })
 
-  it('无主局：只有王是主；level_as_trump 打开时级牌也算', () => {
+  it('无主局：王 + 四色级牌都是主，副牌不是', () => {
     const view = trumpOf(7, null, true)
     expect(isTrumpKey('JOKER_BIG', view)).toBe(true)
-    expect(isTrumpKey('S7', view)).toBe(false)
+    expect(isTrumpKey('S7', view)).toBe(true)
+    expect(isTrumpKey('H7', view)).toBe(true)
     expect(isTrumpKey('S3', view)).toBe(false)
-    expect(isTrumpKey('S7', { ...view, level_as_trump: true })).toBe(true)
+    // 打 2 无主：四色 2 都是主牌
+    const levelTwo = trumpOf(2, null, true)
+    for (const key of ['S2', 'H2', 'C2', 'D2']) {
+      expect(isTrumpKey(key, levelTwo)).toBe(true)
+    }
+    expect(isTrumpKey('SA', levelTwo)).toBe(false)
   })
 
   it('没有 trump 段（拱猪/掼蛋）一律不是主牌', () => {
@@ -101,5 +107,20 @@ describe('compareHandKeys（三档排序）', () => {
   it('主牌档：无 trump 段时等价点数档（拱猪/掼蛋不显示该 chip）', () => {
     const keys = ['D3', 'SA', 'S2', 'H2']
     expect(sorted(keys, 'trump', null)).toEqual(sorted(keys, 'rank'))
+  })
+
+  it('主牌档：打 2 无主时四色 2 归拢在最前，不再散落在各花色里', () => {
+    const view = trumpOf(2, null, true)
+    const keys = ['SA', 'D3', 'H2', 'S2', 'HK', 'C2', 'D2', 'JOKER_SMALL']
+    expect(sorted(keys, 'trump', view)).toEqual([
+      'S2',
+      'H2',
+      'C2',
+      'D2',
+      'JOKER_SMALL',
+      'SA',
+      'HK',
+      'D3'
+    ])
   })
 })

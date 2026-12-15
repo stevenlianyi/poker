@@ -346,6 +346,10 @@ export const useGameStore = defineStore('game', () => {
   const status = computed(() => snapshot.value?.status || 'waiting')
   const legal = computed<LegalAction[]>(() => snapshot.value?.legal?.actions || [])
   const legalPlays = computed(() => legal.value.filter((item) => item.action === 'play'))
+  /** 升级(双扣)：服务端给的「任选」出牌动作（open=true；带 count 时须恰好选 N 张） */
+  const openPlay = computed<LegalAction | null>(
+    () => legalPlays.value.find((item) => item.open === true) || null
+  )
   const legalReveals = computed(() => legal.value.filter((item) => item.action === 'reveal'))
   /** 升级(双扣)：亮主 / 反主候选（服务端已按可亮性枚举） */
   const legalBids = computed(() =>
@@ -431,6 +435,7 @@ export const useGameStore = defineStore('game', () => {
   const brightCards = computed(() => lookSeatView.value?.bright_cards || [])
   /** 服务端 `legal` 里出现过的牌（只做集合比对，不推断合法性） */
   const playableCards = computed(() => {
+    if (openPlay.value) return new Set(hand.value)
     const set = new Set<string>()
     for (const item of legalPlays.value) {
       for (const card of item.cards || []) set.add(card)
@@ -1206,6 +1211,16 @@ export const useGameStore = defineStore('game', () => {
   /** 提交出牌：只提交服务端 `legal` 中存在的组合（不做本地合法性推断） */
   function play(cards: string[]): boolean {
     if (!cards.length) return false
+    const open = openPlay.value
+    if (open) {
+      const need = Number(open.count || 0)
+      if (need > 0 && cards.length !== need) {
+        actionError.value = `需要选择 ${need} 张牌（已选 ${cards.length} 张）`
+        return false
+      }
+      actionError.value = ''
+      return send('game.action', { action: 'play', cards: [...cards] })
+    }
     const action = findPlayAction(cards)
     if (!action) {
       actionError.value = '这组牌不在服务端给出的可出范围，换一张试试'
@@ -1314,6 +1329,7 @@ export const useGameStore = defineStore('game', () => {
     status,
     legal,
     legalPlays,
+    openPlay,
     legalReveals,
     legalBids,
     legalBury,

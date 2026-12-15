@@ -55,6 +55,8 @@ PARAMS = (
         "default": False,
         "label": "无主局级牌作主",
         "scope": "template",
+        # 历史开关（Steven 2026-12-15 定稿）：无主局级牌恒为主牌，
+        # 此键只为兼容已存模板/快照而保留，**不再影响规则**。
     },
     {
         "key": "sweep_strict",

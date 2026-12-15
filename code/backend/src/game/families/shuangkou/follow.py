@@ -12,7 +12,9 @@
    才能赢墩（07 §5.4 用例 2 合法）。**完全缺门时结构不足的全主牌不算毙牌，
    改按垫牌处理：合法、视为最小、不能赢**（Steven 2026-12-15 定稿）——
    例如领出一对方片、手里只有主牌时，垫两张主牌或「一张主牌 + 一张副牌」都允许。
-   无主局主牌只有王，因此「只能用王毙」是同一套判定的自然结果（07 §1.6 表）。
+   无主局主牌 = 王 + 级牌，级牌对与王对都能毙，仍是同一套判定的自然结果（07 §1.6 表）。
+   **完全缺门时任意同张数组合都合法**，因此枚举另给一条「任选 N 张」动作
+   （`cards=[]` + `count=N`），避免前端只能从有限候选里选牌（Steven 2026-12-15 定稿）。
 5. **甩牌被管住**：默认 strict —— 强制改出其中最小的一组合法牌并记违规（07 §1.6）。
 
 `validateLead()` 返回 `{"cards", "corrected", "reason", "pattern"}`：`corrected=True`
@@ -320,7 +322,18 @@ def enumerateLeads(hand, trump, otherHands=None, limit: int = LEGAL_LIMIT) -> li
                 "label": _label(option["kind"], option["cards"], trump),
             }
         )
-    return result[:limit]
+    # 甩牌组合数不可穷举：额外给一条「任选」动作，前端允许提交任意选择，
+    # 由服务端 validateLead 判定牌型；被管住时按 strict 规则自动改出最小组合
+    # （如领出 A♠K♠ 被 A♠ 管住 → 自动出 K♠，07 §1.6；Steven 2026-12-15 定稿）。
+    groupCounts: dict[str, int] = {}
+    for card in hand:
+        groupCounts[trump.group(card)] = groupCounts.get(trump.group(card), 0) + 1
+    openOption = []
+    if any(count >= 2 for count in groupCounts.values()):
+        openOption = [
+            {"cards": [], "kind": PATTERN_THROW, "label": "出牌", "open": True}
+        ]
+    return result[:limit] + openOption
 
 
 def _minimalFollow(hand, pool, expected: int, need: int, trump) -> list:
@@ -441,4 +454,16 @@ def enumerateFollows(hand, lead: dict, trump, limit: int = LEGAL_LIMIT) -> list[
         result.append({"cards": cards, "kind": kind, "label": label})
         if len(result) >= limit:
             break
+    if not pool:
+        # 完全缺门：任意 N 张都合法（垫牌，或结构够时的毙牌），不受上面的候选上限限制。
+        # 前端据此放开整个手牌的选择，提交后仍由 validateFollow 判定实际牌型与胜负。
+        result.append(
+            {
+                "cards": [],
+                "kind": "discard",
+                "label": f"出牌（任选 {expected} 张）",
+                "count": expected,
+                "open": True,
+            }
+        )
     return result

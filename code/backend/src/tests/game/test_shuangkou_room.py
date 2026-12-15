@@ -298,7 +298,7 @@ def test_bid_window_snapshot_and_realtime_broadcast(recorded) -> None:
     async def run() -> None:
         await actor.handle("u0", {"type": "game.start", "data": {}})
         snapshot = buildSnapshot(actor, 0, "u0")
-        assert snapshot["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 6
+        assert snapshot["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 7
         assert snapshot["turn"] is None
         assert snapshot["deadline"] is None
         assert snapshot["bid"] == {
@@ -386,7 +386,7 @@ def test_bid_state_restored_in_reconnect_snapshot(recorded) -> None:
     ]
     assert snapshots
     latest = snapshots[-1]["data"]
-    assert latest["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 6
+    assert latest["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 7
     assert latest["turn"] is None
     assert latest["bid"]["submitted"] == [0]
     assert latest["bid"]["pending"] == [1, 2, 3]

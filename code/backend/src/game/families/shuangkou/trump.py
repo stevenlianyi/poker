@@ -18,11 +18,13 @@
 **无主局**（亮王，07 §1.2）
 
 ```
-大王 > 小王 > A > K > … > 8 > 7 > 6 > … > 2
+大王 > 小王 > 级牌 > A > K > … > 6 > … > 2
 ```
 
-- 主花色为空，**主牌只有 `2N` 张王**；级牌降为普通点数（与同点数的其它花色完全等价）。
-- `level_as_trump_in_no_trump=true` 时级牌也算主牌（`王 + 级牌`），默认关闭。
+- 主花色为空，**主牌 = 王 + 级牌**（`2N + 4N` 张）；级牌被抽到主牌区，
+  四色级牌同为主牌、同档（打 2 无主：大小王 > 四色 2 > A …）。
+- 无主局同样没有主花色牌；级牌不在副牌阶梯上，所以 `♠7♠7 + ♠8♠8`
+  （7 为主牌、8 为副牌）不构成拖拉机（07 §5.4 用例 1b）。
 
 牌力序用**组内连续下标**表达：`index()` 相差 1 即「相邻级别」，拖拉机判定只看它
 （`patterns.isTractor`）。跨组不可连对，因此下标只在同组内有意义。
@@ -112,25 +114,20 @@ def _rankLadder(levelRankValue: int) -> list[int]:
 class TrumpContext:
     """一局的级牌 / 主花色 / 主牌模式（07 §1.2）。`suit=None` 即无主局。"""
 
-    def __init__(self, level: int, suit: str | None, levelAsTrump: bool = False,
-                 decks: int = 2):
+    def __init__(self, level: int, suit: str | None, decks: int = 2):
         self.level = int(level)
         if self.level < 2 or self.level > 14:
             raise ValueError("级牌必须在 2…14 之间")
         self.level_rank = levelRank(self.level)
         self.suit = suit if str(suit or "") in SUIT_ORDER else None
         self.no_trump = self.suit is None
-        # 只有无主局才谈得上「级牌作主」（07 §1.2 配置项 levelAsTrump）
-        self.level_as_trump = bool(levelAsTrump) and self.no_trump
+        # 无主局级牌恒为主牌（Steven 2026-12-15 定稿，07 §1.2）。
+        # 视图字段保留给前端兼容：无主局恒为 true。
+        self.level_as_trump = bool(self.no_trump)
         self.decks = int(decks)
-        # 阶梯是否剔除级牌：有主局恒剔除（07 §1.2「级牌不能与同花色的副牌组成拖拉机」）；
-        # 无主局级牌降为普通点数，只有 `level_as_trump_in_no_trump=true` 时才抽到主牌区。
-        dropLevel = (not self.no_trump) or self.level_as_trump
-        self._ladder = (
-            _rankLadder(self.level_rank)
-            if dropLevel
-            else sorted(DECK_RANKS, key=orderRank)
-        )
+        # 级牌恒从副牌阶梯剔除（07 §1.2「级牌不能与同花色的副牌组成拖拉机」），
+        # 有主局与无主局同一口径。
+        self._ladder = _rankLadder(self.level_rank)
         self._indexOf = {rank: index for index, rank in enumerate(self._ladder)}
 
     # ------------------------------------------------------------ 基本判定
@@ -151,8 +148,6 @@ class TrumpContext:
         if self.isJoker(card):
             return True
         if self.isLevel(card):
-            if self.no_trump:
-                return self.level_as_trump
             return True
         if self.no_trump:
             return False
@@ -180,7 +175,7 @@ class TrumpContext:
                 return _NO_TRUMP_BIG_INDEX
             if rank == RANK_JOKER_SMALL:
                 return _NO_TRUMP_SMALL_INDEX
-            if self.level_as_trump and self.isLevel(card):
+            if self.isLevel(card):
                 return _NO_TRUMP_LEVEL_INDEX
             return self._indexOf.get(rank, -1)
         if rank == RANK_JOKER_BIG:
@@ -206,11 +201,11 @@ class TrumpContext:
     def trumpCount(self) -> int:
         """主牌张数（07 §1.2 表）。
 
-        - 无主局：`2N`（只有王）；`level_as_trump_in_no_trump=true` 时再加 `4N` 张级牌。
+        - 无主局：`2N`（王）+ `4N`（级牌）= `6N`。
         - 有主局：主花色 `13N` + 副级牌 `3N` + 王 `2N` = `18N`。
         """
         if self.no_trump:
-            return 2 * self.decks + (4 * self.decks if self.level_as_trump else 0)
+            return 2 * self.decks + 4 * self.decks
         return 18 * self.decks
 
     def describe(self) -> dict:

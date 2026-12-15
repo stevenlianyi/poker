@@ -27,7 +27,9 @@ __all__ = ["SNAPSHOT_SCHEMA_VERSION", "buildSnapshot", "roomView", "seatView", "
 # 「只显示最后一轮」与刷新/重连补齐；`exposed` 保留不删（04 §9.6、05 §4.5.5）
 # v6（U7）：新增 `bid`（升级(双扣)亮主窗口：`open/seats/submitted/pending/bids/deadline`），
 # BID 阶段 `turn=null`、`legal` 按未提交座位下发；`last_trick` 等旧字段保留不删
-SNAPSHOT_SCHEMA_VERSION = 6
+# v7（v0.3.3）：`legal.actions` 新增「任选 N 张」出牌动作（`cards=[]` + `count=N`），
+# 用于升级(双扣)完全缺门跟牌时放开整手牌选择；旧动作形状不变
+SNAPSHOT_SCHEMA_VERSION = 7
 
 
 def _ruleBrief(actor) -> dict:

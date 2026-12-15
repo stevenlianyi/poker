@@ -204,3 +204,95 @@ describe('U3 store：最近一墩（last_trick）与过牌', () => {
     game.leaveRoom()
   })
 })
+
+describe('升级完全缺门：任选 N 张垫牌', () => {
+  beforeEach(() => {
+    ws.sendMessage.mockClear()
+    ws.openSocket.mockClear()
+  })
+
+  it('openPlay（带 count）让整手牌可选，任意同张数组合直接提交（不再只限于枚举候选）', () => {
+    const { game, send } = setup()
+    send(
+      'state.snapshot',
+      snapshot({
+        room: { rule_family_code: 'shuangkou' },
+        hand: ['C6#0', 'C6#1', 'S7#0', 'H8#0'],
+        legal: {
+          actions: [
+            {
+              action: 'play',
+              cards: [],
+              count: 2,
+              open: true,
+              kind: 'discard',
+              label: '出牌（任选 2 张）'
+            }
+          ]
+        }
+      }),
+      1
+    )
+    expect(game.openPlay?.count).toBe(2)
+    expect([...game.playableCards].sort()).toEqual(['C6#0', 'C6#1', 'H8#0', 'S7#0'])
+
+    // 张数不符被拦下，不发 WS
+    expect(game.play(['C6#0'])).toBe(false)
+    expect(ws.sendMessage).not.toHaveBeenCalled()
+
+    // 任选两张（散牌/对子都可以）
+    expect(game.play(['C6#0', 'S7#0'])).toBe(true)
+    expect(ws.sendMessage).toHaveBeenCalledWith('game.action', {
+      action: 'play',
+      cards: ['C6#0', 'S7#0']
+    })
+    game.leaveRoom()
+  })
+
+  it('没有 openPlay 时仍只提交服务端列出的具体组合', () => {
+    const { game, send } = setup()
+    send(
+      'state.snapshot',
+      snapshot({
+        room: { rule_family_code: 'shuangkou' },
+        hand: ['C6#0', 'C6#1', 'S7#0'],
+        legal: {
+          actions: [
+            { action: 'play', cards: ['C6#0', 'C6#1'], kind: 'discard', label: '垫 梅花6 梅花6' }
+          ]
+        }
+      }),
+      1
+    )
+    expect(game.openPlay).toBeNull()
+    expect(game.play(['C6#0', 'S7#0'])).toBe(false)
+    expect(ws.sendMessage).not.toHaveBeenCalled()
+    game.leaveRoom()
+  })
+
+  it('领出时 openPlay（不带 count）允许提交任意选择，由服务端判定/自动改小', () => {
+    const { game, send } = setup()
+    send(
+      'state.snapshot',
+      snapshot({
+        room: { rule_family_code: 'shuangkou' },
+        hand: ['SA#0', 'SK#0', 'S9#0', 'C6#0'],
+        legal: {
+          actions: [
+            { action: 'play', cards: ['S9#0'], kind: 'single', label: '出 黑桃9' },
+            { action: 'play', cards: [], open: true, kind: 'throw', label: '出牌' }
+          ]
+        }
+      }),
+      1
+    )
+    expect(game.openPlay?.label).toBe('出牌')
+    // 主动提交 A♠K♠（不在具体候选里）——服务端会按甩牌判定，被管住时自动改出 K♠
+    expect(game.play(['SA#0', 'SK#0'])).toBe(true)
+    expect(ws.sendMessage).toHaveBeenCalledWith('game.action', {
+      action: 'play',
+      cards: ['SA#0', 'SK#0']
+    })
+    game.leaveRoom()
+  })
+})

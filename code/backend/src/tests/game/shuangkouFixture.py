@@ -68,9 +68,8 @@ def cards(*ids: str, decks: int = 2) -> list:
     return result
 
 
-def trumpOf(level: int = 7, suit: str | None = "S", levelAsTrump: bool = False,
-            decks: int = 2) -> TrumpContext:
-    return TrumpContext(level, suit, levelAsTrump=levelAsTrump, decks=decks)
+def trumpOf(level: int = 7, suit: str | None = "S", decks: int = 2) -> TrumpContext:
+    return TrumpContext(level, suit, decks=decks)
 
 
 def keys(cardList) -> list[str]:
