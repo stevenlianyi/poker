@@ -11,7 +11,8 @@ import type { LegalAction } from '../../types'
  * - 亮牌动作每个都是独立按钮（服务端已按可亮性枚举）；
  * - 出牌只在「已选牌集合 === 某个 legal 出牌动作的 cards 集合」时才可提交，
  *   这只是集合比对，不是规则判断；
- * - `legal` 为空时只显示「等待其他玩家」，原因提示 `text-[13px]` 常驻。
+ * - 未轮到自己时原因提示点名「等待 {当前出牌人} 出牌」（出牌阶段且父组件给了名字），
+ *   不再笼统写「等待其他玩家」；`legal` 为空的原因提示 `text-[13px]` 常驻。
  */
 const props = withDefaults(
   defineProps<{
@@ -27,6 +28,8 @@ const props = withDefaults(
     /** 服务端错误/断线原因，常驻在按钮上方 */
     reason?: string
     connectionDetail?: string
+    /** 当前轮到出牌的玩家昵称（服务端 `turn` 座位），用来说明在等谁 */
+    waitingFor?: string
   }>(),
   {
     selected: () => [],
@@ -37,7 +40,8 @@ const props = withDefaults(
     isSpectator: false,
     bidSubmitted: false,
     reason: '',
-    connectionDetail: ''
+    connectionDetail: '',
+    waitingFor: ''
   }
 )
 
@@ -114,6 +118,10 @@ const visibleBids = computed(() =>
 )
 const canSubmit = computed(() => props.interactive && Boolean(matched.value) && !disabled.value)
 const submitLabel = computed(() => matched.value?.label || '出牌')
+/** 未轮到自己时的等待文案：出牌阶段有名字就点名，其它阶段保持原来的兜底 */
+const waitText = computed(() =>
+  props.phase === 'play' && props.waitingFor ? `等待 ${props.waitingFor} 出牌` : '等待其他玩家'
+)
 
 const reasonLine = computed(() => {
   if (!props.connected) return props.connectionDetail || '连接已断开，正在重连…'
@@ -124,7 +132,11 @@ const reasonLine = computed(() => {
   if (props.phase === 'bid' && props.bidSubmitted) {
     return '已提交亮主，等待其他玩家…'
   }
-  if (!props.legal.length) return '等待其他玩家'
+  if (!props.legal.length) {
+    // 轮到自己却没有 legal：不是「等待其他玩家」，而是服务端/断线异常，明确提示可刷新重试
+    if (props.interactive) return '轮到你，但服务端没有给出可出的牌（请刷新重试）'
+    return waitText.value
+  }
   if (props.phase === 'reveal' && (reveals.value.length || skips.value.length)) {
     return '亮牌阶段：可明亮/暗亮，也可以点「不亮牌」放弃本局亮牌'
   }
@@ -157,7 +169,7 @@ const reasonLine = computed(() => {
     if (!matched.value) return '这组牌不在服务端给出的可出范围，换一张试试'
     return matched.value.label
   }
-  return '等待其他玩家'
+  return waitText.value
 })
 
 const showPlayButton = computed(() => plays.value.length > 0)

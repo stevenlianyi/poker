@@ -248,3 +248,37 @@ describe('MobileRoomView 亮主竞拍（U8）', () => {
     wrapper.unmount()
   })
 })
+
+describe('MobileRoomView 轮次等待提示', () => {
+  beforeEach(() => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    })) as unknown as typeof window.matchMedia
+  })
+
+  it('不是本人轮次时把当前出牌人昵称传给动作条', async () => {
+    const seats = [
+      seat(0),
+      seat(1),
+      seat(2),
+      {
+        ...seat(3),
+        occupied: true,
+        login_id: 'b',
+        display_name: '柏瑞琴',
+        hand_count: HAND.length
+      }
+    ]
+    const { wrapper } = await mountMobile('guandan', { turn: 3, seats })
+    const bar = wrapper.findComponent(ActionBar)
+    expect(bar.props('waitingFor')).toBe('柏瑞琴')
+    wrapper.unmount()
+  })
+})

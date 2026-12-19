@@ -189,3 +189,24 @@ describe('RoomView 亮主竞拍（U8）', () => {
     wrapper.unmount()
   })
 })
+
+describe('RoomView 轮次等待提示', () => {
+  it('不是本人轮次时把当前出牌人昵称传给动作条', async () => {
+    const seats = [
+      seat(0),
+      seat(1),
+      seat(2),
+      {
+        ...seat(3),
+        occupied: true,
+        login_id: 'b',
+        display_name: '柏瑞琴',
+        hand_count: HAND.length
+      }
+    ]
+    const { wrapper } = await mountRoom('guandan', { turn: 3, seats })
+    const bar = wrapper.findComponent(ActionBar)
+    expect(bar.props('waitingFor')).toBe('柏瑞琴')
+    wrapper.unmount()
+  })
+})

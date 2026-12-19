@@ -674,6 +674,7 @@ onBeforeUnmount(() => {
         :bid-submitted="game.myBidSubmitted"
         :reason="game.actionError"
         :connection-detail="game.connectionDetail"
+        :waiting-for="game.turnName"
         @act="act"
         @submit="submitPlay"
         @clear="clearSelection"

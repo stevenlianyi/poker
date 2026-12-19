@@ -56,6 +56,7 @@ __all__ = [
     "GuandanPattern",
     "isJoker",
     "isWildCard",
+    "levelRank",
     "naturalRankOfSeq",
     "powerRank",
     "rankGroups",
@@ -116,7 +117,16 @@ def isWildCard(card, level: int) -> bool:
     """逢人配：红桃级牌（07 §3.5），每个级别恰好 2 张（2 副牌）。"""
     if isJoker(card):
         return False
-    return card.suit == SUIT_HEART and int(card.rank) == int(level)
+    return card.suit == SUIT_HEART and int(card.rank) == levelRank(level)
+
+
+def levelRank(level: int) -> int:
+    """级牌展示值（2..14）→ 牌堆 rank：`2` 在牌堆里用 15 表示（07 §0.1）。
+
+    漏掉这一步时打 2 会把 2 当最普通的牌、红桃 2 也不会成为逢人配。
+    """
+    value = int(level)
+    return RANK_TWO if value == 2 else value
 
 
 def powerRank(rank: int, level: int) -> int:
@@ -126,7 +136,7 @@ def powerRank(rank: int, level: int) -> int:
         return 17
     if value == RANK_JOKER_SMALL:
         return 16
-    if value == int(level):
+    if value == levelRank(level):
         return LEVEL_POWER
     if value == RANK_TWO:
         return 2

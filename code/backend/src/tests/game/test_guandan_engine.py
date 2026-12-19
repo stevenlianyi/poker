@@ -26,7 +26,7 @@ def test_start_deals_two_decks_of_27() -> None:
     snapshot = engine.public_state(0)
     assert len(snapshot["hand"]) == 27
     assert snapshot["level_no"] == 2
-    assert snapshot["wild"]["suit"] == "H" and snapshot["wild"]["rank"] == 2
+    assert snapshot["wild"]["suit"] == "H" and snapshot["wild"]["rank"] == 15
     assert [seat["team_no"] for seat in snapshot["seats"]] == [0, 1, 0, 1]
     assert engine.public_state(None)["hand"] == []
 
@@ -79,8 +79,41 @@ def test_following_offers_pass_and_only_winning_options() -> None:
     _play(engine, 0, "S3#0")
     actions = engine.legal_actions(1)["actions"]
     assert actions[-1]["action"] == "pass"
-    plays = [item for item in actions if item["action"] == "play"]
+    plays = [item for item in actions if item["action"] == "play" and not item.get("open")]
     assert plays and all(item["kind"] in ("single", "bomb", "joker_bomb") for item in plays)
+
+
+def test_follow_compares_against_current_highest_not_original_lead() -> None:
+    """跟牌必须压「桌面当前最大的一手」，不是压本墩最初领出的那一手（07 §3.4）。"""
+    engine = engineOf(seed=7)
+    engine.start()
+    prepare(
+        engine,
+        [
+            cards("S3#0", "S10#0"),
+            cards("S4#0", "SJ#0"),
+            cards("H4#0", "SQ#0"),
+            cards("H5#0", "SK#0"),
+        ],
+        turn=0,
+        level=10,
+    )
+    _play(engine, 0, "S3#0")
+    _play(engine, 1, "S4#0")
+    actions = engine.legal_actions(2)["actions"]
+    plays = [item for item in actions if item["action"] == "play" and not item.get("open")]
+    assert all("H4#0" not in (item["cards"] or []) for item in plays), "同点 4 不能压当前的 S4"
+    assert any("SQ#0" in item["cards"] for item in plays)
+    with pytest.raises(EngineError) as error:
+        engine.apply(2, {"action": "play", "cards": ["H4#0"]})
+    assert error.value.code == "ILLEGAL_PLAY"
+
+    _play(engine, 2, "SQ#0")
+    assert engine.currentTurn() == 3
+    actions = engine.legal_actions(3)["actions"]
+    plays = [item for item in actions if item["action"] == "play" and not item.get("open")]
+    assert all("H5#0" not in (item["cards"] or []) for item in plays), "5 不能压当前的 Q"
+    assert any("SK#0" in item["cards"] for item in plays)
 
 
 def test_relay_partner_leads_after_running_out() -> None:
@@ -239,7 +272,7 @@ def test_public_state_carries_wild_and_tribute_views() -> None:
     snapshot = engine.public_state(0)
     assert snapshot["wild"] == {
         "suit": "H",
-        "rank": 2,
+        "rank": 15,
         "label": "♥2",
         "desc": "逢人配（红桃级牌）",
     }
@@ -298,3 +331,61 @@ def test_wild_declared_in_played_event() -> None:
     assert declared[0]["card"] == "H10#0"
     assert declared[0]["as_rank"] == 5
     assert played["data"]["declared_text"] == "红桃10 作 黑桃5"
+
+
+def test_open_play_allows_unlisted_triple_and_keeps_hint_cards() -> None:
+    """四张 6 只能从枚举里取到一组三张；任取另三张也要能提交（线上「3 个 6」反馈）。"""
+    engine = engineOf(seed=7)
+    engine.start()
+    prepare(
+        engine,
+        [
+            cards("S5#0", "H5#0", "C5#0", "D3#0"),
+            cards("S6#0", "H6#0", "C6#0", "D6#0", "S8#0"),
+            cards("S3#0", "S4#0"),
+            cards("S7#0", "S8#1"),
+        ],
+        turn=0,
+        level=10,
+    )
+    _play(engine, 0, "S5#0", "H5#0", "C5#0")
+    actions = engine.legal_actions(1)["actions"]
+    openActions = [
+        item for item in actions if item["action"] == "play" and item.get("open") is True
+    ]
+    assert len(openActions) == 1
+    assert openActions[0]["cards"] == [] and "count" not in openActions[0]
+    assert actions[-1]["action"] == "pass"
+
+    concrete = [
+        item for item in actions if item["action"] == "play" and not item.get("open")
+    ]
+    triples = [set(item["cards"]) for item in concrete if item.get("kind") == "triple"]
+    chosen = {"H6#0", "C6#0", "D6#0"}
+    assert triples and chosen not in triples, "枚举只给出一组三张 6，另三张应走 open"
+
+    engine.apply(1, {"action": "play", "cards": ["D6#0", "H6#0", "C6#0"]})
+    assert engine.currentTurn() == 2
+    assert engine.round.last_play["pattern"].kind == "triple"
+    assert engine.round.last_play["pattern"].natural_rank == 6
+    assert set(card.id for card in engine.round.last_play["cards"]) == chosen
+
+
+def test_open_play_not_offered_when_no_play_can_beat_lead() -> None:
+    """跟牌压不住时只有「过」；不能凭 open 动作假装还有牌可出。"""
+    engine = engineOf(seed=7)
+    engine.start()
+    prepare(
+        engine,
+        [
+            cards("S5#0", "H5#0", "C5#0", "D3#0"),
+            cards("S3#0", "H4#0", "C7#0"),
+            cards("S6#0", "S7#0"),
+            cards("S8#0", "S9#0"),
+        ],
+        turn=0,
+        level=10,
+    )
+    _play(engine, 0, "S5#0", "H5#0", "C5#0")
+    actions = engine.legal_actions(1)["actions"]
+    assert [item["action"] for item in actions] == ["pass"]

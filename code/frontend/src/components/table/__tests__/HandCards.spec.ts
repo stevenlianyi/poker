@@ -187,6 +187,18 @@ describe('HandCards 竖列渲染（改正 #13）', () => {
     expect(html).toContain('hand-card-dim')
   })
 
+  it('掼蛋打 2：服务端 wild.rank=15 时红桃 2 显示「配」角标，黑桃 2 不显示', async () => {
+    const html = await render({
+      cards: ['S2#1', 'H2#0', 'C7#0'],
+      wild: { suit: 'H', rank: 15, label: '♥2', desc: '逢人配（红桃级牌）' }
+    })
+    const sStart = html.indexOf('data-card-id="S2#1"')
+    const hStart = html.indexOf('data-card-id="H2#0"')
+    const cStart = html.indexOf('data-card-id="C7#0"')
+    expect(html.slice(sStart, hStart)).not.toContain('逢人配')
+    expect(html.slice(hStart, cStart)).toContain('逢人配')
+  })
+
   it('展开态渲染整列全部实例，且每张牌可独立选中', async () => {
     const cards = ['S9#0', 'S9#1', 'H9#0', 'H9#1', 'C9#0', 'C9#1', 'D9#0', 'D9#1']
     const [column] = buildHandColumns(cards, 'rank', null)

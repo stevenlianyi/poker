@@ -137,6 +137,23 @@ def test_first_lead_holder_of_club_two_may_lead_any_legal_card() -> None:
     assert engine.public_state(seat)["sub_phase"] == "follow"
 
 
+def test_legal_actions_include_open_play_fallback_for_turn_seat() -> None:
+    """枚举只是候选：轮到出牌的座位另有一条任选 play，提交后由服务端校验。"""
+    engine = engineOf(seed=5)
+    engine.start()
+    seat = engine.currentTurn()
+    actions = engine.legal_actions(seat)["actions"]
+    openActions = [
+        item for item in actions if item["action"] == "play" and item.get("open") is True
+    ]
+    assert len(openActions) == 1
+    assert openActions[0]["cards"] == [] and "count" not in openActions[0]
+    other = (seat + 1) % 4
+    assert all(
+        item["action"] != "play" for item in engine.legal_actions(other)["actions"]
+    )
+
+
 def test_illegal_action_does_not_advance_state() -> None:
     """非法动作不改变轮次、不关亮牌窗（引擎拒绝后状态原地不动）。"""
     engine = engineOf(seed=5)

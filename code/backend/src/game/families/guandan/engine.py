@@ -50,7 +50,7 @@ from game.families.guandan.follow import (
     validateFollow,
     validateLead,
 )
-from game.families.guandan.patterns import rankLabelOf
+from game.families.guandan.patterns import levelRank, rankLabelOf
 from game.families.guandan.session import GuandanSession, teamOf
 from game.families.guandan.wild import declaredText
 
@@ -405,7 +405,7 @@ class GuandanEngine(RuleEngine):
         level = self.round.level if self.round else self.session.levelInPlay()
         return {
             "suit": "H",
-            "rank": int(level),
+            "rank": levelRank(level),
             "label": f"♥{rankLabelOf(level)}",
             "desc": "逢人配（红桃级牌）",
         }
@@ -544,18 +544,42 @@ class GuandanEngine(RuleEngine):
         if not hand:
             return {"actions": []}
         if rnd.lead_cards:
+            # 跟牌要比的不是「本墩最初领出的牌」，而是当前桌面最大的那一手
+            # （`last_play`）；同点同型先出为大，后手必须严格更大（07 §3.4）。
+            current = rnd.last_play or {
+                "cards": rnd.lead_cards,
+                "pattern": rnd.lead_pattern,
+            }
             options = enumerateFollows(
                 hand,
-                {"cards": rnd.lead_cards, "pattern": rnd.lead_pattern},
+                {"cards": current["cards"], "pattern": current["pattern"]},
                 rnd.level,
             )
             actions = [self._playAction(option) for option in options]
+            if actions:
+                # 候选枚举只是「能出什么」的提示，同一牌型可选的牌实例组合远多于
+                # 枚举上限（如四张 6 里任取三张）：额外给一条任选出牌动作，前端
+                # 允许提交任意选择，由 validateFollow 判定牌型/大小（07 §3.10）。
+                actions.append(self._openPlayAction())
             # 跟牌可以过；领出必须出牌（07 §3.2）
             actions.append({"action": "pass", "cards": [], "label": "过"})
             return {"actions": actions}
 
         options = enumerateLeads(hand, rnd.level)
-        return {"actions": [self._playAction(option) for option in options]}
+        actions = [self._playAction(option) for option in options]
+        if actions:
+            # 领出同理：三带一/三带二/四带二的配牌、同点数多副本炸弹等组合不可穷举，
+            # 具体候选仍用于亮暗提示，提交后由 validateLead 判定。
+            actions.append(self._openPlayAction())
+        return {"actions": actions}
+
+    def _openPlayAction(self) -> dict:
+        """任选提交动作（v0.3.4 后修订）：`cards=[] + open=true`，不带 count。
+
+        前端只在选中牌不匹配具体候选时用它兜底；是否合法、算什么牌型、能否压住
+        上一手一律由服务端 `validateLead` / `validateFollow` 判定（04 §9.6）。
+        """
+        return {"action": "play", "cards": [], "open": True, "label": "出牌"}
 
     def _playAction(self, option: dict) -> dict:
         pattern = option["pattern"]
@@ -758,8 +782,15 @@ class GuandanEngine(RuleEngine):
         cards = [handMap[cardID] for cardID in cardIDs]
 
         if rnd.lead_cards:
+            current = rnd.last_play or {
+                "cards": rnd.lead_cards,
+                "pattern": rnd.lead_pattern,
+            }
             pattern = validateFollow(
-                hand, cards, {"cards": rnd.lead_cards, "pattern": rnd.lead_pattern}, rnd.level
+                hand,
+                cards,
+                {"cards": current["cards"], "pattern": current["pattern"]},
+                rnd.level,
             )
         else:
             pattern = validateLead(hand, cards, rnd.level)

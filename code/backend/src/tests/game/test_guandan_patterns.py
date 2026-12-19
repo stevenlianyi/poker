@@ -21,6 +21,10 @@ from game.families.guandan.patterns import (
     KIND_TRIPLE,
     KIND_TRIPLE_ONE,
     KIND_TRIPLE_PAIR,
+    LEVEL_POWER,
+    isWildCard,
+    levelRank,
+    powerRank,
 )
 from game.families.guandan.follow import enumerateLeads
 from game.families.guandan.wild import solve
@@ -35,6 +39,34 @@ def test_single_pair_triple() -> None:
     assert pair.kind == KIND_PAIR and pair.count == 2
     triple = solve(cards("S7#0", "H7#0", "C7#0"), LEVEL)
     assert triple.kind == KIND_TRIPLE and triple.natural_rank == 7
+
+
+def test_level_two_maps_to_rank_15_and_heart_two_is_wild() -> None:
+    """打 2：2 在牌堆里是 rank 15，级牌档位最高，红桃 2 是逢人配。"""
+    assert levelRank(2) == 15 and levelRank(10) == 10
+    assert powerRank(15, 2) == LEVEL_POWER > powerRank(14, 2)
+    assert powerRank(15, 10) == 2  # 打 10 时 2 是普通最小牌
+    assert isWildCard(cards("H2#0")[0], 2) is True
+    assert isWildCard(cards("H10#0")[0], 2) is False
+
+    single = solve(cards("S2#0"), 2)
+    assert single.kind == KIND_SINGLE and single.key_rank == LEVEL_POWER
+    assert single.natural_rank == 15
+
+    pair = solve(cards("S2#0", "H2#0"), 2)
+    assert pair.kind == KIND_PAIR and pair.key_rank == LEVEL_POWER
+    assert pair.wild_count == 1
+
+    triple = solve(cards("C7#0", "C7#1", "H2#0"), 2)
+    assert triple.kind == KIND_TRIPLE and triple.natural_rank == 7
+    assert triple.wild_count == 1
+
+    # 枚举也必须用到这个逢人配：两张 7 + 红桃 2 是一组三同张 7
+    leads = enumerateLeads(cards("C7#0", "C7#1", "H2#0", "S3#0"), 2)
+    assert any(
+        option["pattern"].kind == KIND_TRIPLE and option["pattern"].natural_rank == 7
+        for option in leads
+    )
 
 
 def test_triple_with_one_and_pair_only_compare_triple() -> None:

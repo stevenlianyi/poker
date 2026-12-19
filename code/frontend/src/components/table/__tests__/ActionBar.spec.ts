@@ -149,3 +149,85 @@ describe('升级完全缺门：任选 N 张出牌', () => {
     expect(wrapper.emitted('submit')).toHaveLength(1)
   })
 })
+
+describe('等待轮次：点名当前出牌人（v0.3.4 后试玩反馈）', () => {
+  function mountWait(extra: Record<string, unknown> = {}) {
+    return mount(ActionBar, {
+      props: {
+        legal: [],
+        interactive: false,
+        connected: true,
+        phase: 'play',
+        waitingFor: '柏瑞琴',
+        ...extra
+      }
+    })
+  }
+
+  it('非本人轮次显示「等待 柏瑞琴 出牌」，不渲染出牌按钮', () => {
+    const wrapper = mountWait()
+    expect(wrapper.text()).toContain('等待 柏瑞琴 出牌')
+    expect(wrapper.text()).not.toContain('等待其他玩家')
+    expect(
+      wrapper.findAll('button').filter((button) => button.text().includes('出牌'))
+    ).toHaveLength(0)
+  })
+
+  it('没有当前出牌人时退回「等待其他玩家」', () => {
+    const wrapper = mountWait({ waitingFor: '' })
+    expect(wrapper.text()).toContain('等待其他玩家')
+  })
+
+  it('非出牌阶段（贡牌等）不点名「等待 X 出牌」', () => {
+    const wrapper = mountWait({ phase: 'tribute' })
+    expect(wrapper.text()).toContain('等待其他玩家')
+    expect(wrapper.text()).not.toContain('等待 柏瑞琴 出牌')
+  })
+
+  it('轮到自己但 legal 为空时提示异常可刷新，不伪装成等待其他玩家', () => {
+    const wrapper = mountWait({ interactive: true })
+    expect(wrapper.text()).toContain('轮到你，但服务端没有给出可出的牌')
+    expect(wrapper.text()).not.toContain('等待其他玩家')
+  })
+})
+
+describe('任选提交 open 动作（掼蛋 / 升级甩牌）', () => {
+  const TRIPLE: LegalAction = {
+    action: 'play',
+    cards: ['S6#0', 'H6#0', 'C6#0'],
+    kind: 'triple',
+    label: '三同张 黑桃6 红桃6 梅花6'
+  }
+  const OPEN: LegalAction = { action: 'play', cards: [], open: true, label: '出牌' }
+  const PASS: LegalAction = { action: 'pass', cards: [], label: '过' }
+
+  it('选中牌不在具体候选里时用 open 兜底，出牌按钮可点', async () => {
+    const wrapper = mount(ActionBar, {
+      props: {
+        legal: [TRIPLE, OPEN, PASS],
+        selected: ['H6#0', 'C6#0', 'D6#0'],
+        interactive: true,
+        connected: true,
+        phase: 'play'
+      }
+    })
+    const submit = wrapper.findAll('button').find((button) => button.text() === '出牌')
+    expect(submit).toBeTruthy()
+    expect(submit?.attributes('disabled')).toBeUndefined()
+    await submit?.trigger('click')
+    expect(wrapper.emitted('submit')).toHaveLength(1)
+  })
+
+  it('选中牌匹配具体候选时仍显示候选 label（优先于 open）', () => {
+    const wrapper = mount(ActionBar, {
+      props: {
+        legal: [TRIPLE, OPEN, PASS],
+        selected: ['S6#0', 'H6#0', 'C6#0'],
+        interactive: true,
+        connected: true,
+        phase: 'play'
+      }
+    })
+    expect(wrapper.text()).toContain('三同张 黑桃6 红桃6 梅花6')
+  })
+})

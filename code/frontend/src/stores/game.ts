@@ -435,7 +435,10 @@ export const useGameStore = defineStore('game', () => {
   const brightCards = computed(() => lookSeatView.value?.bright_cards || [])
   /** 服务端 `legal` 里出现过的牌（只做集合比对，不推断合法性） */
   const playableCards = computed(() => {
-    if (openPlay.value) return new Set(hand.value)
+    // 带 count 的 open（升级双扣完全缺门「任选 N 张」）：任意 N 张都可提交 → 整手可点。
+    // 不带 count 的 open（升级甩牌 / 掼蛋任选提交）只放开提交，亮暗提示仍取具体候选：
+    // 掼蛋跟牌时不能把整手牌点亮，否则「哪些牌参与合法组合」的提示会失效。
+    if (openPlay.value && Number(openPlay.value.count || 0) > 0) return new Set(hand.value)
     const set = new Set<string>()
     for (const item of legalPlays.value) {
       for (const card of item.cards || []) set.add(card)
@@ -469,6 +472,8 @@ export const useGameStore = defineStore('game', () => {
     if (seat === null || seat === undefined) return '牌桌'
     return seats.value[seat]?.display_name || `座位${seat + 1}`
   }
+  /** 当前轮到出牌的座位昵称（turn 为 null / 未开局时为空串），用于动作条点名等待谁 */
+  const turnName = computed(() => (turn.value === null ? '' : seatName(turn.value)))
 
   function flash(text: string, kind: Banner['kind'] = 'info'): void {
     if (!text) return
@@ -1326,6 +1331,7 @@ export const useGameStore = defineStore('game', () => {
     phase,
     subPhase,
     turn,
+    turnName,
     status,
     legal,
     legalPlays,

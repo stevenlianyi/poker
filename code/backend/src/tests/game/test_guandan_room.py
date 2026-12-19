@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from starlette.websockets import WebSocketDisconnect
 
 from realtime import persist
 from realtime.room import RoomActor
@@ -132,7 +133,7 @@ def test_start_deals_and_hides_hands(recorded) -> None:
     assert snapshot["level_no"] == 2
     assert snapshot["wild"] == {
         "suit": "H",
-        "rank": 2,
+        "rank": 15,
         "label": "♥2",
         "desc": "逢人配（红桃级牌）",
     }
@@ -253,3 +254,37 @@ def test_pass_ace_finishes_match_and_closes_room(recorded) -> None:
     types = [item["type"] for item in actor._events]
     assert "event.game_finished" in types
     assert "event.room_closed" in types
+
+
+class BrokenConn:
+    """send_json 抛 Starlette WebSocketDisconnect 的连接替身（与线上断线广播异常同款）。"""
+
+    async def send_json(self, message: dict) -> None:
+        raise WebSocketDisconnect(code=1006)
+
+
+def test_broken_connection_does_not_abort_broadcast() -> None:
+    """一条坏连接不能中断对其余玩家的广播/快照（v0.3.4 线上 10:28 日志异常回归）。"""
+    actor = _actor()
+    try:
+        actor.conns["u0"] = [BrokenConn()]
+        before = {
+            login: len(conn.messages)
+            for login, conn in actor.connMessages.items()
+            if login != "u0"
+        }
+
+        async def run() -> None:
+            await actor.pushAll()
+            await actor.emit("event.ready_changed", {"seat": 0, "ready": True})
+
+        asyncio.run(run())
+
+        assert "u0" not in actor.conns
+        for login, count in before.items():
+            messages = actor.connMessages[login].messages
+            assert len(messages) == count + 2
+            assert messages[-2]["type"] == "state.snapshot"
+            assert messages[-1]["type"] == "event.ready_changed"
+    finally:
+        actor.dispose()

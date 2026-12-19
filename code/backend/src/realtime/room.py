@@ -346,7 +346,7 @@ class RoomActor:
         for websocket in list(conns):
             try:
                 await websocket.send_json(message)
-            except (RuntimeError, ConnectionError) as error:  # 连接已断，静默清理
+            except Exception as error:  # noqa: BLE001 连接级异常（含 WebSocketDisconnect）不得中断对其余连接的广播
                 logger.warning(
                     "发送失败，连接可能已断开 room=%s login=%s: %s", self.code, login_id, error
                 )
@@ -379,7 +379,10 @@ class RoomActor:
 
     async def pushAll(self) -> None:
         for login_id in list(self.conns.keys()):
-            await self.pushSnapshotTo(login_id)
+            try:
+                await self.pushSnapshotTo(login_id)
+            except Exception as error:  # noqa: BLE001 单个连接的快照失败不得饿死其余玩家
+                logger.error("推送快照失败 room=%s login=%s: %s", self.code, login_id, error)
 
     def buildDelta(self, last_seq: int) -> dict | None:
         """`last_seq` 命中环形缓冲时给出增量；过旧/无增量返回 None（→ 整包快照）。"""

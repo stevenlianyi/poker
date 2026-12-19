@@ -406,6 +406,38 @@ def test_engine_legal_actions_include_open_lead_choice():
     assert openAction["kind"] == "throw"
 
 
+def test_engine_legal_actions_include_open_follow_choice():
+    """跟牌候选同样不穷举：legal 追加一条不带 count 的任选动作，由服务端校验。"""
+    trump = trumpOf(10, "S")
+    engine = engineOf(seed=42)
+    engine.start()
+    leadCards = cards("H6#0")
+    rnd = engine.round
+    rnd.trump = trump
+    rnd.hands = [
+        leadCards,
+        cards("H9#0", "H8#0", "S3#0"),
+        cards("C4#0"),
+        cards("C5#0"),
+    ]
+    rnd.turn = 1
+    rnd.plays = [{"seat": 0, "cards": leadCards, "pattern": patternOf(leadCards, trump)}]
+    rnd.lead_cards = leadCards
+    rnd.lead_pattern = patternOf(leadCards, trump)
+    engine.phase = PHASE_PLAY
+
+    actions = engine.legal_actions(1)["actions"]
+    openAction = next(
+        action
+        for action in actions
+        if action["action"] == "play" and action.get("open") and not action["cards"]
+    )
+    assert openAction["label"] == "出牌"
+    assert "count" not in openAction
+    # 任选合法跟牌（H9 压不过？升级跟牌不比大小，同花色跟出即合法）由服务端校验后生效
+    engine.apply(1, {"action": "play", "cards": ["H9#0"]})
+
+
 def test_enumerate_follows_returns_only_legal_options():
     trump = trumpOf(10, "S")
     lead = _lead(cards("H6#0", "H6#1"), trump)

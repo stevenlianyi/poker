@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from game.cards import RANK_JOKER_BIG, SUIT_JOKER, cardText
-from game.families.guandan.patterns import isJoker, isWildCard, powerRank
+from game.families.guandan.patterns import isJoker, isWildCard, levelRank, powerRank
 from game.families.guandan.session import teamOf
 
 __all__ = [
@@ -110,7 +110,7 @@ def returnCandidates(hand, level: int, returnMax: int = 10,
             continue
         if int(card.rank) > limit:
             continue
-        if restriction == "no_level_card" and int(card.rank) == int(level):
+        if restriction == "no_level_card" and int(card.rank) == levelRank(level):
             continue
         result.append(card)
     return result

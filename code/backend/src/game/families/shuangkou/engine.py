@@ -512,6 +512,11 @@ class ShuangkouEngine(RuleEngine):
             if option.get("open"):
                 item["open"] = True
             actions.append(item)
+        if actions and not any(item.get("open") for item in actions):
+            # 候选枚举有上限且只给代表组合：只要存在可出候选，就再给一条不带
+            # count 的任选动作，让玩家提交「合法但未枚举」的组合时由服务端判定
+            # （用户口径 2026-12-19：选出的牌能大过上家就应允许出）。
+            actions.append({"action": "play", "cards": [], "open": True, "label": "出牌"})
         return {"actions": actions}
 
     def _leadDict(self) -> dict:

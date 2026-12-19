@@ -447,6 +447,7 @@ class GongzhuEngine(RuleEngine):
                     actions.append({"action": "reveal_skip", "cards": [], "label": "不亮牌"})
 
         if seat == rnd.turn:
+            before = len(actions)
             if not rnd.plays:
                 options = enumerateLeads(hand, self.decks, rnd.states, rnd.suit_opened)
             else:
@@ -460,6 +461,11 @@ class GongzhuEngine(RuleEngine):
                         "label": option.get("label", ""),
                     }
                 )
+            if len(actions) > before:
+                # 候选枚举只是提示，另有上限（残缺/组合可能未列全）：额外给一条
+                # 任选出牌动作，提交后由 validateLead / validateFollow 判定
+                # （用户口径 2026-12-19：选出的牌能大过上家就应允许出）。
+                actions.append({"action": "play", "cards": [], "open": True, "label": "出牌"})
         return {"actions": actions}
 
     def _leadDict(self) -> dict:

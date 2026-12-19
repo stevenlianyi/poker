@@ -295,4 +295,39 @@ describe('升级完全缺门：任选 N 张垫牌', () => {
     })
     game.leaveRoom()
   })
+
+  it('不带 count 的 open 只放开提交，亮暗提示仍取具体候选（掼蛋「3 个 6」场景）', () => {
+    const { game, send } = setup()
+    send(
+      'state.snapshot',
+      snapshot({
+        room: { rule_family_code: 'guandan' },
+        phase: 'play',
+        hand: ['S6#0', 'H6#0', 'C6#0', 'D6#0', 'S2#0', 'H9#0'],
+        legal: {
+          actions: [
+            {
+              action: 'play',
+              cards: ['S6#0', 'H6#0', 'C6#0'],
+              kind: 'triple',
+              label: '三同张 黑桃6 红桃6 梅花6'
+            },
+            { action: 'play', cards: [], open: true, label: '出牌' },
+            { action: 'pass', cards: [], label: '过' }
+          ]
+        }
+      }),
+      1
+    )
+    // 提示只亮服务端具体候选里的牌，不因 open 把整手牌点亮
+    expect([...game.playableCards].sort()).toEqual(['C6#0', 'H6#0', 'S6#0'])
+
+    // 四张 6 里任取另三张（未出现在枚举候选里）→ open 兜底提交，由服务端判定
+    expect(game.play(['H6#0', 'C6#0', 'D6#0'])).toBe(true)
+    expect(ws.sendMessage).toHaveBeenCalledWith('game.action', {
+      action: 'play',
+      cards: ['H6#0', 'C6#0', 'D6#0']
+    })
+    game.leaveRoom()
+  })
 })

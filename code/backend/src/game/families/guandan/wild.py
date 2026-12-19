@@ -36,6 +36,7 @@ from game.families.guandan.patterns import (
     GuandanPattern,
     isJoker,
     isWildCard,
+    levelRank,
     naturalRankOfSeq,
     powerRank,
     rankGroups,
@@ -74,7 +75,7 @@ def solve(cards, level: int) -> GuandanPattern | None:
     groups = rankGroups(plain)
 
     if count == 1:
-        rank = int(plain[0].rank) if plain else level
+        rank = int(plain[0].rank) if plain else levelRank(level)
         found.append(
             _build(KIND_SINGLE, 1, powerRank(rank, level), rank, level, cards, wildCount)
         )
@@ -93,7 +94,17 @@ def solve(cards, level: int) -> GuandanPattern | None:
         )
     elif not plain and wildCount == count == 2:
         # 两张逢人配：按一对级牌算（级牌档位最高，07 §3.5「视为普通级牌」）
-        found.append(_build(KIND_PAIR, 2, powerRank(level, level), level, level, cards, wildCount))
+        found.append(
+            _build(
+                KIND_PAIR,
+                2,
+                powerRank(levelRank(level), level),
+                levelRank(level),
+                level,
+                cards,
+                wildCount,
+            )
+        )
 
     # ---- 三带一（4 张，只比三张点数）
     if count == 4:
@@ -328,7 +339,7 @@ def _pairRank(rest, wildLeft: int, level: int):
     if len(rest) == 1 and wildLeft == 1:
         return int(rest[0].rank)
     if len(rest) == 0 and wildLeft == 2:
-        return int(level)
+        return levelRank(level)
     return None
 
 
