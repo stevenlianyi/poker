@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>好友扑克 · 使用手册</title>
+<style>
+  :root {
+    --felt-950: #071a12;
+    --felt-900: #0a2419;
+    --felt-800: #0f3d2e;
+    --felt-700: #14513c;
+    --gold-300: #e2c894;
+    --gold-400: #c9a063;
+    --cream: #f7f3e8;
+    --ink-300: #b9c7bf;
+    --ink-400: #8ba296;
+    --line: rgba(247, 243, 232, 0.10);
+    --jade: #63c39a;
+    --vermilion: #d0644f;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1100px 600px at 12% -10%, rgba(201, 160, 99, 0.13), transparent 60%),
+      radial-gradient(900px 520px at 92% 4%, rgba(99, 195, 154, 0.10), transparent 62%),
+      var(--felt-950);
+    color: var(--cream);
+    font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", system-ui, sans-serif;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--gold-300); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+  .hero {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 64px 24px 28px;
+  }
+
+  .hero .kicker {
+    font-size: 12px;
+    letter-spacing: 0.42em;
+    color: var(--gold-400);
+    text-transform: uppercase;
+  }
+
+  .hero h1 {
+    margin: 12px 0 10px;
+    font-family: "Songti SC", "Noto Serif SC", "SimSun", serif;
+    font-size: clamp(30px, 5vw, 46px);
+    letter-spacing: 0.04em;
+    background: linear-gradient(100deg, #fdf7e6 10%, var(--gold-300) 58%, var(--gold-400) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .hero p {
+    margin: 0;
+    max-width: 760px;
+    color: var(--ink-300);
+    font-size: 15px;
+  }
+
+  .hero .meta {
+    margin-top: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    font-size: 12.5px;
+    color: var(--ink-400);
+  }
+
+  .hero .meta b { color: var(--gold-300); font-weight: 600; }
+
+  .layout {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 12px 24px 96px;
+    display: grid;
+    grid-template-columns: 216px minmax(0, 1fr);
+    gap: 34px;
+    align-items: start;
+  }
+
+  nav.toc {
+    position: sticky;
+    top: 20px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: rgba(15, 61, 46, 0.34);
+    backdrop-filter: blur(6px);
+    font-size: 13px;
+  }
+
+  nav.toc p {
+    margin: 0 0 10px;
+    font-size: 11px;
+    letter-spacing: 0.24em;
+    color: var(--gold-400);
+  }
+
+  nav.toc a {
+    display: flex;
+    gap: 8px;
+    padding: 5px 6px;
+    border-radius: 8px;
+    color: var(--ink-300);
+    line-height: 1.5;
+  }
+
+  nav.toc a:hover { background: rgba(201, 160, 99, 0.10); color: var(--cream); text-decoration: none; }
+
+  nav.toc .num {
+    flex: none;
+    width: 18px;
+    color: var(--gold-400);
+    font-variant-numeric: tabular-nums;
+  }
+
+  main { min-width: 0; display: flex; flex-direction: column; gap: 26px; }
+
+  section {
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: linear-gradient(180deg, rgba(15, 61, 46, 0.34), rgba(7, 26, 18, 0.44));
+    padding: 26px 26px 24px;
+    box-shadow: 0 24px 60px -46px rgba(0, 0, 0, 0.9);
+  }
+
+  section > h2 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 6px;
+    font-family: "Songti SC", "Noto Serif SC", "SimSun", serif;
+    font-size: 23px;
+    letter-spacing: 0.02em;
+    color: var(--cream);
+  }
+
+  section > h2 .badge {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    background: rgba(201, 160, 99, 0.16);
+    border: 1px solid rgba(201, 160, 99, 0.42);
+    color: var(--gold-300);
+    font-family: inherit;
+    font-size: 14px;
+  }
+
+  section > .lead {
+    margin: 0 0 18px;
+    color: var(--ink-300);
+    font-size: 14.5px;
+  }
+
+  h3 {
+    margin: 22px 0 8px;
+    font-size: 15.5px;
+    color: var(--gold-300);
+    letter-spacing: 0.02em;
+  }
+
+  p { margin: 0 0 12px; }
+
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 4px 0; color: var(--ink-300); }
+  li b, li strong { color: var(--cream); font-weight: 600; }
+
+  code {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: rgba(247, 243, 232, 0.08);
+    border: 1px solid var(--line);
+    color: var(--gold-300);
+    font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    font-size: 0.92em;
+  }
+
+  kbd {
+    display: inline-block;
+    min-width: 22px;
+    padding: 0 6px;
+    border-radius: 6px;
+    border: 1px solid rgba(247, 243, 232, 0.22);
+    border-bottom-width: 2px;
+    background: rgba(247, 243, 232, 0.08);
+    color: var(--cream);
+    font-family: inherit;
+    font-size: 0.86em;
+    text-align: center;
+  }
+
+  figure {
+    margin: 16px 0 6px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: rgba(7, 26, 18, 0.55);
+  }
+
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid rgba(247, 243, 232, 0.08);
+    background: var(--felt-900);
+  }
+
+  figure.phone { text-align: center; }
+  figure.phone img { width: auto; max-width: 100%; max-height: 560px; margin: 0 auto; }
+
+  figcaption {
+    margin-top: 9px;
+    padding: 0 4px;
+    font-size: 12.5px;
+    color: var(--ink-400);
+  }
+
+  figcaption b { color: var(--gold-300); font-weight: 600; }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    margin: 14px 0 6px;
+  }
+
+  .note, .warn, .tip {
+    margin: 14px 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+
+  .note {
+    border: 1px solid rgba(99, 195, 154, 0.28);
+    background: rgba(99, 195, 154, 0.08);
+    color: #cfeade;
+  }
+
+  .warn {
+    border: 1px solid rgba(208, 100, 79, 0.32);
+    background: rgba(208, 100, 79, 0.10);
+    color: #f0d3cb;
+  }
+
+  .tip {
+    border: 1px solid rgba(201, 160, 99, 0.30);
+    background: rgba(201, 160, 99, 0.08);
+    color: #f0e6d1;
+  }
+
+  .note b, .warn b, .tip b { color: var(--cream); }
+
+  .steps {
+    counter-reset: step;
+    list-style: none;
+    padding: 0;
+    margin: 14px 0 6px;
+    display: grid;
+    gap: 8px;
+  }
+
+  .steps li {
+    counter-increment: step;
+    position: relative;
+    padding: 9px 14px 9px 44px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(247, 243, 232, 0.03);
+    color: var(--ink-300);
+    font-size: 13.8px;
+  }
+
+  .steps li::before {
+    content: counter(step);
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgba(201, 160, 99, 0.18);
+    border: 1px solid rgba(201, 160, 99, 0.45);
+    color: var(--gold-300);
+    font-size: 12px;
+    line-height: 21px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .steps li b { color: var(--cream); }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0 6px;
+    font-size: 13.5px;
+  }
+
+  th, td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    color: var(--gold-300);
+    font-weight: 600;
+    font-size: 12.5px;
+    letter-spacing: 0.06em;
+    background: rgba(247, 243, 232, 0.03);
+  }
+
+  td { color: var(--ink-300); }
+  td b { color: var(--cream); }
+
+  .flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 14px 0 6px;
+  }
+
+  .flow span {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(201, 160, 99, 0.32);
+    background: rgba(201, 160, 99, 0.10);
+    color: var(--gold-300);
+    font-size: 12.5px;
+  }
+
+  .flow i {
+    align-self: center;
+    color: var(--ink-400);
+    font-style: normal;
+    font-size: 12px;
+  }
+
+  footer {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 24px 64px;
+    color: var(--ink-400);
+    font-size: 12.5px;
+  }
+
+  footer .rule {
+    height: 1px;
+    margin-bottom: 18px;
+    background: linear-gradient(90deg, transparent, rgba(201, 160, 99, 0.45), transparent);
+  }
+
+  @media (max-width: 940px) {
+    .hero { padding: 40px 18px 20px; }
+    .layout { grid-template-columns: 1fr; gap: 18px; padding: 8px 16px 72px; }
+    nav.toc {
+      position: static;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 10px;
+      white-space: nowrap;
+    }
+    nav.toc p { display: none; }
+    nav.toc a { flex: none; }
+    section { padding: 20px 18px; }
+    section > h2 { font-size: 20px; }
+    th, td { padding: 8px 9px; font-size: 12.8px; }
+    figure { padding: 7px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="kicker">FRIENDS POKER · 使用手册</div>
+  <h1>好友扑克，从登录到收桌</h1>
+  <p>升级(双扣)、拱猪、掼蛋，同一个好友群、同一张桌子。这份手册按「登录 → 好友群 → 大厅 → 开桌 → 入座 → 亮牌/进贡/出牌 → 结算 → 战绩」的顺序走一遍，第一次上手照着做就行。</p>
+  <div class="meta">
+    <span>代码版本 <b>v0.3.6</b>（线上以登录页显示为准）</span>
+    <span>桌面端 <b>/pokerapp/</b></span>
+    <span>手机端 <b>/pokermobile/</b></span>
+    <span>更新日期 <b>2026-12-19</b></span>
+  </div>
+  <div class="flow">
+    <span>登录</span><i>→</i>
+    <span>好友群</span><i>→</i>
+    <span>大厅</span><i>→</i>
+    <span>创建牌桌</span><i>→</i>
+    <span>入座准备</span><i>→</i>
+    <span>开局</span><i>→</i>
+    <span>亮牌 / 进贡 / 出牌</span><i>→</i>
+    <span>结算</span><i>→</i>
+    <span>战绩</span>
+  </div>
+</header>
+
+<div class="layout">
+
+  <nav class="toc">
+    <p>目录</p>
+    <a href="#start"><span class="num">01</span>开始之前</a>
+    <a href="#account"><span class="num">02</span>登录与账号</a>
+    <a href="#groups"><span class="num">03</span>好友群</a>
+    <a href="#lobby"><span class="num">04</span>大厅与进桌</a>
+    <a href="#create"><span class="num">05</span>创建牌桌</a>
+    <a href="#room"><span class="num">06</span>入座与开局</a>
+    <a href="#shuangkou"><span class="num">07</span>升级（双扣）</a>
+    <a href="#gongzhu"><span class="num">08</span>拱猪</a>
+    <a href="#guandan"><span class="num">09</span>掼蛋</a>
+    <a href="#settle"><span class="num">10</span>结算与战绩</a>
+    <a href="#mobile"><span class="num">11</span>手机上打牌</a>
+    <a href="#faq"><span class="num">12</span>常见问题</a>
+  </nav>
+
+  <main>
+
+    <section id="start">
+      <h2><span class="badge">01</span>开始之前</h2>
+      <p class="lead">先确认三件事：用哪个地址、用哪个账号、你是群成员还是凭邀请码进来的客人。</p>
+
+      <h3>访问地址</h3>
+      <table>
+        <tr><th>设备</th><th>地址</th><th>说明</th></tr>
+        <tr>
+          <td><b>电脑</b></td>
+          <td><code>https://&lt;host&gt;/pokerapp/</code></td>
+          <td>大屏、鼠标操作，功能最全：规则模板、皮肤、好友群成员管理只在电脑端</td>
+        </tr>
+        <tr>
+          <td><b>手机</b></td>
+          <td><code>https://&lt;host&gt;/pokermobile/</code></td>
+          <td>牌桌按横屏设计；登录、群、大厅、牌桌、战绩都可用，规则模板和皮肤请在电脑端操作</td>
+        </tr>
+      </table>
+
+      <div class="tip">
+        <b>关于域名：</b>表格里的 <code>&lt;host&gt;</code> 是占位符，不是真实地址。实际域名、端口和证书以本家庭的部署情况为准，请向管理员确认；路径部分 <code>/pokerapp/</code> 与 <code>/pokermobile/</code> 一般不变。部署与运维口径见 <a href="部署.md">部署.md</a> / <a href="运维与备份.md">运维与备份.md</a>。
+      </div>
+
+      <h3>账号与角色</h3>
+      <table>
+        <tr><th>身份</th><th>怎么来</th><th>能做什么</th></tr>
+        <tr><td><b>群主 / 管理员</b></td><td>建群的人自动成为群主；群主可把成员设为管理员</td><td>群资料、成员、默认玩法模板、群皮肤、开桌、收桌</td></tr>
+        <tr><td><b>群成员</b></td><td>由群主/管理员按登录号（手机号）添加</td><td>开桌、入座、对局、聊天、建规则模板</td></tr>
+        <tr><td><b>客队</b></td><td>凭 6 位邀请码进入其他群的房间，前提是该桌允许客队</td><td>入座对局、聊天；不能开桌，也看不到群列表</td></tr>
+        <tr><td><b>观战</b></td><td>房间坐满后进桌</td><td>看牌桌、聊天；没有手牌，不能操作</td></tr>
+      </table>
+
+      <div class="note">
+        <b>无筹码系统：</b>好友扑克只记录场次、积分、级别和战绩，不出现房卡、上下分或货币。建议浏览器：电脑用 Chrome / Edge，手机用系统浏览器、Chrome、Safari；微信内打开若排版异常，选「在浏览器中打开」。
+      </div>
+
+      <div class="warn">
+        <b>截说明：</b>本手册截图取自仓库 <code>shots/</code> 的验收产物，里面的昵称、邀请码、分数和「断线」标记只是示例数据，不代表真实牌局状态。
+      </div>
+    </section>
+
+    <section id="account">
+      <h2><span class="badge">02</span>登录与账号</h2>
+      <p class="lead">手机号 + 口令登录。系统没有独立注册页，注册和找回口令都是登录页上的弹窗。</p>
+
+      <ol class="steps">
+        <li>打开 <code>/pokerapp/</code>（电脑）或 <code>/pokermobile/</code>（手机），进入登录页。</li>
+        <li>填<b>手机号</b>与<b>口令</b>，点<b>「登录」</b>；成功后进入好友群或大厅。</li>
+        <li>口令忘了点<b>「找回口令」</b>：手机号 → 6 位验证码 → 新口令（至少 6 位），验证通过后用新口令登录。</li>
+        <li>如果页面显示了<b>「注册账号」</b>，说明当前环境开启了自助注册；点开后用手机号、验证码、口令注册，昵称可选。</li>
+      </ol>
+
+      <table>
+        <tr><th>登录页信息</th><th>含义</th></tr>
+        <tr><td><b>服务正常</b></td><td>后端与账号服务都可达；若显示「账号服务暂时不可用」，登录和注册都会受影响</td></tr>
+        <tr><td><b>版本号</b></td><td>登录页底部显示如 <code>v0.3.6</code>；版本号对不上说明浏览器缓存了旧页面，刷新一下</td></tr>
+        <tr><td><b>注册按钮</b></td><td>默认不显示。账号服务关闭自助注册时，请让管理员开通或直接给你开号</td></tr>
+      </table>
+
+      <div class="note">
+        验证码由后台账号服务下发，有效期按服务口径（通常 10 分钟），重发有 60 秒冷却。口令只透传给账号服务， poker 本地不保存明文。
+      </div>
+
+      <div class="tip">
+        <b>电脑和手机：</b>同一浏览器、同一域名下登录态共享；换设备或换浏览器需要重新登录。登录状态由本地会话维持，过期后回到登录页即可。
+      </div>
+    </section>
+
+    <section id="groups">
+      <h2><span class="badge">03</span>好友群</h2>
+      <p class="lead">好友群是开桌和战绩的边界。先建群、再把人加进来，桌子和积分才算在同一本账上。</p>
+
+      <ol class="steps">
+        <li>登录后进入<b>好友群</b>页（顶部群落也可随时切换）。一个账号可以属于多个群。</li>
+        <li>点<b>「新建」</b>建群，创建者自动成为<b>群主</b>；群名和头像按家里习惯填即可。</li>
+        <li>进群后由群主/管理员在成员页<b>按手机号添加成员</b>；这里没有「申请加入」，需要管理员把人加进来。</li>
+        <li>成员可按角色管理：设管理员、降为成员、停用/恢复、改昵称；群主还可<b>转让群主</b>。</li>
+        <li>群主/管理员可设置群默认玩法模板、群皮肤；普通成员只看到只读信息。</li>
+      </ol>
+
+      <table>
+        <tr><th>页面入口</th><th>位置</th><th>限制</th></tr>
+        <tr><td><b>大厅</b></td><td>顶部群落下拉，或在群页选一个群进入</td><td>没有群时不能开桌</td></tr>
+        <tr><td><b>规则模板</b></td><td>桌面端 <code>/pokerapp/rules</code> 或大厅快捷入口</td><td>需先选中一个群；手机端不提供</td></tr>
+        <tr><td><b>皮肤</b></td><td>桌面端 <code>/pokerapp/admin/skins</code></td><td>仅群主/管理员/系统管理员可见；一期为只读页，不能上传或删除</td></tr>
+      </table>
+
+      <div class="warn">
+        手机端没有规则模板、皮肤和成员管理页面；碰到这些入口会提示「这项请在电脑上操作」。跨群客人凭邀请码进桌即可，不会出现在群成员列表里。
+      </div>
+    </section>
+
+    <section id="lobby">
+      <h2><span class="badge">04</span>大厅与进桌</h2>
+      <p class="lead">大厅是每次上线的落脚点：本群有哪几桌、邀请码在哪填，都在这一页。</p>
+
+      <figure>
+        <img src="../shots/u9-lobby-member-desktop-1440.png" alt="好友扑克桌面大厅" loading="lazy">
+        <figcaption><b>大厅：</b>顶部是群切换与统计，左侧是家里的牌桌，右侧是邀请码入房与快捷入口。</figcaption>
+      </figure>
+
+      <h3>三块内容</h3>
+      <ul>
+        <li><b>顶部统计</b>：本群场次、我的场次、最近胜场，按当前群统计。</li>
+        <li><b>家里的牌桌</b>：显示玩法、桌名、房主、6 位房间码、座位数（如 <code>2/4</code>）、观战人数与状态（<b>等待中 / 对局中 / 已结束</b>）。点「进入」或整张卡片都能进桌；列表每 30 秒自动刷新，也可点「刷新」。</li>
+        <li><b>凭邀请码入房</b>：右侧填 6 位数字，逐格输入会自动前进，填满自动查询；也可以直接粘贴整串。</li>
+      </ul>
+
+      <h3>两种进桌方式</h3>
+      <table>
+        <tr><th>方式</th><th>怎么做</th><th>适合</th></tr>
+        <tr><td><b>从列表进</b></td><td>在「家里的牌桌」里点要进的那一桌</td><td>本群成员，桌子就在眼前</td></tr>
+        <tr><td><b>凭邀请码</b></td><td>在右侧 6 格里填房主发来的邀请码，点「进入」</td><td>别人把房号发给你，或你不是本群成员</td></tr>
+      </table>
+
+      <div class="note">
+        房间坐满后仍可进桌<b>观战</b>：没有手牌，只能跟随某一席看牌，可切换或取消跟随。若该桌没开「允许客队凭邀请码入座」，非本群成员会看到「该牌桌不接待客队」。
+      </div>
+
+      <div class="tip">
+        <b>邀请码：</b>6 位数字，由服务端生成且全局唯一；房间关闭后即失效，不要沿用旧码。进桌后顶部点房间码即可复制。
+      </div>
+    </section>
+
+    <section id="create">
+      <h2><span class="badge">05</span>创建牌桌</h2>
+      <p class="lead">点右上角「创建牌桌」，选玩法族和模板，服务端会按模板冻结本桌规则；开桌后改模板不影响这一桌。</p>
+
+      <ol class="steps">
+        <li>在玩法族里选<b>升级(双扣)</b>、<b>拱猪</b>或<b>掼蛋</b>。标「未就绪」的族不能开桌，需要先在电脑端把规则模板配置好。</li>
+        <li>点一张<b>规则模板卡</b>选中；带「预置」角标的是系统内置模板，卡片上会写副数、目标分等关键摘要。</li>
+        <li>选<b>牌的数量</b>：升级可按需选 1–4 副（常用 2 副），拱猪 1 或 2 副，掼蛋固定 2 副（108 张）。</li>
+        <li>填<b>房间名称</b>（最多 64 字），方便家人认桌。</li>
+        <li>按需勾选<b>「允许客队凭邀请码入座」</b>与<b>「允许观战」</b>（每席最多 10 人围观）。</li>
+        <li>点<b>「创建牌桌」</b>，你会直接进入房间，把顶部 6 位邀请码发给家人。</li>
+      </ol>
+
+      <div class="note">
+        <b>开桌的人就是房主：</b>房主可以设出牌限时、点「开始对局」、开下一局和「收桌」。房主或本群群主/管理员即使没入座，也有收桌权限。
+      </div>
+
+      <div class="warn">
+        规则在开桌那一刻就固定了：之后再改模板，只影响以后新开的桌，当前这桌照旧。想换规则需要收桌后重建。
+      </div>
+    </section>
+
+    <section id="room">
+      <h2><span class="badge">06</span>入座与开局</h2>
+      <p class="lead">四人到齐、都点过「我准备好了」，房主按下「开始对局」，牌局才真正开打。</p>
+
+      <h3>等人阶段</h3>
+      <ul>
+        <li>进桌后点空座<b>「点击入座」</b>；想换座可再点别的空座（1、4 号位固定，2、3 号位可互换）。</li>
+        <li>自己先点<b>「我准备好了」</b>，再点一次变「已准备 · 取消」。</li>
+        <li>房主多一个<b>限时</b>下拉：<b>不限时 / 10 / 30 / 60 / 120 秒</b>，家里打牌推荐不限时；默认也不开启限时、不自动出牌。</li>
+        <li>房主点<b>「开始对局」</b>。按钮没亮时，顶部会写明「等待房主开始」「还差 N 人入座」或「还有人没有准备」。</li>
+      </ul>
+
+      <h3>开局后的牌桌</h3>
+      <figure>
+        <img src="../shots/u9-desktop-bid-1440.png" alt="升级双扣亮主阶段牌桌" loading="lazy">
+        <figcaption><b>牌桌：</b>顶部是房号、桌名、群、规则摘要与连接状态；中间是四家座位和牌河，底部是自己的手牌与动作条。</figcaption>
+      </figure>
+
+      <table>
+        <tr><th>位置</th><th>看什么</th></tr>
+        <tr><td><b>顶部左</b></td><td>邀请码（可复制）、桌名、当前群、玩法族与模板摘要</td></tr>
+        <tr><td><b>顶部中</b></td><td>第几局、庄家/当前领出者、剩余牌数、连接状态</td></tr>
+        <tr><td><b>顶部右</b></td><td>聊天、音效、收桌（房主/群主/管理员）与离开</td></tr>
+        <tr><td><b>四角座位</b></td><td>昵称、准备/断线标记、手牌张数、本局得分或级别、名次/报牌徽标</td></tr>
+        <tr><td><b>中央牌河</b></td><td>各家打出的牌、当前一墩与接风提示；最后出的牌会高亮</td></tr>
+        <tr><td><b>底部手牌</b></td><td>自己的牌；旁边有「主牌 / 点数 / 花色」排序 chip 与「整理牌」开关</td></tr>
+      </table>
+
+      <h3>出牌基础操作</h3>
+      <ul>
+        <li>轮到你时，动作条会点名当前出牌人并给出服务端判定的合法动作；按钮文案以动作条为准。</li>
+        <li>鼠标/触屏：点一张牌选中，再点一次取消；选好后按动作条上的<b>「出牌」</b>等按钮。</li>
+        <li>键盘：<kbd>←</kbd> <kbd>→</kbd> 移动选择，<kbd>Space</kbd> 选中，<kbd>Enter</kbd> 出牌，<kbd>Esc</kbd> 取消。</li>
+        <li><b>整理牌</b>会把顺子压成一列、拖拉机不竖排；整理态点整条会在合法组合间切换，想按牌实例单张选就先关掉整理牌。</li>
+        <li>v0.3.6 起，出牌阶段非本人轮次的手牌不可点选；亮牌、进贡、还贡、扣底阶段不受此限制。</li>
+      </ul>
+
+      <div class="warn">
+        <b>收桌：</b>房主或群主/管理员点顶部「收桌」并二次确认后，本场结束：已完成的局保留，<b>未结算的一局作废</b>，所有人回到大厅，邀请码不再复用。中途离开只需点「离开」。
+      </div>
+
+      <div class="note">
+        断线会自动重连并恢复牌桌状态，但系统<b>不托管、不自动出牌</b>；连续超时也不会判逃跑。家里打牌建议保持网络稳定。
+      </div>
+    </section>
+
+    <section id="shuangkou">
+      <h2><span class="badge">07</span>升级（双扣）</h2>
+      <p class="lead">别名双抠、拖拉机、80 分。两队对抗，5 / 10 / K 是分牌，每 40 分一级，先打过 A 的一方获胜。</p>
+
+      <div class="flow">
+        <span>亮主 / 反主</span><i>→</i>
+        <span>不亮主</span><i>→</i>
+        <span>扣底</span><i>→</i>
+        <span>庄家首引</span><i>→</i>
+        <span>跟牌 / 毙牌</span><i>→</i>
+        <span>抓分</span><i>→</i>
+        <span>抠底</span><i>→</i>
+        <span>升级</span>
+      </div>
+
+      <figure>
+        <img src="../shots/u9-desktop-shuangkou-1440.png" alt="升级双扣牌桌" loading="lazy">
+        <figcaption><b>升级牌桌：</b>顶部可见「打 2 / 有主 / 闲家抓分 / 抠底」等本局信息；动作条在底部给出当前阶段的可选动作。</figcaption>
+      </figure>
+
+      <h3>各阶段怎么操作</h3>
+      <table>
+        <tr><th>阶段</th><th>动作条</th><th>说明</th></tr>
+        <tr><td><b>叫主</b></td><td>「亮主（花色/级牌）」「亮王（无主）」「不亮主」</td><td>亮主定主花色；反主可盖过前一家；不想叫就点「不亮主」</td></tr>
+        <tr><td><b>扣底</b></td><td>「扣底（选 N 张）」</td><td>庄家把 N 张牌扣为底牌，高分牌可以埋进去，但要防被抠底</td></tr>
+        <tr><td><b>出牌</b></td><td>「出牌」/ 甩牌候选</td><td>单张、对子、拖拉机、甩牌；没有 Pass，缺门时必须跟等量牌或垫牌</td></tr>
+      </table>
+
+      <h3>抓分、抠底与升级</h3>
+      <ul>
+        <li>每轮由最大者赢得该轮<b>全部分牌</b>：闲家赢则分计入闲家，庄家赢则分作废。赢轮者下一轮领出。</li>
+        <li><b>抠底只认末轮：</b>闲家牌最大才触发；庄家赢末轮叫<b>保底</b>，底分直接作废，不给任何人加分。</li>
+        <li>抠底得分 = <b>底分 × 最后一手牌张数 × 2</b>。例如底分 10、末手 5 张甩牌，抠底得 <code>10 × 5 × 2 = 100</code> 分。</li>
+        <li>级差看闲家总分 <code>T</code> 与副数 <code>N</code>：<code>T=0</code> 庄家 +3；<code>0&lt;T&lt;40</code> +2；<code>40≤T&lt;40N</code> +1；<code>T≥40N</code> 闲家上台，升 <code>floor(T/40)−N</code> 级。</li>
+        <li>级别从 2 打到 A，<b>A 必打</b>；打 A 时要本方靠 A 赢下这一局才算过 A。</li>
+      </ul>
+
+      <div class="note">
+        甩牌被管住时，默认按「严格模式」自动改出其中最小的一组合法牌，不罚分；抄底、6 人 3 副、甩牌罚分等变体一期未开放。完整牌型与边界见 <a href="../plan/07-规则细则.md">规则细则 §1</a>。
+      </div>
+    </section>
+
+    <section id="gongzhu">
+      <h2><span class="badge">08</span>拱猪</h2>
+      <p class="lead">四人各自为战，躲猪、抓羊、收红桃、管好梅花 10。每局结算一次，累计到目标分结束整场。</p>
+
+      <div class="flow">
+        <span>明亮 / 暗亮 / 不亮牌</span><i>→</i>
+        <span>♣2 首引</span><i>→</i>
+        <span>跟牌 / 垫牌</span><i>→</i>
+        <span>收分牌</span><i>→</i>
+        <span>本局结算</span><i>→</i>
+        <span>累计目标分</span>
+      </div>
+
+      <figure>
+        <img src="../shots/u9-desktop-gongzhu-1440.png" alt="拱猪牌桌" loading="lazy">
+        <figcaption><b>拱猪牌桌：</b>分牌会出现牌面标签（猪 / 羊 / 变压器 / 红桃）；亮牌阶段动作条给出明亮、暗亮与不亮牌。</figcaption>
+      </figure>
+
+      <h3>亮牌与收牌</h3>
+      <table>
+        <tr><th>动作 / 牌</th><th>含义</th></tr>
+        <tr><td><b>明亮 X</b></td><td>明着亮出分牌，权重 ×4；风险与收益都最大</td></tr>
+        <tr><td><b>暗亮 X</b></td><td>只告诉别人「这里有张分牌」，权重 ×2</td></tr>
+        <tr><td><b>不亮牌</b></td><td>放弃本局亮牌，分牌权重 ×1</td></tr>
+        <tr><td><b>猪 ♠Q</b></td><td>基础 −100 / 张；收齐全部有分牌（满贯）时翻正</td></tr>
+        <tr><td><b>羊 ♦J</b></td><td>基础 +100 / 张；两副牌时 ♦J 对子最大</td></tr>
+        <tr><td><b>红桃</b></td><td>逐张累计负分；收齐全部红桃（满红）时翻正</td></tr>
+        <tr><td><b>变压器 ♣10</b></td><td>本身 0 分，按收到张数与亮法给总分套倍数；只收到变压器叫「空压」</td></tr>
+      </table>
+
+      <ul>
+        <li>首局由持 <b>♣2</b> 的人先出，但首引可出任意合法结构，不强制先出 ♣2；一轮里最大的牌收走全部分牌。</li>
+        <li>一副牌 13 轮、两副牌 26 轮后结算。<b>两副牌才有对子</b>，且对子要求同花色同点数。</li>
+        <li>亮度权重：未亮 1、暗亮 2、明亮 4；红桃按最高权重算，变压器按收到张数求和。空压按 <code>25 × mT</code> 计分。</li>
+        <li>预置模板常用「一副牌 · 累计 ±1000 分结束」；开桌模板里也能设其他目标分，<code>0</code> 表示不设上限。</li>
+      </ul>
+
+      <div class="tip">
+        一明一暗时只有明亮那张受「该花色首次出牌」限制；满贯按满贯算，不再叠加满红。完整计分例子见 <a href="../plan/07-规则细则.md">规则细则 §2</a>。
+      </div>
+    </section>
+
+    <section id="guandan">
+      <h2><span class="badge">09</span>掼蛋</h2>
+      <p class="lead">两副牌、2 打 2，从 2 打起。顺子与同花顺在本项目里恰好 5 张，逢人配是级牌里的红桃牌。</p>
+
+      <div class="flow">
+        <span>进贡 / 还贡 / 抗贡</span><i>→</i>
+        <span>领出</span><i>→</i>
+        <span>跟牌 / 过</span><i>→</i>
+        <span>报牌</span><i>→</i>
+        <span>接风</span><i>→</i>
+        <span>名次升级</span><i>→</i>
+        <span>过 A</span>
+      </div>
+
+      <figure>
+        <img src="../shots/u9-desktop-guandan-1440.png" alt="掼蛋牌桌" loading="lazy">
+        <figcaption><b>掼蛋牌桌：</b>顶部显示当前级牌与牌数；轮到你时动作条给出「进贡 / 还贡」「过」「出牌」等按钮。</figcaption>
+      </figure>
+
+      <h3>牌型与动作</h3>
+      <table>
+        <tr><th>类别</th><th>内容</th></tr>
+        <tr><td><b>单牌与组合</b></td><td>单张、对子、三同张、三带一、三带二、四带二</td></tr>
+        <tr><td><b>顺子与连牌</b></td><td>顺子、同花顺（均恰好 5 张）、连对、钢板</td></tr>
+        <tr><td><b>炸弹</b></td><td>炸弹、天王炸（四张 2 是普通炸弹，不是天王炸）</td></tr>
+        <tr><td><b>逢人配</b></td><td>当前级牌的红桃牌，可补顺子、同花顺、连对、钢板、炸弹等；不可替王，不可构成天王炸</td></tr>
+        <tr><td><b>动作条</b></td><td>「进贡 X / 还贡 X」「过」「出牌」；已出完显示「已出完 · 上游/二游/三游/下游」，剩余 ≤10 张显示「报 N」</td></tr>
+      </table>
+
+      <h3>贡牌、报牌与接风</h3>
+      <ul>
+        <li>从第 2 局起：末游交出最大的一张（<b>红桃级牌除外</b>）给头游，头游还一张点数 ≤10 的牌；双下时三游、末游各贡一张，头游拿大的。</li>
+        <li>输方合计持有 <b>2 张大王</b>可抗贡，抗贡后由头游先出。</li>
+        <li>出完一手后剩余 ≤10 张要报数，牌桌会显示「报 N」；某家出完且其余全过，下一墩由<b>其对家接风领出</b>，牌桌会写「X 接风」。</li>
+        <li>名次升级：头游+二游（双下）+3 级，头游+三游 +2 级，头游+末游 +1 级；只有头游方升级。</li>
+        <li><b>A 必打：</b>打 A 时需要头游且队友不是末游（1+2 或 1+3）才过 A；三次打 A 不过退回 2 重打。</li>
+      </ul>
+
+      <div class="note">
+        升级(双扣)和拱猪的「级牌」口径不同，别混着看；掼蛋按级牌从 2 逐级往上。完整牌型大小与用例见 <a href="../plan/07-规则细则.md">规则细则 §3</a>。
+      </div>
+    </section>
+
+    <section id="settle">
+      <h2><span class="badge">10</span>结算与战绩</h2>
+      <p class="lead">每局结束立刻出结算面板；整场结束或回大厅后，还能在战绩页查看群排行和只读回放。</p>
+
+      <figure>
+        <img src="../shots/u9-game-shuangkou-settled.png" alt="升级双扣本局结算" loading="lazy">
+        <figcaption><b>本局结算：</b>标题写明玩法族与第几局；中间是摘要与四家结果，底部是「查看总账 / 看牌桌 / 回大厅 / 下一局」。</figcaption>
+      </figure>
+
+      <table>
+        <tr><th>区块</th><th>内容</th></tr>
+        <tr><td><b>摘要</b></td><td>服务端判定的本局结果；升级会写闲家抓分、抠底、合计、升级数与下一局庄家</td></tr>
+        <tr><td><b>四家结果</b></td><td>本局得分/级别、名次与累计；拱猪还会列出分牌归属与明暗亮贡献</td></tr>
+        <tr><td><b>总账开关</b></td><td>「查看总账 / 看本局」切换；升级、掼蛋按级别显示「打 x」，拱猪显示累计分</td></tr>
+        <tr><td><b>底部动作</b></td><td>「看牌桌」关闭面板，「回大厅」离桌，房主可点「下一局」；整场结束时不再显示「下一局」</td></tr>
+      </table>
+
+      <h3>战绩与回放</h3>
+      <figure>
+        <img src="../shots/u9-replay-desktop-1440.png" alt="战绩与回放页面" loading="lazy">
+        <figcaption><b>战绩：</b>三个标签页「我的场次 / 群排行 / 场次详情」；场次详情可展开逐局事件日志。</figcaption>
+      </figure>
+
+      <ul>
+        <li><b>我的场次</b>：按账号看自己参与过的场；<b>群排行</b>：按当前群看累计表现。</li>
+        <li><b>场次详情</b>：展开某一局，按时间顺序看发牌、亮牌、出牌、收牌与结算事件。</li>
+        <li>回放是<b>只读</b>的：能看牌面和事件，不能代打、不能改结果。</li>
+      </ul>
+
+      <div class="note">
+        正常打完的场次会保留每局结算；中途「收桌」则保留已完成的局、作废当前未结算的一局。想对分，先看结算面板摘要，再到战绩页对总账。
+      </div>
+    </section>
+
+    <section id="mobile">
+      <h2><span class="badge">11</span>手机上打牌</h2>
+      <p class="lead">手机入口是 <code>/pokermobile/</code>：大厅竖着看，牌桌横过来打。</p>
+
+      <figure class="phone">
+        <img src="../shots/u9-mobile-lobby-member-667x375.png" alt="手机大厅横屏" loading="lazy">
+        <figcaption><b>手机大厅：</b>当前群、场次摘要、牌桌列表与邀请码入座，底部是快捷入口。</figcaption>
+      </figure>
+
+      <div class="grid-2">
+        <div>
+          <h3>横竖屏</h3>
+          <ul>
+            <li>登录、好友群、大厅、战绩可按竖屏浏览。</li>
+            <li>进牌桌后若还竖着，会弹出「<b>把手机横过来打牌</b>」，点「一键进入横屏」或「先这样看」。</li>
+            <li>横屏后才有完整的四家座位、手牌与动作条；「先这样看」只在本次竖屏期间有效。</li>
+          </ul>
+        </div>
+        <div>
+          <h3>牌桌操作</h3>
+          <ul>
+            <li>手牌在底部，点一张选中，再按动作条上的按钮出牌。</li>
+            <li>动作条与电脑端同源：亮牌、扣底、进贡、还贡、出牌、过，文案以服务端为准。</li>
+            <li>聊天、音效、收桌/离开等入口与电脑端一致；观战可切换跟随。</li>
+          </ul>
+        </div>
+      </div>
+
+      <figure>
+        <img src="../shots/u9-mobile-shuangkou-667x375.png" alt="手机牌桌横屏" loading="lazy">
+        <figcaption><b>手机牌桌（横屏）：</b>顶部是邀请码与局数，中间是对家与牌河，底部是自己的手牌与动作条。</figcaption>
+      </figure>
+
+      <figure class="phone">
+        <img src="../shots/u9-portrait-gate-375x667.png" alt="手机竖屏横屏引导" loading="lazy">
+        <figcaption><b>竖屏引导：</b>牌桌按真实四方位摆放，横屏才看得到完整手牌和出牌按钮。</figcaption>
+      </figure>
+
+      <div class="warn">
+        手机端没有规则模板、皮肤和成员管理：这些入口会显示「这项请在电脑上操作」并给出桌面端地址。要改规则或加人，请用 <code>/pokerapp/</code>。
+      </div>
+    </section>
+
+    <section id="faq">
+      <h2><span class="badge">12</span>常见问题</h2>
+      <p class="lead">家里打牌最常遇到的几种情况，照着对一下。</p>
+
+      <h3>账号与进房</h3>
+      <table>
+        <tr><th>现象</th><th>怎么办</th></tr>
+        <tr><td>登录页没有「注册账号」</td><td>当前环境关闭了自助注册，请管理员开通，或让管理员按手机号把你加进群</td></tr>
+        <tr><td>口令忘了</td><td>点「找回口令」，用手机号收验证码后重设；仍不行就找管理员</td></tr>
+        <tr><td>页面像旧版 / 版本号不对</td><td>按 <kbd>Ctrl</kbd> + <kbd>F5</kbd> 强制刷新（手机下拉刷新或清缓存）；线上版本以登录页底部为准</td></tr>
+        <tr><td>大厅提示没有群</td><td>先去好友群页建群，或让群主把你加进已有群</td></tr>
+        <tr><td>邀请码进不去</td><td>确认是 6 位数字且房间未关闭；关闭后的邀请码不再复用</td></tr>
+        <tr><td>提示「该牌桌不接待客队」</td><td>你不是本群成员，而房主没勾选「允许客队凭邀请码入座」</td></tr>
+        <tr><td>进桌后只看到别人手牌</td><td>你在观战：座位已满。等有人离桌再入座，或让房主收桌重开</td></tr>
+      </table>
+
+      <h3>开局与出牌</h3>
+      <table>
+        <tr><th>现象</th><th>怎么办</th></tr>
+        <tr><td>「开始对局」是灰的</td><td>还没坐满 4 人，或有人没点「我准备好了」</td></tr>
+        <tr><td>手牌点不动</td><td>不是你的轮次（v0.3.6 起出牌阶段非本人轮次不可点选），或你在观战；轮到你时动作条会点名</td></tr>
+        <tr><td>动作条没有想要的按钮</td><td>按钮来自服务端合法动作判定；按规则当前不能出这种牌，等下一轮或刷新重试</td></tr>
+        <tr><td>拱猪两副牌没看到对子</td><td>拱猪一副牌没有对子；两副牌才有，且要同花色同点数</td></tr>
+        <tr><td>升级抠底得 0 分</td><td>庄家赢了末轮就是保底，底分直接作废；只有闲家赢末轮才按「底分 × 张数 × 2」算</td></tr>
+        <tr><td>掼蛋顺子几张</td><td>本项目顺子、同花顺都<b>恰好 5 张</b>；逢人配可补，但不能替王、不能组天王炸</td></tr>
+        <tr><td>顶部连接状态变红</td><td>网络抖动，刷新会自动重连并恢复牌桌；系统不托管、不自动出牌</td></tr>
+      </table>
+
+      <h3>结算与手机</h3>
+      <table>
+        <tr><th>现象</th><th>怎么办</th></tr>
+        <tr><td>分数看着不对</td><td>先展开结算面板的摘要/总账，再到「战绩 → 场次详情」逐局对；规则见 <a href="../plan/07-规则细则.md">规则细则</a></td></tr>
+        <tr><td>想中途收桌</td><td>房主或群主/管理员点顶部「收桌」，二次确认；已完成局保留，未结算的一局作废</td></tr>
+        <tr><td>手机竖屏看不到牌桌</td><td>点「一键进入横屏」；或把手机转横，「先这样看」只在本次竖屏有效</td></tr>
+        <tr><td>手机找不到规则/皮肤</td><td>这两项只在电脑端提供，手机会提示「这项请在电脑上操作」</td></tr>
+      </table>
+
+      <div class="tip">
+        <b>版本说明：</b>本手册按代码版本 <code>v0.3.6</code> 编写。若登录页底部仍显示 <code>v0.3.5</code> 或更早版本，说明该环境尚未更新；实际操作以页面文案与管理员口径为准。
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  <div class="rule"></div>
+  <p>好友扑克 · 使用手册（代码版本 v0.3.6，2026-12-19）。截图取自仓库 <code>shots/</code> 的验收产物，昵称、邀请码与分数仅作示例。规则细节以 <a href="../plan/07-规则细则.md">规则细则</a> 为准；系统能力见 <a href="系统总览.md">系统总览</a>，部署与运维见 <a href="部署.md">部署</a>、<a href="运维与备份.md">运维与备份</a>。</p>
+</footer>
+
+</body>
+</html>
