@@ -190,7 +190,7 @@ describe('HandCards 整理牌交互（改正 #16）', () => {
     wrapper.unmount()
   })
 
-  it('顺子列超过 5 张仍保留 ×N 与展开，退出整理态时再次收起', async () => {
+  it('连续 7 点只压出恰好 5 张顺子，余下点回普通列；退出整理态恢复', async () => {
     const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', 'H8#0', 'C9#0']
     const { wrapper, organized } = mountHarness({
       cards,
@@ -201,21 +201,58 @@ describe('HandCards 整理牌交互（改正 #16）', () => {
     await wrapper.find('button.organize-btn').trigger('click')
     await nextTick()
     expect(organized.value).toBe(true)
-    expect(columnKinds(wrapper)).toEqual(['straight'])
-    expect(wrapper.findAll('[data-card-id]')).toHaveLength(5)
-    expect(wrapper.find('.hand-count').text()).toBe('×7')
-    expect(wrapper.find('.hand-count').attributes('aria-expanded')).toBe('false')
-
-    await wrapper.find('.hand-count').trigger('click')
+    expect(columnKinds(wrapper)).toEqual(['normal', 'normal', 'straight'])
+    expect(columnCardIds(wrapper, 'straight')).toEqual([
+      ['S7#0', 'D6#0', 'C5#0', 'H4#0', 'S3#0']
+    ])
     expect(wrapper.findAll('[data-card-id]')).toHaveLength(7)
-    expect(wrapper.find('.hand-count').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('.hand-count').exists()).toBe(false)
 
     await wrapper.find('button.organize-btn').trigger('click')
     await nextTick()
     expect(organized.value).toBe(false)
     expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(0)
     expect(wrapper.findAll('[data-card-id]')).toHaveLength(7)
-    expect(wrapper.find('.hand-count').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('整理态点顺子列整条选中，重复点同一列循环切换 legal 的不同组合', async () => {
+    // 3/4/7 各两张：共 2×2×1×1×2 = 8 条合法组合
+    const cards = [
+      'H3#0', 'D3#0', 'S4#0', 'H4#0', 'D5#0', 'H6#0', 'S7#0', 'D7#0'
+    ]
+    const legalCardSets = [
+      ['H3#0', 'S4#0', 'D5#0', 'H6#0', 'S7#0'],
+      ['D3#0', 'H4#0', 'D5#0', 'H6#0', 'D7#0'],
+      ['H3#0', 'H4#0', 'D5#0', 'H6#0', 'S7#0']
+    ]
+    const { wrapper, selected } = mountHarness({
+      cards,
+      legalCardSets,
+      straightOrganize: true,
+      sortMode: 'rank',
+      showHeader: false
+    })
+    await wrapper.find('button.organize-btn').trigger('click')
+    await nextTick()
+    const straight = wrapper.find('[data-column-kind="straight"]')
+    expect(straight.exists()).toBe(true)
+    expect(columnCardIds(wrapper, 'straight')[0]).toHaveLength(5)
+
+    // 第一次点：整条选中第一组，列内展示与选中保持同一组合
+    await straight.findAll('[data-card-id]')[0].trigger('click')
+    expect([...selected.value].sort()).toEqual([...legalCardSets[0]].sort())
+    expect([...columnCardIds(wrapper, 'straight')[0]].sort()).toEqual([...selected.value].sort())
+    // 重复点同一列：切到第二组，且不会变成同点数整组（不会选到两张 3/4/7）
+    await straight.findAll('[data-card-id]')[0].trigger('click')
+    expect([...selected.value].sort()).toEqual([...legalCardSets[1]].sort())
+    expect(selected.value).toHaveLength(5)
+    // 第三组
+    await straight.findAll('[data-card-id]')[0].trigger('click')
+    expect([...selected.value].sort()).toEqual([...legalCardSets[2]].sort())
+    // 循环回第一组
+    await straight.findAll('[data-card-id]')[0].trigger('click')
+    expect([...selected.value].sort()).toEqual([...legalCardSets[0]].sort())
     wrapper.unmount()
   })
 })

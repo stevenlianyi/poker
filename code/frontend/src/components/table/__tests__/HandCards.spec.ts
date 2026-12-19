@@ -329,15 +329,16 @@ describe('HandCards 整理态渲染（改正 #16）', () => {
     expect((html.match(/data-column-kind="normal"/g) || []).length).toBe(5)
   })
 
-  it('顺子列超过 5 张仍折叠为 5 张并显示 ×7 可展开', async () => {
+  it('连续 7 点只压出恰好 5 张顺子，余下点回普通列', async () => {
     const html = await render({
       cards: ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', 'H8#0', 'C9#0'],
       straightOrganize: true,
       organized: true
     })
     expect((html.match(/data-column-kind="straight"/g) || []).length).toBe(1)
-    expect((html.match(/data-hand-card/g) || []).length).toBe(5)
-    expect(html).toContain('×7')
-    expect(html).toContain('aria-label="梅花9 共 7 张，点击展开"')
+    expect((html.match(/data-column-kind="normal"/g) || []).length).toBe(2)
+    // 顺子列 5 张 + 8、9 各 1 张
+    expect((html.match(/data-hand-card/g) || []).length).toBe(7)
+    expect(html).not.toContain('×7')
   })
 })

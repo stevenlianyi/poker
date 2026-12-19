@@ -22,6 +22,7 @@ from game.families.guandan.patterns import (
     KIND_TRIPLE_ONE,
     KIND_TRIPLE_PAIR,
 )
+from game.families.guandan.follow import enumerateLeads
 from game.families.guandan.wild import solve
 from tests.game.guandanFixture import cards
 
@@ -70,12 +71,13 @@ def test_straight_ace_at_both_ends() -> None:
     assert high.kind == KIND_STRAIGHT and high.key_rank == 14  # 10JQKA 最大
 
 
-def test_straight_flush_and_six_card_variant() -> None:
+def test_straight_flush_is_exactly_five_cards() -> None:
     flush = solve(cards("S3#0", "S4#0", "S5#0", "S6#0", "S7#0"), LEVEL)
     assert flush.kind == KIND_STRAIGHT_FLUSH and flush.count == 5
     assert flush.flush_suit == "S"
-    six = solve(cards("S3#0", "S4#0", "S5#0", "S6#0", "S7#0", "S8#0"), LEVEL)
-    assert six.kind == KIND_STRAIGHT_FLUSH and six.count == 6
+    # 竞技规则：顺子/同花顺只能恰好 5 张，6 张连续单张不成立
+    assert solve(cards("S3#0", "S4#0", "S5#0", "S6#0", "S7#0", "S8#0"), LEVEL) is None
+    assert solve(cards("S3#0", "H4#0", "C5#0", "D6#0", "S7#0", "H8#0"), LEVEL) is None
 
 
 def test_consecutive_pairs_and_steel_plate_are_fixed_length() -> None:
@@ -122,3 +124,24 @@ def test_level_card_counts_as_natural_in_sequence() -> None:
     # 07 §3.2：打 10 时 9-10-J-Q-K 仍是顺子（级牌在序列里按原点数）
     pattern = solve(cards("S9#0", "C10#0", "DJ#0", "HQ#0", "SK#0"), LEVEL)
     assert pattern.kind == KIND_STRAIGHT and pattern.key_rank == 13
+
+
+def test_enumerate_leads_expands_every_straight_combination() -> None:
+    """重复点数的每条花色组合都是独立候选，前端整理态才能逐条切换出牌。"""
+    hand = cards(
+        "H3#0", "D3#0", "S4#0", "H4#0", "D5#0", "H6#0", "S7#0", "D7#0"
+    )
+    leads = enumerateLeads(hand, LEVEL)
+    combos = set()
+    for item in leads:
+        pattern = item["pattern"]
+        if (
+            pattern.kind == KIND_STRAIGHT
+            and pattern.sequence
+            and pattern.sequence[0] == 3
+            and pattern.count == 5
+        ):
+            combos.add(frozenset(card.id for card in item["cards"]))
+    # 3 有 2 张、4 有 2 张、7 有 2 张 → 2×2×1×1×2 = 8 条
+    assert len(combos) == 8
+    assert all(len(combo) == 5 for combo in combos)

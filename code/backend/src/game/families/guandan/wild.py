@@ -171,9 +171,9 @@ def solve(cards, level: int) -> GuandanPattern | None:
                 )
             )
 
-    # ---- 顺子（≥5 张）与同花顺（≥5 张，可充当所需花色）
-    if count >= MIN_STRAIGHT:
-        for window in seqWindows(count):
+    # ---- 顺子与同花顺：竞技规则固定恰好 5 张（同花顺可充当所需花色）
+    if count == MIN_STRAIGHT:
+        for window in seqWindows(MIN_STRAIGHT):
             ranks = [naturalRankOfSeq(value) for value in window]
             if _matchRanks(plain, wildCount, ranks) is not None:
                 found.append(
@@ -191,7 +191,7 @@ def solve(cards, level: int) -> GuandanPattern | None:
         suits = {card.suit for card in plain}
         if len(suits) <= 1 and suits:
             suit = next(iter(suits))
-            for window in seqWindows(count):
+            for window in seqWindows(MIN_STRAIGHT):
                 ranks = [naturalRankOfSeq(value) for value in window]
                 if _matchRanks(plain, wildCount, ranks, suit) is not None:
                     found.append(

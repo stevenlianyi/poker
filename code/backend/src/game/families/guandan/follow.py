@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+from itertools import product
+
 from game.base import EngineError
 from game.cards import SUITS
 from game.families.guandan.compare import canFollow
@@ -34,9 +36,8 @@ __all__ = [
     "validateLead",
 ]
 
-LEGAL_LIMIT = 240
+LEGAL_LIMIT = 1200
 _PAIR_SIZES = (2, 3)
-_MAX_SEQ_LENGTH = 13
 
 
 def validateLead(hand, cards, level: int):
@@ -119,13 +120,15 @@ def enumerateLeads(hand, level: int, limit: int = LEGAL_LIMIT) -> list[dict]:
             if len(rest) >= 2:
                 push(core4 + rest[:2])
 
-    maxLength = min(_MAX_SEQ_LENGTH, len(cards))
-    for size in range(MIN_STRAIGHT, maxLength + 1):
-        for window in seqWindows(size):
-            ranks = [naturalRankOfSeq(value) for value in window]
-            push(_pickSequence(cards, level, ranks))
-            for suit in SUITS:
-                push(_pickSequence(cards, level, ranks, suit))
+    # 顺子/同花顺恰好 5 张：每个点数窗口展开全部牌实例组合，重复点数的
+    # 不同花色各是一条独立候选，前端整理态才能逐条切换出牌（07 §3.3）。
+    for window in seqWindows(MIN_STRAIGHT):
+        ranks = [naturalRankOfSeq(value) for value in window]
+        for selection in _iterSequenceSelections(cards, level, ranks):
+            push(selection)
+        for suit in SUITS:
+            for selection in _iterSequenceSelections(cards, level, ranks, suit):
+                push(selection)
 
     for windowLength, multiplicity in ((3, 2), (2, 3)):
         for window in seqWindows(windowLength):
@@ -188,6 +191,44 @@ def _power(rank: int, level: int) -> int:
     from game.families.guandan.patterns import powerRank
 
     return powerRank(rank, level)
+
+
+def _iterSequenceSelections(cards, level: int, ranks, suit: str | None = None):
+    """枚举一个顺子点窗口的全部牌实例组合：每个点数取一张，缺口用逢人配补。
+
+    与 `_pickSequence` 不同：后者每个点数只取一张代表，这里同点数的每张牌都会
+    展开，因此 `3♥4♠5♦6♥7♠`、`3♦4♥5♦6♥7♦` 等各自是一条独立候选。连对/钢板
+    仍用 `_pickSequence`（同点数需要两张，展开会误导为顺子候选）。
+    """
+    pool: dict[int, list] = {}
+    wilds: list = []
+    for card in cards:
+        if isWildCard(card, level):
+            wilds.append(card)
+            continue
+        if isJoker(card):
+            continue
+        if suit is not None and card.suit != suit:
+            continue
+        pool.setdefault(int(card.rank), []).append(card)
+
+    options: list[list] = []
+    for rank in ranks:
+        bucket = pool.get(int(rank))
+        options.append(bucket if bucket else wilds)
+    if any(not option for option in options):
+        return
+
+    seen: set[tuple] = set()
+    for combo in product(*options):
+        ids = tuple(card.id for card in combo)
+        if len(set(ids)) != len(ids):
+            continue  # 同一张逢人配不能补两个缺口
+        key = tuple(sorted(ids))
+        if key in seen:
+            continue
+        seen.add(key)
+        yield list(combo)
 
 
 def _pickSequence(cards, level: int, ranks, suit: str | None = None):

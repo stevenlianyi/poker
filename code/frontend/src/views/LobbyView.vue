@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowRight,
@@ -112,6 +112,33 @@ async function loadRooms(): Promise<void> {
   }
 }
 
+/** 与 majiang 一致：大厅每 30 秒自动刷新牌桌列表；页面隐藏时暂停，回到页面立即补一次 */
+const AUTO_REFRESH_MS = 30_000
+let refreshTimer: ReturnType<typeof setInterval> | null = null
+
+function stopAutoRefresh(): void {
+  if (refreshTimer !== null) {
+    window.clearInterval(refreshTimer)
+    refreshTimer = null
+  }
+}
+
+function startAutoRefresh(): void {
+  stopAutoRefresh()
+  refreshTimer = window.setInterval(() => {
+    if (!document.hidden) void loadRooms()
+  }, AUTO_REFRESH_MS)
+}
+
+function onVisibilityChange(): void {
+  if (document.hidden) {
+    stopAutoRefresh()
+  } else {
+    void loadRooms()
+    startAutoRefresh()
+  }
+}
+
 async function loadStats(): Promise<void> {
   stats.value = null
   if (!groupCode.value) return
@@ -182,6 +209,13 @@ onMounted(() => {
   }
   void loadRooms()
   void loadStats()
+  startAutoRefresh()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onUnmounted(() => {
+  stopAutoRefresh()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
 

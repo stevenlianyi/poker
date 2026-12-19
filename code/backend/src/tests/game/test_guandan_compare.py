@@ -75,13 +75,12 @@ def test_bomb_beats_any_normal_pattern() -> None:
     assert beats(bomb4, straight) is True
 
 
-def test_golden_39_straight_of_different_lengths_not_comparable() -> None:
+def test_golden_39_straight_is_exactly_five_cards() -> None:
     five = solve(cards("S7#0", "H8#0", "C9#0", "D10#0", "SJ#0"), LEVEL)
     six = solve(cards("S4#0", "H5#0", "C6#0", "D7#0", "S8#0", "H9#0"), LEVEL)
-    assert five.kind == six.kind == "straight"
-    assert (five.count, six.count) == (5, 6)
-    assert beats(six, five) is False
-    assert beats(five, six) is False
+    assert five.kind == "straight" and five.count == 5
+    # 竞技规则：顺子固定 5 张，6 张连续单张不是顺子（金用例 39 随之收敛）
+    assert six is None
 
 
 def test_same_point_first_play_wins() -> None:

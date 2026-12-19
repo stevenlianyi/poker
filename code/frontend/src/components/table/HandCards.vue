@@ -9,7 +9,8 @@ import {
   HAND_COLUMN_VISIBLE_LIMIT,
   buildHandColumns,
   buildOrganizedHandColumns,
-  pickVisibleColumnIds
+  pickVisibleColumnIds,
+  straightVariantsFor
 } from '../../utils/handColumns'
 import type { HandColumn } from '../../utils/handColumns'
 import type { TrumpView, WildView } from '../../types'
@@ -26,8 +27,9 @@ import type { TrumpView, WildView } from '../../types'
  *   显示 `×N`（N＝列总张数），点击可展开整列逐张选；**任何情况下不丢总数**；
  * - 点击折叠态可见牌：整组本身是合法组合时切换同 `card_key` 全部副本；否则若
  *   服务端只给出单张动作（跟单牌拆对）则只切换一张；展开后仍逐张切换；
- * - 整理态（父组件按钮切换 `organized`）：只把顺子压成一列（`straightOrganize`
- *   仅掼蛋为真），拖拉机/连对仍按同点数竖列；收起全部展开列、保留选中，不发动作；
+ * - 整理态（父组件按钮切换 `organized`）：把恰好 5 张的顺子压成一列（`straightOrganize`
+ *   仅掼蛋为真），拖拉机/连对仍按同点数竖列；点顺子列整条选中，重复点同一列在
+ *   服务端 legal 的各花色组合间循环切换；收起全部展开列、保留选中，不发动作；
  * - 升级(双扣)：主牌 / 级牌金框，无主局王与级牌金框（05 §4.5.2）；
  * - 掼蛋：级牌金框，红桃级牌（逢人配）额外 `badge-wild` 金虚线「配」，
  *   **永远显示原牌**，代哪张由服务端事件播报；
@@ -241,6 +243,53 @@ const columns = computed<HandColumn[]>(() =>
   )
 )
 
+/** 整理态顺子列的可切换组合（服务端 legal 的具体牌实例；无 legal 时退化为列内代表牌） */
+const straightVariants = computed<Map<string, string[][]>>(() => {
+  const map = new Map<string, string[][]>()
+  if (!props.organized || !props.straightOrganize) return map
+  for (const column of columns.value) {
+    if (column.kind !== 'straight') continue
+    const variants = straightVariantsFor(column.ids, props.legalCardSets)
+    map.set(column.key, variants.length ? variants : [column.ids])
+  }
+  return map
+})
+
+/** 每列当前停在第几条组合；点击顺子列时循环推进 */
+const straightVariantIndex = ref<Record<string, number>>({})
+
+function columnIds(column: HandColumn): string[] {
+  if (column.kind !== 'straight') return column.ids
+  const variants = straightVariants.value.get(column.key) || [column.ids]
+  const index = straightVariantIndex.value[column.key]
+  // 尚未点击时展示整理出的代表牌；点过之后展示与选中保持同一组合
+  if (index === undefined) return column.ids
+  return variants[index % variants.length] || column.ids
+}
+
+/** 顺子列当前展示的牌不重复出现在普通列（组合切换时同步排除） */
+const displayedStraightIds = computed<Set<string>>(() => {
+  const set = new Set<string>()
+  if (!props.organized || !props.straightOrganize) return set
+  for (const column of columns.value) {
+    if (column.kind !== 'straight') continue
+    for (const id of columnIds(column)) set.add(id)
+  }
+  return set
+})
+
+/** 渲染用列：顺子列展示当前组合，普通列剔除已被顺子列占用的牌 */
+const resolvedColumns = computed<HandColumn[]>(() => {
+  if (!props.organized || !props.straightOrganize) return columns.value
+  return columns.value
+    .map((column) => {
+      if (column.kind === 'straight') return { ...column, ids: columnIds(column) }
+      const ids = column.ids.filter((id) => !displayedStraightIds.value.has(id))
+      return ids.length === column.ids.length ? column : { ...column, ids }
+    })
+    .filter((column) => column.ids.length > 0)
+})
+
 const columnOrder = computed(() => {
   const map = new Map<string, number>()
   columns.value.forEach((column, index) => map.set(column.key, index))
@@ -275,7 +324,7 @@ const handStyle = computed(() => ({
  * 压到最小仍放不下时按列折两行，仍不横向滚动。
  */
 const columnRows = computed<ColumnRow[]>(() => {
-  const list = columns.value
+  const list = resolvedColumns.value
   if (!list.length) return []
   const width = cardWidthPx.value
   const available = containerWidth.value
@@ -407,6 +456,35 @@ function dimCard(id: string): boolean {
   return dimEnabled.value && !playableSet.value.has(id)
 }
 
+/** 顺子列按牌实例选中/高亮；普通列仍按 card_key 整组（拆对跟单除外） */
+function cardSelected(column: HandColumn, id: string): boolean {
+  if (columnExpanded(column) || column.kind === 'straight') return isSelected(id)
+  return keySelected(cardKeyOf(id))
+}
+
+function cardDimmed(column: HandColumn, id: string): boolean {
+  if (columnExpanded(column) || column.kind === 'straight') return dimCard(id)
+  return keyDimmed(cardKeyOf(id))
+}
+
+/** 折叠态点顺子列：循环切换到下一条合法组合并整条选中；普通列维持原逻辑 */
+function onCardClick(column: HandColumn, id: string): void {
+  if (!props.interactive) return
+  if (columnExpanded(column)) {
+    toggleCard(id)
+    return
+  }
+  if (column.kind === 'straight') {
+    const variants = straightVariants.value.get(column.key) || [column.ids]
+    const current = straightVariantIndex.value[column.key] ?? -1
+    const next = (current + 1) % variants.length
+    straightVariantIndex.value = { ...straightVariantIndex.value, [column.key]: next }
+    emit('update:selected', [...variants[next]])
+    return
+  }
+  toggleKey(cardKeyOf(id))
+}
+
 function dealStyle(index: number): Record<string, string> | undefined {
   if (!props.dealing) return undefined
   return { animationDelay: `${Math.min(index * 45, 500)}ms` }
@@ -481,11 +559,12 @@ watch(
   }
 )
 
-/** 进入/退出整理态：只收起展开列、丢弃已不在手牌的选中 ID，不碰排序/牌 ID/动作 */
+/** 进入/退出整理态：收起展开列、重置顺子组合游标、丢弃已不在手牌的选中 ID */
 watch(
   () => props.organized,
   () => {
     expanded.value = []
+    straightVariantIndex.value = {}
     const hand = new Set(props.cards)
     const next = props.selected.filter((id) => hand.has(id))
     if (next.length !== props.selected.length) emit('update:selected', next)
@@ -565,21 +644,21 @@ watch(
               class="hand-card-btn hand-column-card"
               :class="interactive ? 'hand-card-live' : 'hand-card-static'"
               :style="cardStyle(cardIndex, columnIndex)"
-              :aria-pressed="columnExpanded(column) ? isSelected(id) : keySelected(cardKeyOf(id))"
+              :aria-pressed="cardSelected(column, id)"
               :aria-label="cardButtonLabel(id, column.ids.length)"
-              @click="columnExpanded(column) ? toggleCard(id) : toggleKey(cardKeyOf(id))"
+              @click="onCardClick(column, id)"
             >
               <CardFace
                 :card-key="id"
                 :width="cardWidthPx"
-                :selected="columnExpanded(column) ? isSelected(id) : keySelected(cardKeyOf(id))"
+                :selected="cardSelected(column, id)"
                 :dim="false"
                 :gold="isGold(cardKeyOf(id))"
                 eager
               >
                 <!-- 不可用牌：不透明暗色遮罩（不降整卡 opacity，叠放时下层牌面不透出） -->
                 <span
-                  v-if="columnExpanded(column) ? dimCard(id) : keyDimmed(cardKeyOf(id))"
+                  v-if="cardDimmed(column, id)"
                   class="hand-card-dim absolute inset-0 rounded-[5px]"
                   aria-hidden="true"
                 />

@@ -30,8 +30,10 @@ export interface HandColumn {
 /** 同一竖列最多渲染的牌面数（05 §4.5.4） */
 export const HAND_COLUMN_VISIBLE_LIMIT = 5
 
-/** 顺子至少 5 张（07 §3.3：掼蛋≥5 张连续单牌） */
-export const HAND_STRAIGHT_MIN_LENGTH = 5
+/** 顺子恰好 5 张（竞技掼蛋规则：五个牌点相邻的单张，不多不少） */
+export const HAND_STRAIGHT_LENGTH = 5
+/** 兼容旧引用 */
+export const HAND_STRAIGHT_MIN_LENGTH = HAND_STRAIGHT_LENGTH
 
 /**
  * 排序分段的列键：
@@ -155,7 +157,8 @@ export function buildOrganizedHandColumns(
     return ids
   }
 
-  // 普通点数段 2..14（A 作最大）：每个点数取一张，整段成一条竖列
+  // 普通点数段 2..14（A 作最大）：每个点数取一张，恰好 5 张成一条竖列；
+  // 连续段超过 5 张时取最低的 5 张，余下点回普通列（竞技规则顺子固定 5 张）。
   let value = 2
   while (value <= 14) {
     if (!byValue.get(value)?.length) {
@@ -164,19 +167,18 @@ export function buildOrganizedHandColumns(
     }
     let end = value
     while (end + 1 <= 14 && byValue.get(end + 1)?.length) end += 1
-    if (end - value + 1 >= HAND_STRAIGHT_MIN_LENGTH) {
-      const values = Array.from({ length: end - value + 1 }, (_, index) => value + index)
+    if (end - value + 1 >= HAND_STRAIGHT_LENGTH) {
+      const values = Array.from({ length: HAND_STRAIGHT_LENGTH }, (_, index) => value + index)
       straightGroups.push({ values, ids: take(values) })
+      value += HAND_STRAIGHT_LENGTH
+    } else {
+      value = end + 1
     }
-    value = end + 1
   }
 
-  // A 作最小（A2345…）：只用剩余牌，避免同一张 A 同时当 1 和 14
+  // A 作最小（A2345）：只用剩余牌，避免同一张 A 同时当 1 和 14
   if (byValue.get(14)?.length && [2, 3, 4, 5].every((item) => byValue.get(item)?.length)) {
-    let end = 5
-    while (end + 1 <= 13 && byValue.get(end + 1)?.length) end += 1
-    const values = Array.from({ length: end }, (_, index) => index + 1)
-    straightGroups.push({ values, ids: take(values) })
+    straightGroups.push({ values: [1, 2, 3, 4, 5], ids: take([1, 2, 3, 4, 5]) })
   }
 
   if (!straightGroups.length) return buildHandColumns(cards, mode, view)
@@ -207,6 +209,30 @@ export function buildOrganizedHandColumns(
   }))
   anchored.sort((left, right) => left.anchor - right.anchor)
   return anchored.map((item) => item.column)
+}
+
+/**
+ * 整理态顺子列的可切换组合：从服务端 `legal` 里挑出与列同点数构成、且恰好
+ * 5 张的组合。只按点数签名匹配（前端不推断牌型合法性），每个组合都是可直接
+ * 提交的具体牌实例；同点数不同花色的重复牌因此各成一条可切换组合。
+ */
+export function straightVariantsFor(ids: string[], legalCardSets: string[][]): string[][] {
+  const signature = (list: string[]): string =>
+    list
+      .map((id) => cardInfo(splitCardKey(id).key).rank)
+      .sort((left, right) => left - right)
+      .join(',')
+  const want = signature(ids)
+  const seen = new Set<string>()
+  const result: string[][] = []
+  for (const set of legalCardSets) {
+    if (set.length !== ids.length || signature(set) !== want) continue
+    const key = [...set].sort().join(',')
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push([...set])
+  }
+  return result
 }
 
 /**

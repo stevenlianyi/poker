@@ -216,3 +216,33 @@ describe('LobbyView 有群回归', () => {
     wrapper.unmount()
   })
 })
+
+describe('LobbyView 大厅自动刷新', () => {
+  it('每 30 秒刷新牌桌，页面隐藏暂停、回到页面补一次、卸载后停止', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { wrapper } = await mountLobby([GROUP])
+      expect(api.listRooms).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(api.listRooms).toHaveBeenCalledTimes(2)
+
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(90_000)
+      expect(api.listRooms).toHaveBeenCalledTimes(2)
+
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(api.listRooms).toHaveBeenCalledTimes(3)
+
+      wrapper.unmount()
+      await vi.advanceTimersByTimeAsync(90_000)
+      expect(api.listRooms).toHaveBeenCalledTimes(3)
+    } finally {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+      vi.useRealTimers()
+    }
+  })
+})

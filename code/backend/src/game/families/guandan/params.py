@@ -1,6 +1,7 @@
 """掼蛋 的参数 schema 与跨字段冲突（03 §2.6、§3.1；语义见 07 §3）。
 
-`straight_min_length` 固定在 `scoring` 里而不是参数（03 §2.6），防止出现「4 张顺子」。
+`straight_min_length` 固定在 `scoring` 里而不是参数（03 §2.6）；竞技规则下顺子恰好
+5 张，判定与枚举均以 `patterns.MIN_STRAIGHT` 为准，防止出现「4 张顺子」或长顺子。
 副数与出牌限时为 room-scope，可在开桌时覆盖；掼蛋副数白名单仅 2。
 `pass_ace_requires=double_down` 是 07 §3.7 的开关值，默认不启用（默认 `not_last`）。
 """
