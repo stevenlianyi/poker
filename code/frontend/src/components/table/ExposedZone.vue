@@ -91,6 +91,8 @@ interface Zone {
   occupied: boolean
   isTurn: boolean
   dimCount: number
+  /** 掼蛋接风：该席是接风领出位（新一墩首手尚未打出） */
+  relay: boolean
   /** 本轮已过（掼蛋）：只显示 `.exposed-pass`「过」 */
   passed: boolean
   /** 本轮最后一次出牌（已过座位为空，不显示其更早出牌） */
@@ -204,6 +206,9 @@ const activeTrick = computed<TrickView | null>(() => {
   return props.lastTrick || null
 })
 
+/** 专属行/底牌等直出 CardFace 的小牌同样按角标模式（≥56px 才用整张牌面） */
+const cornerCards = computed(() => props.cardWidth < 56)
+
 const zones = computed<Zone[]>(() => {
   const base = props.lookSeat === null || props.lookSeat === undefined ? 0 : props.lookSeat
   const order = [
@@ -215,6 +220,10 @@ const zones = computed<Zone[]>(() => {
   const trick = activeTrick.value
   const plays = trick?.plays || []
   const passedSeats = new Set((trick?.passed || []).map((seat) => Number(seat)))
+  const relaySeat =
+    typeof props.trick?.relay_seat === 'number' && !((props.trick?.plays?.length || 0) > 0)
+      ? Number(props.trick?.relay_seat)
+      : null
   const lastPlay = plays.length ? plays[plays.length - 1] : null
   const lastCard = lastPlay?.cards?.length ? lastPlay.cards[lastPlay.cards.length - 1] : null
 
@@ -265,6 +274,7 @@ const zones = computed<Zone[]>(() => {
       name,
       occupied,
       isTurn: props.turn === slot.seat,
+      relay: relaySeat !== null && relaySeat === slot.seat,
       dimCount: seatView?.reveal?.dim || 0,
       passed,
       playCards: cards.map((card) => ({
@@ -368,6 +378,7 @@ const hasCompactGroups = computed(
       >
         <p class="exposed-label" :title="`${roleOf(zone)} · ${zone.name}`">
           <span class="truncate">{{ zone.name }}</span>
+          <span v-if="zone.relay" class="exposed-counts exposed-relay">· 接风</span>
           <span v-if="zone.passed" class="exposed-counts">· 过</span>
           <span v-else-if="zone.playCards.length" class="exposed-counts">
             · 本轮出 {{ zone.playCards.length }} 张
@@ -414,6 +425,7 @@ const hasCompactGroups = computed(
                 :card-key="item.card"
                 :width="cardWidth"
                 :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
+                :corner="cornerCards"
               />
               <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">
                 <CardBadge

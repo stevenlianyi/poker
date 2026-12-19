@@ -487,6 +487,8 @@ export interface TrickView {
   points?: number
   /** 掼蛋：本轮已过牌座位（当前墩 `trick.passed` / 最近一墩 `last_trick.passed`） */
   passed?: number[]
+  /** 掼蛋：接风领出座位（新一墩尚未有人出牌时有效；领出落牌后为 null） */
+  relay_seat?: number | null
 }
 
 /** 摊牌区里的分牌（05 §4.5.5）：牌面 + 收到者座位 + 基础分（07 §2.3 / §1.1） */

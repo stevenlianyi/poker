@@ -393,6 +393,13 @@ export const useGameStore = defineStore('game', () => {
   /** 升级(双扣)：扣底动作（只给庄家，`count` 是必须扣回的张数） */
   const legalBury = computed(() => legal.value.filter((item) => item.action === 'bury_bottom'))
   const trick = computed<TrickView | null>(() => snapshot.value?.trick || null)
+  /** 掼蛋接风领出座位：只在新一墩尚未有人出牌时有效（`trick.relay_seat`） */
+  const relaySeat = computed<number | null>(() => {
+    const current = trick.value
+    if (!current || (current.plays?.length || 0) > 0) return null
+    const value = current.relay_seat
+    return typeof value === 'number' ? value : null
+  })
   /** 摊牌区数据：按席位已打出 / 已收 + 分牌归属（05 §4.5.5，服务端公开字段） */
   const exposed = computed<ExposedView>(() => snapshot.value?.exposed || emptyExposed())
   const reveal = computed(() => snapshot.value?.reveal || null)
@@ -638,12 +645,15 @@ export const useGameStore = defineStore('game', () => {
         view.sub_phase = data.sub_phase === undefined ? view.sub_phase : (data.sub_phase as string | null)
         view.deadline = typeof data.deadline === 'number' ? data.deadline : null
         if (!silent && view.turn === selfSeat.value && view.turn !== null) {
+          const relay = view.phase === 'play' && view.trick?.relay_seat === selfSeat.value
           const hint =
             view.phase === 'reveal'
               ? '轮到你亮牌'
-              : view.sub_phase === 'lead'
-                ? '轮到你领出 · 本轮先出'
-                : '轮到你出牌'
+              : relay
+                ? '轮到你接风领出'
+                : view.sub_phase === 'lead'
+                  ? '轮到你领出 · 本轮先出'
+                  : '轮到你出牌'
           flash(hint, 'action')
         }
         requestRefresh()
@@ -715,6 +725,8 @@ export const useGameStore = defineStore('game', () => {
           current.plays = [...current.plays.filter((item) => item.seat !== seatNo), { seat: seatNo, cards }]
           // 掼蛋：任一出牌都会开启新一轮跟牌，之前本轮已过标记清零（07 §3.2/§3.10）
           current.passed = []
+          // 接风领出已经落牌，提示随之结束
+          current.relay_seat = null
           if (current.lead_seat === null || current.lead_seat === undefined) current.lead_seat = seatNo
           view.trick = current
           accumulatePlayed(seatNo, cards)
@@ -785,13 +797,14 @@ export const useGameStore = defineStore('game', () => {
         view.trick = {
           trick_no: Number(data.trick_no || 0) + 1,
           lead_seat: nextLead,
+          relay_seat: data.relay ? nextLead : null,
           plays: [],
           passed: []
         }
         // 掼蛋接风：服务端已定下一手领出人，这里只播报（07 §3.8）
         if (data.relay && !silent) {
           const nextLead = data.next_lead_seat === undefined ? null : Number(data.next_lead_seat)
-          flash(`${seatName(nextLead)} 接风领出`, 'info')
+          flash(`${seatName(nextLead)} 接风`, 'win')
         }
         requestRefresh()
         break
@@ -1347,6 +1360,7 @@ export const useGameStore = defineStore('game', () => {
     canBid,
     trumpDeclaration,
     trick,
+    relaySeat,
     recentTrick,
     exposed,
     reveal,

@@ -29,7 +29,10 @@ __all__ = ["SNAPSHOT_SCHEMA_VERSION", "buildSnapshot", "roomView", "seatView", "
 # BID 阶段 `turn=null`、`legal` 按未提交座位下发；`last_trick` 等旧字段保留不删
 # v7（v0.3.3）：`legal.actions` 新增「任选 N 张」出牌动作（`cards=[]` + `count=N`），
 # 用于升级(双扣)完全缺门跟牌时放开整手牌选择；旧动作形状不变
-SNAPSHOT_SCHEMA_VERSION = 7
+# v8（v0.3.6）：`seats[]` 透传引擎的 `rank` / `report`（掼蛋本局名次与报牌，
+# 供「已出完」标记/报牌徽标）；`trick` 增加 `relay_seat`（掼蛋接风领出座位，
+# 刷新/重连后仍能显示「xx 接风」）；均为只增字段
+SNAPSHOT_SCHEMA_VERSION = 8
 
 
 def _ruleBrief(actor) -> dict:
@@ -99,6 +102,8 @@ def seatView(actor, seat: int, lookSeat: int | None, engineSeats: list | None = 
             "bright_cards": [],
             "round_score": 0,
             "total_score": 0,
+            "rank": 0,
+            "report": False,
             "spectator_count": 0,
         }
     return {
@@ -116,6 +121,9 @@ def seatView(actor, seat: int, lookSeat: int | None, engineSeats: list | None = 
         "bright_cards": list(info.get("bright_cards") or []),
         "round_score": int(info.get("round_score") or 0),
         "total_score": int(info.get("total_score") or 0),
+        # 掼蛋：1=上游/2=二游/3=三游/4=下游，0=未出完；report=是否已报牌
+        "rank": int(info.get("rank") or 0),
+        "report": bool(info.get("report")),
         "spectator_count": actor.viewerCountOf(slot.login_id),
     }
 

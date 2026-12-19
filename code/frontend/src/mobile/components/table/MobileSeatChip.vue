@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { CheckCircle2, Crown, Timer, UserRound, WifiOff } from 'lucide-vue-next'
 
 import type { SeatView } from '../../../types'
+import { finishedRankLabel } from '../../../utils/cards'
 
 /**
  * 手机牌桌的座位小条（05 §4.9）。
@@ -46,6 +47,7 @@ const initial = computed(() => (props.seat.display_name || '?').slice(0, 1))
 const total = computed(() => props.seat.total_score || 0)
 const urgent = computed(() => props.secondsLeft !== null && props.secondsLeft <= 5)
 const side = computed(() => props.layout === 'side')
+const rankLabel = computed(() => finishedRankLabel(props.seat.rank))
 
 const ariaLabel = computed(() => {
   if (!occupied.value) return `座位 ${props.seat.seat + 1}：空座`
@@ -53,6 +55,7 @@ const ariaLabel = computed(() => {
   if (props.isTurn) parts.push('轮到他出牌')
   if (!props.seat.connected) parts.push('已断线')
   if (props.isDealer) parts.push(props.dealerLabel)
+  if (rankLabel.value) parts.push(`已出完，${rankLabel.value}`)
   return parts.join('，')
 })
 
@@ -89,6 +92,7 @@ function pick(): void {
       </span>
       <span v-else-if="canPick" class="text-[9px] leading-none text-gold-200">点击</span>
       <span v-if="isDealer" class="m-seat-badge m-seat-badge-dealer">{{ dealerLabel }}</span>
+      <span v-if="rankLabel" class="m-seat-badge m-seat-badge-rank">{{ rankLabel }}</span>
       <span v-if="occupied && !seat.connected" class="m-seat-badge m-seat-badge-offline">
         <WifiOff class="h-2 w-2" />断线
       </span>
@@ -109,6 +113,9 @@ function pick(): void {
           </span>
           <span v-if="showReady && seat.ready" class="m-seat-badge m-seat-badge-ready">
             <CheckCircle2 class="h-2 w-2" />已准备
+          </span>
+          <span v-if="rankLabel" class="m-seat-badge m-seat-badge-rank">
+            已出完·{{ rankLabel }}
           </span>
           <span v-if="occupied && !seat.connected" class="m-seat-badge m-seat-badge-offline">
             <WifiOff class="h-2 w-2" />断线

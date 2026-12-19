@@ -14,7 +14,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from realtime import persist
 from realtime.room import RoomActor
-from realtime.snapshot import buildSnapshot
+from realtime.snapshot import buildSnapshot, seatView
 from tests.game.guandanFixture import snapshotOf
 
 
@@ -130,6 +130,8 @@ def test_start_deals_and_hides_hands(recorded) -> None:
     assert snapshot["round_no"] == 1
     assert len(snapshot["hand"]) == 27
     assert [seat["hand_count"] for seat in snapshot["seats"]] == [27, 27, 27, 27]
+    assert [seat["rank"] for seat in snapshot["seats"]] == [0, 0, 0, 0]
+    assert [seat["report"] for seat in snapshot["seats"]] == [False, False, False, False]
     assert snapshot["level_no"] == 2
     assert snapshot["wild"] == {
         "suit": "H",
@@ -145,6 +147,29 @@ def test_start_deals_and_hides_hands(recorded) -> None:
     spectator = buildSnapshot(actor, None, "viewer")
     assert spectator["hand"] == []
     assert spectator["legal"] == {"actions": []}
+
+
+def test_seat_view_passes_rank_and_report_from_engine() -> None:
+    """快照席位必须透传 rank/report（否则「已出完·上游」与报牌徽标永远不显示）。"""
+    actor = _actor()
+    try:
+        info = [
+            {
+                "hand_count": 0,
+                "rank": 1,
+                "report": False,
+                "team_no": 0,
+                "round_score": 0,
+                "total_score": 2,
+                "reveal": {"bright": 0, "dim": 0},
+                "bright_cards": [],
+            }
+        ]
+        view = seatView(actor, 0, 0, info)
+        assert view["rank"] == 1 and view["report"] is False
+        assert view["hand_count"] == 0 and view["occupied"] is True
+    finally:
+        actor.dispose()
 
 
 def test_round_plays_and_persists(recorded) -> None:

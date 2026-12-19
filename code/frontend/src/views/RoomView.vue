@@ -19,6 +19,7 @@ import { useAuthStore } from '../stores/auth'
 import { useGameStore } from '../stores/game'
 import type { LegalAction } from '../types'
 import type { HandSortMode } from '../utils/cards'
+import { finishedRankLabel } from '../utils/cards'
 
 /**
  * 牌桌（05 §4.5.1，参照 majiang）：一屏一张桌。
@@ -106,6 +107,7 @@ const canInteract = computed(() => {
 /** 轮到本人且本墩由本人领出时在名字下方持续提示；拱猪首引可出任意牌 */
 const leadHint = computed(() => {
   if (!game.isMyTurn || game.phase !== 'play' || game.subPhase !== 'lead') return ''
+  if (game.relaySeat !== null) return '轮到你接风领出 · 本轮先出'
   return isGongzhu.value ? '轮到你领出 · 可出任意牌' : '轮到你领出 · 本轮先出'
 })
 const playable = computed(() => [...game.playableCards])
@@ -154,6 +156,10 @@ const selfName = computed(() => selfSeatView.value?.display_name || (isSpectator
 const selfInitial = computed(() => (selfName.value || '?').slice(0, 1))
 const selfTotal = computed(() => selfSeatView.value?.total_score || 0)
 const selfRound = computed(() => selfSeatView.value?.round_score || 0)
+const selfRankLabel = computed(() => finishedRankLabel(selfSeatView.value?.rank))
+const emptyHandText = computed(() =>
+  selfRankLabel.value ? `已出完 · ${selfRankLabel.value}` : '暂无手牌'
+)
 const brightCount = computed(() => selfSeatView.value?.reveal?.bright || 0)
 const dimCount = computed(() => selfSeatView.value?.reveal?.dim || 0)
 const showSortChips = computed(() => Boolean(game.trump))
@@ -465,6 +471,7 @@ onBeforeUnmount(() => {
             <TrickArea
               :trick="game.trick"
               :last-trick="game.recentTrick"
+              :relay-seat="game.relaySeat"
               :seats="game.seats"
               :turn="game.turn"
               :phase="game.phase"
@@ -598,6 +605,13 @@ onBeforeUnmount(() => {
                 <span class="truncate">{{ selfName }}</span>
                 <span v-if="dealerSeat === anchorSeat" class="seat-badge seat-badge-dealer">{{ dealerLabel }}</span>
                 <span v-if="game.selfSeat === anchorSeat && isGroupOwner" class="seat-badge badge-group">群主</span>
+                <span
+                  v-if="selfRankLabel"
+                  class="seat-badge seat-badge-rank"
+                  :title="`已出完，本局名次：${selfRankLabel}`"
+                >
+                  已出完 · {{ selfRankLabel }}
+                </span>
                 <span v-if="isSpectator" class="text-[10px] text-gold-400/70">只读</span>
               </p>
               <p v-if="leadHint" class="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-gold-300">
@@ -677,13 +691,14 @@ onBeforeUnmount(() => {
             :dim-cards="game.dimCards"
             :playable="playable"
             :legal-card-sets="legalCardSets"
-            :interactive="!isSpectator"
+            :interactive="!isSpectator && (game.phase !== 'play' || canInteract)"
             :dealing="game.dealing"
             :deal-token="game.dealToken"
             :trump="game.trump"
             :wild="game.wild"
             :score-chips="isGongzhu"
             :show-header="false"
+            :empty-text="emptyHandText"
             :organized="handOrganized"
             :straight-organize="isGuandan"
             @update:sort-mode="sortMode = $event"
@@ -711,6 +726,7 @@ onBeforeUnmount(() => {
           :reason="game.actionError"
           :connection-detail="game.connectionDetail"
           :waiting-for="game.turnName"
+          :relay="game.relaySeat !== null"
           @act="act"
           @submit="submitPlay"
           @clear="clearSelection"

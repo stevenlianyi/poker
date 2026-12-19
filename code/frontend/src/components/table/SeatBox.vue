@@ -4,6 +4,7 @@ import { CheckCircle2, Crown, Eye, Timer, UserRound, WifiOff } from 'lucide-vue-
 
 import CardFace from '../CardFace.vue'
 import type { SeatView } from '../../types'
+import { finishedRankLabel } from '../../utils/cards'
 
 /**
  * 单个座位（05 §4.5.1）。
@@ -67,14 +68,7 @@ const dim = computed(() => props.seat.reveal?.dim || 0)
 const viewerCount = computed(() => props.seat.spectator_count || 0)
 
 /** 掼蛋：本局名次（服务端 `rank`，1=头游 4=末游；0=未出完） */
-const rankLabel = computed(() => {
-  const rank = Number(props.seat.rank || 0)
-  if (rank === 1) return '上游'
-  if (rank === 2) return '二游'
-  if (rank === 3) return '三游'
-  if (rank === 4) return '下游'
-  return ''
-})
+const rankLabel = computed(() => finishedRankLabel(props.seat.rank))
 /** 掼蛋：报牌（服务端 `report`，阈值由规则定，前端只显示徽标） */
 const reportLabel = computed(() => (props.seat.report ? `报 ${props.seat.hand_count}` : ''))
 
@@ -86,7 +80,7 @@ const ariaLabel = computed(() => {
   if (props.isTurn) parts.push('轮到他出牌')
   if (!props.seat.connected) parts.push('已断线')
   if (props.isDealer) parts.push('庄家')
-  if (rankLabel.value) parts.push(rankLabel.value)
+  if (rankLabel.value) parts.push(`已出完，${rankLabel.value}`)
   if (reportLabel.value) parts.push('已报牌')
   return parts.join('，')
 })
@@ -132,8 +126,12 @@ function pick(): void {
         <span v-if="seat.ready && position === 'top'" class="seat-badge seat-badge-ready">
           <CheckCircle2 class="h-2.5 w-2.5" />已准备
         </span>
-        <span v-if="rankLabel" class="seat-badge seat-badge-rank" :title="`本局名次：${rankLabel}`">
-          {{ rankLabel }}
+        <span
+          v-if="rankLabel"
+          class="seat-badge seat-badge-rank"
+          :title="`已出完，本局名次：${rankLabel}`"
+        >
+          已出完 · {{ rankLabel }}
         </span>
         <span v-if="reportLabel" class="seat-badge seat-badge-report" title="报牌：剩余张数已到报牌阈值">
           {{ reportLabel }}

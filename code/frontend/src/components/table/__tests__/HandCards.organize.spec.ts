@@ -96,10 +96,10 @@ describe('HandCards 整理牌交互（改正 #16）', () => {
     ])
     expect(wrapper.find('.hand-count').text()).toBe('×8')
 
-    // 折叠态点牌 = 选中同 card_key 的全部副本（黑桃9 两张）
+    // v0.3.5 后试玩修订：点哪张选哪张（同 card_key 副本不再联动）
     await wrapper.find('[data-card-id="S9#0"]').trigger('click')
     const selectedBefore = [...selected.value]
-    expect(selectedBefore).toEqual(['S9#0', 'S9#1'])
+    expect(selectedBefore).toEqual(['S9#0'])
     const selectionEmits = hand.emitted('update:selected')?.length || 0
 
     // 展开 ×8 列，显示全部 13 张
@@ -257,37 +257,71 @@ describe('HandCards 整理牌交互（改正 #16）', () => {
   })
 })
 
-describe('折叠态拆对选牌（跟单牌只出一张）', () => {
-  it('服务端只给出单张动作时，点击对子列只选一张', async () => {
+describe('竖列按张选牌（同点数 1..N 张，v0.3.5 后试玩修订）', () => {
+  it('点哪张选哪张：同 card_key 的两张副本不再联动', async () => {
     const { wrapper, selected } = mountHarness({
       cards: ['H9#0', 'H9#1', 'S3#0'],
-      sortMode: 'suit',
-      legalCardSets: [['H9#0'], ['H9#1'], ['S3#0']]
-    })
-    await wrapper.find('[data-card-id="H9#0"]').trigger('click')
-    expect(selected.value).toHaveLength(1)
-    expect(['H9#0', 'H9#1']).toContain(selected.value[0])
-    wrapper.unmount()
-  })
-
-  it('服务端给出整组对子动作时，点击对子列仍选两张', async () => {
-    const { wrapper, selected } = mountHarness({
-      cards: ['H9#0', 'H9#1', 'S3#0'],
-      sortMode: 'suit',
-      legalCardSets: [['H9#0', 'H9#1']]
-    })
-    await wrapper.find('[data-card-id="H9#0"]').trigger('click')
-    expect([...selected.value].sort()).toEqual(['H9#0', 'H9#1'])
-    wrapper.unmount()
-  })
-
-  it('未传合法组合时维持整组选中（兼容旧调用）', async () => {
-    const { wrapper, selected } = mountHarness({
-      cards: ['H9#0', 'H9#1'],
       sortMode: 'suit'
     })
     await wrapper.find('[data-card-id="H9#0"]').trigger('click')
+    expect(selected.value).toEqual(['H9#0'])
+    await wrapper.find('[data-card-id="H9#1"]').trigger('click')
     expect([...selected.value].sort()).toEqual(['H9#0', 'H9#1'])
+    await wrapper.find('[data-card-id="H9#0"]').trigger('click')
+    expect(selected.value).toEqual(['H9#1'])
+    wrapper.unmount()
+  })
+
+  it('三张 9 竖列可选 1 张、2 张、3 张（任意一对都能选中）', async () => {
+    const { wrapper, selected } = mountHarness({
+      cards: ['S9#0', 'S9#1', 'D9#0'],
+      sortMode: 'rank'
+    })
+    const ids = ['S9#0', 'S9#1', 'D9#0']
+    for (let index = 0; index < ids.length; index += 1) {
+      await wrapper.find(`[data-card-id="${ids[index]}"]`).trigger('click')
+      expect(selected.value).toHaveLength(index + 1)
+    }
+    // 取消其中一张，仍可留下任意一对
+    await wrapper.find('[data-card-id="S9#0"]').trigger('click')
+    expect([...selected.value].sort()).toEqual(['D9#0', 'S9#1'])
+    wrapper.unmount()
+  })
+
+  it('五张 9 竖列可从上面逐张选 1..5 张', async () => {
+    const cards = ['S9#0', 'S9#1', 'H9#0', 'H9#1', 'C9#0']
+    const { wrapper, selected } = mountHarness({ cards, sortMode: 'rank' })
+    for (let index = 0; index < cards.length; index += 1) {
+      await wrapper.find(`[data-card-id="${cards[index]}"]`).trigger('click')
+      expect(selected.value).toHaveLength(index + 1)
+    }
+    wrapper.unmount()
+  })
+
+  it('整理态：顺子列里的 9 不再与同点数竖列的 9 联动，竖列可单独选出一对', async () => {
+    const cards = ['S6#0', 'H7#0', 'C8#0', 'S9#0', 'D10#0', 'S9#1', 'D9#0']
+    const { wrapper, selected } = mountHarness({
+      cards,
+      sortMode: 'rank',
+      straightOrganize: true,
+      showHeader: false
+    })
+    await wrapper.find('button.organize-btn').trigger('click')
+    await nextTick()
+    const straight = wrapper.find('[data-column-kind="straight"]')
+    expect(straight.exists()).toBe(true)
+    expect(columnCardIds(wrapper, 'straight')[0]).toContain('S9#0')
+    const normalNineColumn = wrapper.find('[data-column-kind="normal"]')
+    expect(normalNineColumn.findAll('[data-card-id]').map((card) => card.attributes('data-card-id')).sort()).toEqual([
+      'D9#0',
+      'S9#1'
+    ])
+
+    await wrapper.find('[data-card-id="S9#1"]').trigger('click')
+    expect(selected.value).toEqual(['S9#1'])
+    expect(selected.value).not.toContain('S9#0')
+    await wrapper.find('[data-card-id="D9#0"]').trigger('click')
+    expect([...selected.value].sort()).toEqual(['D9#0', 'S9#1'])
     wrapper.unmount()
   })
 })

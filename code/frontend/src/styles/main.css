@@ -727,6 +727,10 @@
   .trick-phase {
     color: rgba(168, 191, 180, 0.65);
   }
+  .trick-phase-relay {
+    color: #e8cb92;
+    font-weight: 600;
+  }
   .trick-last {
     display: inline-flex;
     align-items: center;
@@ -799,6 +803,10 @@
   .exposed-counts {
     flex-shrink: 0;
     color: rgba(168, 191, 180, 0.5);
+  }
+  .exposed-relay {
+    color: #e8cb92;
+    font-weight: 600;
   }
   .exposed-cards {
     display: flex;

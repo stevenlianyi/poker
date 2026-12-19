@@ -62,6 +62,14 @@ function render(props: Record<string, unknown>): Promise<string> {
 }
 
 describe('U3 ExposedZone：只显示最后一轮', () => {
+  it('掼蛋接风：新一墩首手未出时在接风领出位的昵称旁显示「· 接风」', async () => {
+    const html = await render({
+      trick: trick({ trick_no: 8, lead_seat: 1, relay_seat: 1, plays: [], passed: [] })
+    })
+    expect(html).toContain('· 接风')
+    expect(html).toContain('exposed-relay')
+  })
+
   it('当前墩有动作时显示当前墩，而不是上一墩', async () => {
     const html = await render({
       trick: trick({
@@ -77,6 +85,16 @@ describe('U3 ExposedZone：只显示最后一轮', () => {
     expect(html).toContain('黑桃3')
     expect(html).not.toContain('红桃9')
     expect(html).toContain('本轮出 1 张')
+  })
+
+  it('摊牌小牌自动走左上 1/4 角标模式', async () => {
+    const html = await render({
+      trick: trick({
+        trick_no: 2,
+        plays: [{ seat: 1, cards: ['S3#0'] }]
+      })
+    })
+    expect(html).toContain('w-[200%]')
   })
 
   it('当前墩为空时退回最近一墩（lastTrick）', async () => {

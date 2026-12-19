@@ -30,6 +30,8 @@ const props = withDefaults(
     connectionDetail?: string
     /** 当前轮到出牌的玩家昵称（服务端 `turn` 座位），用来说明在等谁 */
     waitingFor?: string
+    /** 掼蛋接风：当前轮到的是接风领出位（新一墩首手尚未打出） */
+    relay?: boolean
   }>(),
   {
     selected: () => [],
@@ -41,7 +43,8 @@ const props = withDefaults(
     bidSubmitted: false,
     reason: '',
     connectionDetail: '',
-    waitingFor: ''
+    waitingFor: '',
+    relay: false
   }
 )
 
@@ -120,7 +123,9 @@ const canSubmit = computed(() => props.interactive && Boolean(matched.value) && 
 const submitLabel = computed(() => matched.value?.label || '出牌')
 /** 未轮到自己时的等待文案：出牌阶段有名字就点名，其它阶段保持原来的兜底 */
 const waitText = computed(() =>
-  props.phase === 'play' && props.waitingFor ? `等待 ${props.waitingFor} 出牌` : '等待其他玩家'
+  props.phase === 'play' && props.waitingFor
+    ? `等待 ${props.waitingFor} ${props.relay ? '接风领出' : '出牌'}`
+    : '等待其他玩家'
 )
 
 const reasonLine = computed(() => {
@@ -162,10 +167,18 @@ const reasonLine = computed(() => {
         if (!props.selected.length) return `缺门：可任选 ${need} 张牌（全主牌结构够可毙）`
         if (props.selected.length !== need) return `需选 ${need} 张（已选 ${props.selected.length} 张）`
       }
-      if (!props.selected.length) return '轮到你出牌：点牌选择，再按「出牌」'
+      if (!props.selected.length) {
+        return props.relay
+          ? '轮到你接风领出：点牌选择，再按「出牌」'
+          : '轮到你出牌：点牌选择，再按「出牌」'
+      }
       return matched.value?.label || openPlay.value.label || '出牌'
     }
-    if (!props.selected.length) return '轮到你出牌：点牌选择，再按「出牌」'
+    if (!props.selected.length) {
+      return props.relay
+        ? '轮到你接风领出：点牌选择，再按「出牌」'
+        : '轮到你出牌：点牌选择，再按「出牌」'
+    }
     if (!matched.value) return '这组牌不在服务端给出的可出范围，换一张试试'
     return matched.value.label
   }
@@ -202,7 +215,7 @@ function actBury(item: LegalAction): void {
         <AlertCircle v-else-if="reason" class="h-3.5 w-3.5 shrink-0 text-amber-400" />
         <span class="min-w-0">{{ reasonLine }}</span>
       </p>
-      <p class="action-hint hidden text-[11px] text-ink-300/45 sm:block">
+      <p v-if="interactive" class="action-hint hidden text-[11px] text-ink-300/45 sm:block">
         ←→ 移动 · Space 选中 · Enter 出牌 · Esc 取消
       </p>
     </div>

@@ -20,6 +20,8 @@ const props = withDefaults(
     status?: string
     reveal?: RevealView | null
     lastTrickWinner?: number | null
+    /** 掼蛋接风领出座位（新一墩首手尚未打出时有效） */
+    relaySeat?: number | null
   }>(),
   {
     lastTrick: null,
@@ -27,7 +29,8 @@ const props = withDefaults(
     phase: '',
     status: 'waiting',
     reveal: null,
-    lastTrickWinner: null
+    lastTrickWinner: null,
+    relaySeat: null
   }
 )
 
@@ -48,7 +51,11 @@ const headText = computed(() => {
   }
   if (props.phase === 'tribute') return '贡牌阶段'
   if (props.phase === 'play') {
-    return plays.value.length ? '本墩进行中' : `${seatName(props.turn)} 首引`
+    if (plays.value.length) return '本墩进行中'
+    if (props.relaySeat !== null && props.relaySeat !== undefined) {
+      return `${seatName(props.relaySeat)} 接风领出`
+    }
+    return `${seatName(props.turn)} 首引`
   }
   return '等待开局'
 })
@@ -85,7 +92,7 @@ const lastTrickCards = computed(() =>
 <template>
   <div class="trick-bar">
     <span class="trick-no">第 {{ trick?.trick_no ?? 0 }} 墩</span>
-    <span class="trick-phase">{{ headText }}</span>
+    <span class="trick-phase" :class="relaySeat != null ? 'trick-phase-relay' : ''">{{ headText }}</span>
     <span v-if="settledTrick" class="trick-last">
       上一墩
       <span class="trick-last-winner">{{ winnerName }}</span>

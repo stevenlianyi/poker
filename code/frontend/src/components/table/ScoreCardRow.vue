@@ -62,6 +62,11 @@ const measuredCardWidth = ref(0)
 const effectiveCardWidth = computed(() =>
   props.cardWidth > 0 ? Math.max(44, props.cardWidth) : measuredCardWidth.value
 )
+/** 分牌行的小牌同样走左上 1/4 角标模式（默认 34/40px；手机 44px） */
+const cornerCards = computed(() => {
+  const width = props.cardWidth > 0 ? props.cardWidth : measuredCardWidth.value || 40
+  return width < 56
+})
 
 const layout = computed(() =>
   layoutScoreRow(
@@ -173,6 +178,7 @@ function ariaOf(item: ExposedScoreCard): string {
             :card-key="item.card"
             :width="cardWidth"
             :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
+            :corner="cornerCards"
           />
           <span
             v-if="brightSet.has(String(item.card))"

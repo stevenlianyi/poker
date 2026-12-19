@@ -12,6 +12,9 @@ import { FALLBACK_SKIN_CODE, cardAssetUrl, cardInfo } from '../utils/cards'
  *   回退后仍失败才走 CSS 牌面（05 §5.5）；内置皮肤本身就是兜底，不重复请求；
  * - 角标走默认插槽，是独立 DOM 节点，不参与缺图分支（05 §5.3 硬约束）；
  * - 宽度不小于 44px，横屏 667×375 也不压缩（05 §7）。
+ * - `corner`：小牌只显示牌面左上 1/4（同一 SVG 以 200% 从左上裁切），不新增角标图片；
+ *   点数/花色放大 2 倍，自定义皮肤同样生效。仅用于摊牌/回放/结算等只读小牌；
+ *   手牌竖列只露每张上沿，裁角会把花色藏到下一张后，手牌不启用。
  */
 const props = withDefaults(
   defineProps<{
@@ -31,6 +34,8 @@ const props = withDefaults(
     gold?: boolean
     /** 首屏手牌用 eager */
     eager?: boolean
+    /** 小牌角标模式：只显示左上 1/4（点数/花色放大），用于摊牌/回放/结算等只读小牌 */
+    corner?: boolean
   }>(),
   {
     skinCode: 'cc0-classic',
@@ -40,7 +45,8 @@ const props = withDefaults(
     selected: false,
     highlight: false,
     gold: false,
-    eager: false
+    eager: false,
+    corner: false
   }
 )
 
@@ -107,8 +113,11 @@ const shellClass = computed(() => [
       <!-- 缺图分支：CSS 牌面（05 §5.2） -->
       <div
         v-if="failed"
-        class="flex h-full w-full flex-col items-center justify-center gap-0.5 border border-gold-400/30 bg-cream-50"
-        :class="info.red ? 'text-vermilion-500' : 'text-ink-900'"
+        class="flex h-full w-full flex-col gap-0.5 border border-gold-400/30 bg-cream-50"
+        :class="[
+          info.red ? 'text-vermilion-500' : 'text-ink-900',
+          corner ? 'items-start justify-start p-0.5' : 'items-center justify-center'
+        ]"
       >
         <template v-if="info.isJoker">
           <span class="font-num text-[15px] font-bold leading-none sm:text-base">
@@ -132,7 +141,11 @@ const shellClass = computed(() => [
         v-else
         :src="src"
         alt=""
-        class="absolute inset-0 h-full w-full object-contain"
+        :class="
+          corner
+            ? 'absolute left-0 top-0 h-auto w-[200%] max-w-none'
+            : 'absolute inset-0 h-full w-full object-contain'
+        "
         :loading="eager ? 'eager' : 'lazy'"
         decoding="async"
         draggable="false"

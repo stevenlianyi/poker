@@ -76,7 +76,7 @@ def _settleEvent(events: list[dict]) -> dict:
 
 def _assertLastTrick(actor, engine, settled: dict) -> dict:
     snapshot = buildSnapshot(actor, 0, "u0")
-    assert snapshot["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 7
+    assert snapshot["schemaVersion"] == SNAPSHOT_SCHEMA_VERSION == 8
     last = snapshot["last_trick"]
     assert last is not None
     data = settled["data"]
@@ -112,7 +112,7 @@ def test_shuangkou_last_trick() -> None:
 
     initial = buildSnapshot(actor, 0, "u0")
     assert initial["last_trick"] is None
-    assert initial["schemaVersion"] == 7
+    assert initial["schemaVersion"] == 8
 
     _advanceShuangkouToPlay(engine)
     events: list[dict] = []

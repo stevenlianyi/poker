@@ -99,6 +99,8 @@ class GuandanRound:
     reports: dict = field(default_factory=dict)
     plays_made: int = 0
     passes_made: int = 0
+    # 接风：上一墩赢家已出完，下一墩由对家领出；下一墩首手打出后清空
+    relay_seat: int | None = None
     # 本局各席已打出的牌：摊牌区与重连补齐都用它（05 §4.5.5）
     played: list[list] = field(default_factory=list)
     # 最近一墩已结算的公开视图（04 §9.6，U3）；无已完成墩时为 None
@@ -458,6 +460,7 @@ class GuandanEngine(RuleEngine):
             "lead_pattern": (
                 rnd.lead_pattern.asDict() if rnd.lead_pattern is not None else None
             ),
+            "relay_seat": rnd.relay_seat,
             "plays": [
                 {
                     "seat": play["seat"],
@@ -803,6 +806,8 @@ class GuandanEngine(RuleEngine):
             rnd.lead_seat = seat
             rnd.lead_cards = list(cards)
             rnd.lead_pattern = pattern
+            # 接风领出已经落牌，提示到此结束
+            rnd.relay_seat = None
         rnd.plays.append({"seat": seat, "cards": list(cards), "pattern": pattern})
         rnd.played[seat].extend(cards)
         rnd.last_play = {"seat": seat, "cards": list(cards), "pattern": pattern}
@@ -917,6 +922,7 @@ class GuandanEngine(RuleEngine):
         rnd.lead_cards = []
         rnd.lead_pattern = None
         rnd.lead_seat = None
+        rnd.relay_seat = None
         rnd.passed = set()
         rnd.awaiting = set()
 
@@ -925,6 +931,7 @@ class GuandanEngine(RuleEngine):
             return events
 
         rnd.lead_seat = leadSeat
+        rnd.relay_seat = int(leadSeat) if relay else None
         rnd.turn = leadSeat
         events.append(self._turnEvent())
         return events

@@ -137,6 +137,12 @@ def test_relay_partner_leads_after_running_out() -> None:
         engine.apply(seat, {"action": "pass"})
     assert engine.currentTurn() == 2  # 接风：对家领出
     assert engine.round.lead_seat == 2
+    assert engine.round.relay_seat == 2
+    assert engine.public_state(0)["trick"]["relay_seat"] == 2
+    # 接风位真正打出下一手后，接风提示清除
+    _play(engine, 2, "S6#0")
+    assert engine.round.relay_seat is None
+    assert engine.public_state(0)["trick"]["relay_seat"] is None
 
 
 def test_double_down_ends_round_as_soon_as_partners_finish() -> None:

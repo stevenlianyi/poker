@@ -564,6 +564,12 @@ body {
   background: rgba(192, 57, 43, 0.16);
   color: #f8c3bf;
 }
+.m-seat-badge-rank {
+  border-color: rgba(201, 160, 99, 0.55);
+  background: rgba(201, 160, 99, 0.18);
+  color: #f6e6c3;
+  font-weight: 600;
+}
 .m-seat-timer {
   display: inline-flex;
   align-items: center;

@@ -143,6 +143,22 @@ export function rankOf(cardKey: string): number {
   return cardInfo(cardKey).rank
 }
 
+/** 掼蛋本局已出完名次（1..4）→ 徽标文案；0 / 无效返回空串 */
+export function finishedRankLabel(rank: number | null | undefined): string {
+  switch (Number(rank || 0)) {
+    case 1:
+      return '上游'
+    case 2:
+      return '二游'
+    case 3:
+      return '三游'
+    case 4:
+      return '下游'
+    default:
+      return ''
+  }
+}
+
 /** 同一花色内按 `♠♥♣♦` 排序用的序号（05 §4.5.4） */
 export function suitOrderOf(cardKey: string): number {
   const index = SUIT_ORDER.indexOf(cardInfo(cardKey).suit)

@@ -231,3 +231,35 @@ describe('任选提交 open 动作（掼蛋 / 升级甩牌）', () => {
     expect(wrapper.text()).toContain('三同张 黑桃6 红桃6 梅花6')
   })
 })
+
+describe('掼蛋接风提示', () => {
+  it('非本人接风领出位等待时点名「等待 X 接风领出」', () => {
+    const wrapper = mount(ActionBar, {
+      props: {
+        legal: [],
+        interactive: false,
+        connected: true,
+        phase: 'play',
+        waitingFor: '刘畅',
+        relay: true
+      }
+    })
+    expect(wrapper.text()).toContain('等待 刘畅 接风领出')
+    expect(wrapper.text()).not.toContain('Enter 出牌')
+    wrapper.unmount()
+  })
+
+  it('本人接风时提示「轮到你接风领出」', () => {
+    const wrapper = mount(ActionBar, {
+      props: {
+        legal: [PLAY],
+        interactive: true,
+        connected: true,
+        phase: 'play',
+        relay: true
+      }
+    })
+    expect(wrapper.text()).toContain('轮到你接风领出')
+    wrapper.unmount()
+  })
+})

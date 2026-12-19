@@ -17,7 +17,7 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 唯一权威版本号：前端 package.json 与登录页镜像此值（01 §12）
-VERSION = "0.3.5"
+VERSION = "0.3.6"
 
 # basicSettings.py -> config -> src -> backend，即 code/backend
 BACKEND_DIR = Path(__file__).resolve().parents[2]

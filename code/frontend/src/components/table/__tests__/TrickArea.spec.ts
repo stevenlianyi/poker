@@ -78,4 +78,14 @@ describe('U3 TrickArea 上一墩', () => {
     expect(html).toContain('玩家3')
     expect(html).toContain('收 1 张')
   })
+
+  it('掼蛋接风：下一墩首手未出时显示「X 接风领出」', async () => {
+    const html = await render({
+      trick: { trick_no: 8, lead_seat: 1, relay_seat: 1, plays: [] },
+      turn: 1,
+      relaySeat: 1
+    })
+    expect(html).toContain('玩家1 接风领出')
+    expect(html).not.toContain('玩家1 首引')
+  })
 })

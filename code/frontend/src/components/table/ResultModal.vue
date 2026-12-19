@@ -326,7 +326,7 @@ function scoreCardText(item: ScoreCardItem): string {
             class="flex flex-col items-center gap-0.5"
             :title="`${row.name} 收到 ${cardInfo(item.card).alt}（${scoreCardText(item)}）`"
           >
-            <CardFace :card-key="item.card" width-class="w-[22px]" dim />
+            <CardFace :card-key="item.card" width-class="w-[22px]" corner dim />
             <span class="text-[9px] leading-none text-ink-300/70">{{ scoreCardText(item) }}</span>
           </span>
         </div>

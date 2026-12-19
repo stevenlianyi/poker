@@ -276,9 +276,12 @@ describe('MobileRoomView 轮次等待提示', () => {
         hand_count: HAND.length
       }
     ]
-    const { wrapper } = await mountMobile('guandan', { turn: 3, seats })
+    const { wrapper, game } = await mountMobile('guandan', { turn: 3, seats })
+    game.connected = true
+    await nextTick()
     const bar = wrapper.findComponent(ActionBar)
     expect(bar.props('waitingFor')).toBe('柏瑞琴')
+    expect(wrapper.findComponent(HandCards).props('interactive')).toBe(false)
     wrapper.unmount()
   })
 })

@@ -143,6 +143,7 @@ function cardBadge(cardKey: string): { text: string; variant: 'trump' | 'wild' }
             <CardFace
               :card-key="card"
               width-class="w-11 sm:w-12"
+              corner
               :gold="Boolean(cardBadge(card))"
             >
               <CardBadge

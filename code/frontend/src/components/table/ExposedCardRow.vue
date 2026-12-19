@@ -53,6 +53,8 @@ const containerWidth = ref(0)
 const effectiveCardWidth = computed(() =>
   props.cardWidth > 0 ? Math.max(44, props.cardWidth) : 40
 )
+/** 小牌只露左上 1/4（当前摊牌 40/44px 全走角标模式；≥56px 恢复整张牌面） */
+const cornerCards = computed(() => effectiveCardWidth.value < 56)
 
 const layout = computed(() =>
   props.stack
@@ -128,6 +130,7 @@ watch(
         :card-key="item.card"
         :width="cardWidth"
         :width-class="cardWidth > 0 ? '' : 'w-[34px] md:w-[40px]'"
+        :corner="cornerCards"
         :highlight="item.highlight"
       />
       <span class="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-center gap-[2px] p-[1px]">

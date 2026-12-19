@@ -32,6 +32,7 @@ import { useAuthStore } from '../../stores/auth'
 import { useGameStore } from '../../stores/game'
 import type { LegalAction } from '../../types'
 import type { HandSortMode } from '../../utils/cards'
+import { finishedRankLabel } from '../../utils/cards'
 import LandscapeGate from '../components/LandscapeGate.vue'
 import MobileSheet from '../components/MobileSheet.vue'
 import MobileSeatChip from '../components/table/MobileSeatChip.vue'
@@ -141,6 +142,10 @@ const selfName = computed(() => selfSeatView.value?.display_name || (isSpectator
 const selfInitial = computed(() => (selfName.value || '?').slice(0, 1))
 const selfTotal = computed(() => selfSeatView.value?.total_score || 0)
 const selfRound = computed(() => selfSeatView.value?.round_score || 0)
+const selfRankLabel = computed(() => finishedRankLabel(selfSeatView.value?.rank))
+const emptyHandText = computed(() =>
+  selfRankLabel.value ? `已出完 · ${selfRankLabel.value}` : '暂无手牌'
+)
 const brightCount = computed(() => selfSeatView.value?.reveal?.bright || 0)
 const dimCount = computed(() => selfSeatView.value?.reveal?.dim || 0)
 
@@ -598,6 +603,9 @@ onBeforeUnmount(() => {
         <span class="max-w-[88px] shrink-0 truncate text-[11px] text-cream-100">
           {{ selfName }}
           <span v-if="game.selfSeat === anchorSeat && isGroupOwner" class="text-[9px] text-gold-400/80">群主</span>
+          <span v-if="selfRankLabel" class="m-seat-badge m-seat-badge-rank">
+            已出完·{{ selfRankLabel }}
+          </span>
         </span>
         <span v-if="isSpectator" class="shrink-0 text-[9px] text-gold-400/70">只读</span>
         <span class="shrink-0 font-num text-[11px]" :class="selfTotal >= 0 ? 'text-jade-400' : 'text-vermilion-400'">
@@ -639,7 +647,7 @@ onBeforeUnmount(() => {
             :dim-cards="game.dimCards"
             :playable="playable"
             :legal-card-sets="legalCardSets"
-            :interactive="!isSpectator"
+            :interactive="!isSpectator && (game.phase !== 'play' || canInteract)"
             :dealing="game.dealing"
             :deal-token="game.dealToken"
             :trump="game.trump"
@@ -647,6 +655,7 @@ onBeforeUnmount(() => {
             :score-chips="isGongzhu"
             :show-header="false"
             :card-width="48"
+            :empty-text="emptyHandText"
             :organized="handOrganized"
             :straight-organize="isGuandan"
             @update:selected="selected = $event"
@@ -675,6 +684,7 @@ onBeforeUnmount(() => {
         :reason="game.actionError"
         :connection-detail="game.connectionDetail"
         :waiting-for="game.turnName"
+        :relay="game.relaySeat !== null"
         @act="act"
         @submit="submitPlay"
         @clear="clearSelection"

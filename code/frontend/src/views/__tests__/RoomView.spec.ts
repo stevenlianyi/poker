@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 
 import ActionBar from '../../components/table/ActionBar.vue'
+import HandCards from '../../components/table/HandCards.vue'
 import { useGameStore } from '../../stores/game'
 import RoomView from '../RoomView.vue'
 
@@ -204,9 +205,36 @@ describe('RoomView 轮次等待提示', () => {
         hand_count: HAND.length
       }
     ]
-    const { wrapper } = await mountRoom('guandan', { turn: 3, seats })
+    const { wrapper, game } = await mountRoom('guandan', { turn: 3, seats })
+    game.connected = true
+    await nextTick()
     const bar = wrapper.findComponent(ActionBar)
     expect(bar.props('waitingFor')).toBe('柏瑞琴')
+    // 非本人轮次不允许预选：避免「有取消选择、没有出牌」的误导（v0.3.5 后试玩修订）
+    expect(wrapper.findComponent(HandCards).props('interactive')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('本人轮次手牌可点选', async () => {
+    const { wrapper, game } = await mountRoom('guandan')
+    game.connected = true
+    await nextTick()
+    expect(wrapper.findComponent(HandCards).props('interactive')).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('RoomView 出完标记', () => {
+  it('自己出完后自家小条与手牌区都显示「已出完 · 上游」', async () => {
+    const seats = [
+      { ...seat(0), rank: 1, hand_count: 0 },
+      seat(1),
+      seat(2),
+      seat(3)
+    ]
+    const { wrapper } = await mountRoom('guandan', { seats, hand: [] })
+    expect(wrapper.find('.self-bar').text()).toContain('已出完 · 上游')
+    expect(wrapper.find('.hand-row').text()).toContain('已出完 · 上游')
     wrapper.unmount()
   })
 })
