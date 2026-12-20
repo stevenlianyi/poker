@@ -17,6 +17,7 @@ import TableChips from '../components/table/TableChips.vue'
 import TrickArea from '../components/table/TrickArea.vue'
 import { useAuthStore } from '../stores/auth'
 import { useGameStore } from '../stores/game'
+import { useHandOrganize } from '../composables/useHandOrganize'
 import type { LegalAction } from '../types'
 import type { HandSortMode } from '../utils/cards'
 import { finishedRankLabel } from '../utils/cards'
@@ -47,8 +48,6 @@ function readSortMode(): SortMode | null {
 
 const roomCode = computed(() => String(route.params.code || props.code || ''))
 const sortMode = ref<SortMode | null>(readSortMode())
-/** 整理态（05 §4.5.4，改正 #16）：只切换手牌展示列，不写 localStorage、不改排序/牌 ID */
-const handOrganized = ref(false)
 const selected = ref<string[]>([])
 const chatOpen = ref(false)
 const resultOpen = ref(false)
@@ -62,6 +61,22 @@ const actionBarRef = ref<InstanceType<typeof ActionBar> | null>(null)
 const isGongzhu = computed(() => game.room?.rule_family_code === 'gongzhu')
 const isShuangkou = computed(() => game.room?.rule_family_code === 'shuangkou')
 const isGuandan = computed(() => game.room?.rule_family_code === 'guandan')
+const {
+  candidates: organizeCandidates,
+  candidate: organizeCandidate,
+  active: organizeActive,
+  label: organizeLabel,
+  title: organizeTitle,
+  cycle: cycleOrganize,
+  clear: clearOrganize
+} = useHandOrganize({
+  hand: () => game.hand,
+  family: () => game.room?.rule_family_code || '',
+  trump: () => game.trump,
+  wild: () => game.wild,
+  roundKey: () => game.roundNo,
+  roomKey: () => roomCode.value
+})
 /** 升级制玩法族（升级/掼蛋）：名次按级别，不按累计分 */
 const isLevelFamily = computed(() => isShuangkou.value || isGuandan.value)
 /** 庄家：拱猪/掼蛋是首引位，升级(双扣) 是服务端定的庄家座位 */
@@ -111,10 +126,6 @@ const leadHint = computed(() => {
   return isGongzhu.value ? '轮到你领出 · 可出任意牌' : '轮到你领出 · 本轮先出'
 })
 const playable = computed(() => [...game.playableCards])
-/** 折叠态手牌按合法组合决定整组/单张选择（跟单牌拆对） */
-const legalCardSets = computed(() =>
-  game.legalPlays.flatMap((item) => (item.cards ? [item.cards] : []))
-)
 const isGroupOwner = computed(() => game.viewer.member_role === 'OWNER')
 const showConnectionBanner = computed(
   () => !game.connected && !game.roomClosed && !game.roomGone && Boolean(game.connectionDetail)
@@ -278,6 +289,12 @@ const handSortMode = computed<SortMode>(() => {
   if (sortMode.value === 'trump' && !game.trump) return 'rank'
   return sortMode.value
 })
+
+/** 点排序按钮 = 退出整理并切到该排序；排序档仍持久化，整理态不持久化 */
+function setSortMode(mode: SortMode): void {
+  sortMode.value = mode
+  clearOrganize()
+}
 
 watch(sortMode, (value) => {
   if (value !== null) localStorage.setItem(SORT_KEY, value)
@@ -644,7 +661,7 @@ onBeforeUnmount(() => {
               :class="handSortMode === 'trump' ? 'sort-chip-on' : ''"
               :aria-pressed="handSortMode === 'trump'"
               title="主牌归拢在最左，组内主花色靠左"
-              @click="sortMode = 'trump'"
+              @click="setSortMode('trump')"
             >
               主牌
             </button>
@@ -653,7 +670,7 @@ onBeforeUnmount(() => {
               class="sort-chip"
               :class="handSortMode === 'rank' ? 'sort-chip-on' : ''"
               :aria-pressed="handSortMode === 'rank'"
-              @click="sortMode = 'rank'"
+              @click="setSortMode('rank')"
             >
               点数
             </button>
@@ -662,20 +679,21 @@ onBeforeUnmount(() => {
               class="sort-chip"
               :class="handSortMode === 'suit' ? 'sort-chip-on' : ''"
               :aria-pressed="handSortMode === 'suit'"
-              @click="sortMode = 'suit'"
+              @click="setSortMode('suit')"
             >
               花色
             </button>
             <button
               type="button"
               class="sort-chip organize-btn"
-              :class="handOrganized ? 'sort-chip-on' : ''"
-              :aria-pressed="handOrganized"
-              aria-label="整理牌：顺子压成一列，拖拉机不竖排"
-              title="整理牌：顺子压成一列，拖拉机不竖排"
-              @click="handOrganized = !handOrganized"
+              :class="organizeActive ? 'sort-chip-on' : ''"
+              :aria-pressed="organizeActive"
+              :disabled="organizeCandidates.length === 0"
+              :aria-label="organizeTitle"
+              :title="organizeTitle"
+              @click="cycleOrganize"
             >
-              整理牌
+              {{ organizeLabel }}
             </button>
           </div>
         </div>
@@ -690,7 +708,6 @@ onBeforeUnmount(() => {
             :bright-cards="game.brightCards"
             :dim-cards="game.dimCards"
             :playable="playable"
-            :legal-card-sets="legalCardSets"
             :interactive="!isSpectator && (game.phase !== 'play' || canInteract)"
             :dealing="game.dealing"
             :deal-token="game.dealToken"
@@ -699,9 +716,8 @@ onBeforeUnmount(() => {
             :score-chips="isGongzhu"
             :show-header="false"
             :empty-text="emptyHandText"
-            :organized="handOrganized"
-            :straight-organize="isGuandan"
-            @update:sort-mode="sortMode = $event"
+            :organize-candidate="organizeCandidate"
+            @update:sort-mode="setSortMode"
             @update:selected="selected = $event"
             @submit="submitPlay"
           />

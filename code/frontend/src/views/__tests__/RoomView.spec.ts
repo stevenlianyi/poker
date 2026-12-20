@@ -13,6 +13,7 @@ import { defineComponent, h, nextTick } from 'vue'
 import ActionBar from '../../components/table/ActionBar.vue'
 import HandCards from '../../components/table/HandCards.vue'
 import { useGameStore } from '../../stores/game'
+import { buildOrganizeCandidates } from '../../utils/handCombos'
 import RoomView from '../RoomView.vue'
 
 const ws = vi.hoisted(() => ({
@@ -74,11 +75,15 @@ function makeRouter() {
   })
 }
 
-async function mountRoom(family: string, extra: Record<string, unknown> = {}) {
+async function mountRoom(
+  family: string,
+  extra: Record<string, unknown> = {},
+  handOverride: string[] = HAND
+) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const game = useGameStore()
-  const hand = [...HAND]
+  const hand = [...handOverride]
   const legal = { actions: [] }
   game.snapshot = {
     status: 'playing',
@@ -115,45 +120,98 @@ async function mountRoom(family: string, extra: Record<string, unknown> = {}) {
   return { wrapper, game, hand, legal }
 }
 
-describe('RoomView 整理牌按钮（改正 #16）', () => {
+describe('RoomView 整理牌按钮（05 v0.9 §4.5.4，改正 #21）', () => {
   beforeEach(() => {
     ws.sendMessage.mockClear()
     ws.openSocket.mockClear()
   })
 
-  it('自家小条排序 chip 之后出现整理牌按钮，带 aria 与 title', async () => {
+  it('自家小条排序 chip 之后出现整理牌按钮，带当前组合数提示', async () => {
     const { wrapper } = await mountRoom('guandan')
     const buttons = wrapper.findAll('.self-bar .sort-chip')
     expect(buttons.map((button) => button.text())).toEqual(['点数', '花色', '整理牌'])
     const organize = buttons[buttons.length - 1]
     expect(organize.classes()).toContain('organize-btn')
     expect(organize.attributes('aria-pressed')).toBe('false')
-    expect(organize.attributes('aria-label')).toBe('整理牌：顺子压成一列，拖拉机不竖排')
-    expect(organize.attributes('title')).toBe('整理牌：顺子压成一列，拖拉机不竖排')
+    const expected = buildOrganizeCandidates(HAND, 'guandan', null, null)
+    const title = `整理牌：共 ${expected.length} 种组合，按一次开始整理`
+    expect(organize.attributes('aria-label')).toBe(title)
+    expect(organize.attributes('title')).toBe(title)
     wrapper.unmount()
   })
 
   it.each(['guandan', 'shuangkou', 'gongzhu'])(
-    '%s：按钮可见可点，点击只切换展示、不改手牌/legal、不发 WS',
+    '%s：按钮可见可点，点击循环组合候选，只切换展示、不改手牌/legal、不发 WS',
     async (family) => {
       const { wrapper, game, hand, legal } = await mountRoom(family)
       const organize = wrapper.find('.self-bar .organize-btn')
       expect(organize.exists()).toBe(true)
+      const expected = buildOrganizeCandidates(hand, family, game.trump, game.wild)
+      expect(expected.length).toBeGreaterThan(1)
+
+      ws.sendMessage.mockClear()
+      ws.openSocket.mockClear()
       await organize.trigger('click')
+      await nextTick()
       expect(organize.attributes('aria-pressed')).toBe('true')
+      expect(organize.text()).toBe(expected[0].label)
+      const handCards = wrapper.findComponent(HandCards)
+      expect(handCards.props('organizeCandidate')?.key).toBe(expected[0].key)
+      expect(
+        wrapper
+          .findAll('[data-column-kind]')
+          .some((column) => column.attributes('data-column-kind') !== 'normal')
+      ).toBe(true)
       expect(game.snapshot?.hand).toEqual(hand)
       expect(game.snapshot?.legal).toEqual(legal)
-      const straightColumns = wrapper.findAll('[data-column-kind="straight"]')
-      expect(straightColumns).toHaveLength(family === 'guandan' ? 1 : 0)
       expect(ws.sendMessage).not.toHaveBeenCalled()
       expect(ws.openSocket).not.toHaveBeenCalled()
+
+      // 再按一次切到下一条候选（不再只是开关）
       await organize.trigger('click')
-      expect(organize.attributes('aria-pressed')).toBe('false')
-      expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(0)
+      await nextTick()
+      expect(organize.attributes('aria-pressed')).toBe('true')
+      expect(organize.text()).toBe(expected[1].label)
+      expect(handCards.props('organizeCandidate')?.key).toBe(expected[1].key)
       expect(ws.sendMessage).not.toHaveBeenCalled()
       wrapper.unmount()
     }
   )
+
+  it('点排序按钮退出整理并切到该排序', async () => {
+    const { wrapper } = await mountRoom('guandan')
+    const organize = wrapper.find('.self-bar .organize-btn')
+    const hand = wrapper.findComponent(HandCards)
+    await organize.trigger('click')
+    await nextTick()
+    expect(organize.attributes('aria-pressed')).toBe('true')
+    expect(hand.props('organizeCandidate')).not.toBeNull()
+
+    const suitChip = wrapper
+      .findAll('.self-bar .sort-chip')
+      .find((button) => button.text() === '花色')!
+    await suitChip.trigger('click')
+    await nextTick()
+    expect(hand.props('sortMode')).toBe('suit')
+    expect(hand.props('organizeCandidate')).toBeNull()
+    expect(organize.attributes('aria-pressed')).toBe('false')
+    expect(organize.text()).toBe('整理牌')
+    expect(wrapper.findAll('[data-column-kind]:not([data-column-kind="normal"])')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('没有可整理组合时按钮禁用并提示', async () => {
+    const { wrapper } = await mountRoom('guandan', {}, ['S3#0', 'H5#0', 'C7#0', 'D9#0'])
+    const organize = wrapper.find('.self-bar .organize-btn')
+    expect(organize.attributes('disabled')).toBeDefined()
+    expect(organize.attributes('aria-label')).toBe('整理牌：当前手牌没有可整理组合')
+    expect(organize.attributes('title')).toBe('整理牌：当前手牌没有可整理组合')
+    await organize.trigger('click')
+    await nextTick()
+    expect(organize.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.findComponent(HandCards).props('organizeCandidate')).toBeNull()
+    wrapper.unmount()
+  })
 })
 
 describe('RoomView 亮主竞拍（U8）', () => {

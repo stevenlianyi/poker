@@ -30,6 +30,7 @@ import ResultModal from '../../components/table/ResultModal.vue'
 import SpectatePanel from '../../components/table/SpectatePanel.vue'
 import { useAuthStore } from '../../stores/auth'
 import { useGameStore } from '../../stores/game'
+import { useHandOrganize } from '../../composables/useHandOrganize'
 import type { LegalAction } from '../../types'
 import type { HandSortMode } from '../../utils/cards'
 import { finishedRankLabel } from '../../utils/cards'
@@ -72,13 +73,27 @@ const moreOpen = ref(false)
 const resultOpen = ref(false)
 const spectateOpen = ref(false)
 const timeoutChoice = ref(0)
-/** 整理牌态（05 §4.5.4）：只改手牌展示列，不改牌 ID / 排序档 / 不发动作 */
-const handOrganized = ref(false)
 
 const isGongzhu = computed(() => game.room?.rule_family_code === 'gongzhu')
 const isShuangkou = computed(() => game.room?.rule_family_code === 'shuangkou')
 const isGuandan = computed(() => game.room?.rule_family_code === 'guandan')
 const isLevelFamily = computed(() => isShuangkou.value || isGuandan.value)
+const {
+  candidates: organizeCandidates,
+  candidate: organizeCandidate,
+  active: organizeActive,
+  label: organizeLabel,
+  title: organizeTitle,
+  cycle: cycleOrganize,
+  clear: clearOrganize
+} = useHandOrganize({
+  hand: () => game.hand,
+  family: () => game.room?.rule_family_code || '',
+  trump: () => game.trump,
+  wild: () => game.wild,
+  roundKey: () => game.roundNo,
+  roomKey: () => roomCode.value
+})
 
 /** 庄家：拱猪/掼蛋是首引位，升级(双扣) 是服务端定的庄家座位 */
 const dealerSeat = computed(() => {
@@ -116,10 +131,6 @@ const canInteract = computed(() => {
   return game.isMyTurn
 })
 const playable = computed(() => [...game.playableCards])
-/** 折叠态手牌按合法组合决定整组/单张选择（跟单牌拆对） */
-const legalCardSets = computed(() =>
-  game.legalPlays.flatMap((item) => (item.cards ? [item.cards] : []))
-)
 const isGroupOwner = computed(() => game.viewer.member_role === 'OWNER')
 const canEndGame = computed(() => game.canEndGame && game.status !== 'waiting')
 
@@ -283,6 +294,7 @@ async function copyCode(): Promise<void> {
 
 function setSort(mode: SortMode): void {
   sortMode.value = mode
+  clearOrganize()
 }
 
 function onSoundToggle(event: Event): void {
@@ -624,13 +636,14 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="sort-chip organize-btn m-organize-btn shrink-0"
-          :class="handOrganized ? 'sort-chip-on' : ''"
-          :aria-pressed="handOrganized"
-          aria-label="整理牌：顺子压成一列，拖拉机不竖排"
-          title="整理牌：顺子压成一列，拖拉机不竖排"
-          @click="handOrganized = !handOrganized"
+          :class="organizeActive ? 'sort-chip-on' : ''"
+          :aria-pressed="organizeActive"
+          :disabled="organizeCandidates.length === 0"
+          :aria-label="organizeTitle"
+          :title="organizeTitle"
+          @click="cycleOrganize"
         >
-          整理牌
+          {{ organizeLabel }}
         </button>
       </div>
 
@@ -646,7 +659,6 @@ onBeforeUnmount(() => {
             :bright-cards="game.brightCards"
             :dim-cards="game.dimCards"
             :playable="playable"
-            :legal-card-sets="legalCardSets"
             :interactive="!isSpectator && (game.phase !== 'play' || canInteract)"
             :dealing="game.dealing"
             :deal-token="game.dealToken"
@@ -656,8 +668,8 @@ onBeforeUnmount(() => {
             :show-header="false"
             :card-width="48"
             :empty-text="emptyHandText"
-            :organized="handOrganized"
-            :straight-organize="isGuandan"
+            :organize-candidate="organizeCandidate"
+            @update:sort-mode="setSort"
             @update:selected="selected = $event"
             @submit="submitPlay"
           />

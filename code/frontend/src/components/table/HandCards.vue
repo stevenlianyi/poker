@@ -7,12 +7,13 @@ import type { HandSortMode } from '../../utils/cards'
 import { cardInfo, splitCardKey, isTrumpKey } from '../../utils/cards'
 import {
   HAND_COLUMN_VISIBLE_LIMIT,
+  buildComboColumns,
   buildHandColumns,
-  buildOrganizedHandColumns,
-  pickVisibleColumnIds,
-  straightVariantsFor
+  pickVisibleColumnIds
 } from '../../utils/handColumns'
 import type { HandColumn } from '../../utils/handColumns'
+import type { OrganizeCandidate } from '../../utils/handCombos'
+import { buildComboVariants } from '../../utils/handCombos'
 import type { TrumpView, WildView } from '../../types'
 
 /**
@@ -27,10 +28,10 @@ import type { TrumpView, WildView } from '../../types'
  *   显示 `×N`（N＝列总张数），点击可展开整列逐张选；**任何情况下不丢总数**；
  * - 点击手牌 = 切换**该张牌实例**的选中（同点数竖列可从 1 张选到 N 张，同花色
  *   两副副本不再联动）；不再按 `card_key` 整组选中；展开后同样逐张切换；
- * - 整理态（父组件按钮切换 `organized`）：把恰好 5 张的顺子压成一列（`straightOrganize`
- *   仅掼蛋为真），拖拉机/连对仍按同点数竖列；点顺子列整条选中，重复点同一列在
- *   服务端 legal 的各花色组合间循环切换（要单独选顺子里的某张牌，关掉整理牌）；
- *   收起全部展开列、保留选中，不发动作；
+ * - 整理态（父组件传入当前候选 `organizeCandidate`，05 v0.9 §4.5.4）：把当前组合候选
+ *   收成一列；固定张数组合列点列整组选中、重复点循环同构花色/副本变体；长度可变
+ *   组合列（炸弹/拖拉机）点列先整组选中、再点牌或对子组拆选；只改展示、不判断
+ *   合法性、不发动作；切换候选收起展开列、保留选中；点排序按钮由父组件退出整理；
  * - 升级(双扣)：主牌 / 级牌金框，无主局王与级牌金框（05 §4.5.2）；
  * - 掼蛋：级牌金框，红桃级牌（逢人配）额外 `badge-wild` 金虚线「配」，
  *   **永远显示原牌**，代哪张由服务端事件播报；
@@ -59,8 +60,6 @@ const props = withDefaults(
     dimCards?: string[]
     /** 服务端 `legal` 里出现过的牌实例 ID（只做集合比对） */
     playable?: string[]
-    /** 服务端 `legal` 的具体出牌组合：整理态顺子列据此提供可切换的合法组合 */
-    legalCardSets?: string[][]
     interactive?: boolean
     dealing?: boolean
     dealToken?: number
@@ -76,10 +75,8 @@ const props = withDefaults(
     cardWidth?: number
     /** 初始展开的列键（可选；用户点击 ×N 后由组件内部维护） */
     defaultExpanded?: string[]
-    /** 整理态（05 §4.5.4）：由父组件按钮切换；只改变展示列，不发动作 */
-    organized?: boolean
-    /** 该族牌型含顺子（掼蛋）；为假时整理态只收起展开列并重排，不制造顺子列 */
-    straightOrganize?: boolean
+    /** 当前整理牌组合候选（05 v0.9 §4.5.4）：空为未整理；只改变展示列，不发动作 */
+    organizeCandidate?: OrganizeCandidate | null
     /** 手里没有牌时的占位文案（出完牌的玩家由父组件传「已出完 · 上游」） */
     emptyText?: string
   }>(),
@@ -89,7 +86,6 @@ const props = withDefaults(
     brightCards: () => [],
     dimCards: () => [],
     playable: () => [],
-    legalCardSets: () => [],
     interactive: true,
     dealing: false,
     dealToken: 0,
@@ -99,8 +95,7 @@ const props = withDefaults(
     showHeader: true,
     cardWidth: 0,
     defaultExpanded: () => [],
-    organized: false,
-    straightOrganize: false,
+    organizeCandidate: null,
     emptyText: '暂无手牌'
   }
 )
@@ -222,61 +217,41 @@ const priorityIds = computed(() => {
   return result
 })
 
-/** 当前排序档下的竖列（05 §4.5.4） */
-const columns = computed<HandColumn[]>(() =>
-  buildOrganizedHandColumns(
-    props.cards,
-    props.sortMode,
-    props.trump,
-    props.organized && props.straightOrganize
-  )
-)
-
-/** 整理态顺子列的可切换组合（服务端 legal 的具体牌实例；无 legal 时退化为列内代表牌） */
-const straightVariants = computed<Map<string, string[][]>>(() => {
-  const map = new Map<string, string[][]>()
-  if (!props.organized || !props.straightOrganize) return map
-  for (const column of columns.value) {
-    if (column.kind !== 'straight') continue
-    const variants = straightVariantsFor(column.ids, props.legalCardSets)
-    map.set(column.key, variants.length ? variants : [column.ids])
-  }
-  return map
+/** 固定张数组合列的同构变体（花色/副本；不含逢人配；长度可变类型不生成） */
+const comboVariants = computed<string[][]>(() => {
+  const candidate = props.organizeCandidate
+  if (!candidate) return []
+  if (candidate.variable) return [candidate.ids]
+  return buildComboVariants(candidate, props.cards, props.wild)
 })
 
-/** 每列当前停在第几条组合；点击顺子列时循环推进 */
-const straightVariantIndex = ref<Record<string, number>>({})
+/** 固定张数组合列当前停在第几条变体；-1 表示尚未点击（展示代表牌） */
+const comboVariantIndex = ref(-1)
 
-function columnIds(column: HandColumn): string[] {
-  if (column.kind !== 'straight') return column.ids
-  const variants = straightVariants.value.get(column.key) || [column.ids]
-  const index = straightVariantIndex.value[column.key]
-  // 尚未点击时展示整理出的代表牌；点过之后展示与选中保持同一组合
-  if (index === undefined) return column.ids
-  return variants[index % variants.length] || column.ids
-}
+/** 长度可变组合列的拆选上下文：记录当前正在调整的组合列键 */
+const splitColumnKey = ref<string | null>(null)
 
-/** 顺子列当前展示的牌不重复出现在普通列（组合切换时同步排除） */
-const displayedStraightIds = computed<Set<string>>(() => {
-  const set = new Set<string>()
-  if (!props.organized || !props.straightOrganize) return set
-  for (const column of columns.value) {
-    if (column.kind !== 'straight') continue
-    for (const id of columnIds(column)) set.add(id)
-  }
-  return set
+/** 当前组合列展示的牌实例：固定张数为当前变体，长度可变类型为最大组 */
+const currentComboIds = computed<string[]>(() => {
+  const candidate = props.organizeCandidate
+  if (!candidate) return []
+  if (candidate.variable) return candidate.ids
+  const variants = comboVariants.value
+  if (!variants.length) return candidate.ids
+  const index = comboVariantIndex.value
+  if (index < 0) return variants[0]
+  return variants[index % variants.length] || variants[0]
 })
 
-/** 渲染用列：顺子列展示当前组合，普通列剔除已被顺子列占用的牌 */
-const resolvedColumns = computed<HandColumn[]>(() => {
-  if (!props.organized || !props.straightOrganize) return columns.value
-  return columns.value
-    .map((column) => {
-      if (column.kind === 'straight') return { ...column, ids: columnIds(column) }
-      const ids = column.ids.filter((id) => !displayedStraightIds.value.has(id))
-      return ids.length === column.ids.length ? column : { ...column, ids }
-    })
-    .filter((column) => column.ids.length > 0)
+/** 当前排序档下的竖列（05 v0.9 §4.5.4）：未整理走普通分列，整理态把当前候选收成组合列 */
+const columns = computed<HandColumn[]>(() => {
+  const candidate = props.organizeCandidate
+  if (!candidate) return buildHandColumns(props.cards, props.sortMode, props.trump)
+  return buildComboColumns(props.cards, props.sortMode, props.trump, {
+    key: candidate.key,
+    kind: candidate.kind,
+    ids: currentComboIds.value
+  })
 })
 
 const columnOrder = computed(() => {
@@ -313,7 +288,7 @@ const handStyle = computed(() => ({
  * 压到最小仍放不下时按列折两行，仍不横向滚动。
  */
 const columnRows = computed<ColumnRow[]>(() => {
-  const list = resolvedColumns.value
+  const list = columns.value
   if (!list.length) return []
   const width = cardWidthPx.value
   const available = containerWidth.value
@@ -407,18 +382,71 @@ function cardDimmed(column: HandColumn, id: string): boolean {
   return dimCard(id)
 }
 
-/** 点顺子列：循环切换到下一条合法组合并整条选中；其它列点哪张选哪张 */
-function onCardClick(column: HandColumn, id: string): void {
-  if (!props.interactive) return
-  if (column.kind === 'straight' && !columnExpanded(column)) {
-    const variants = straightVariants.value.get(column.key) || [column.ids]
-    const current = straightVariantIndex.value[column.key] ?? -1
-    const next = (current + 1) % variants.length
-    straightVariantIndex.value = { ...straightVariantIndex.value, [column.key]: next }
-    emit('update:selected', [...variants[next]])
+function emitWholeSelection(ids: string[]): void {
+  emit('update:selected', [...ids])
+}
+
+/** 固定张数组合列：整组选中；重复点击在同构变体间循环 */
+function onFixedComboClick(): void {
+  const variants = comboVariants.value
+  if (!variants.length) return
+  const current = comboVariantIndex.value
+  const next = current < 0 ? 0 : (current + 1) % variants.length
+  comboVariantIndex.value = next
+  splitColumnKey.value = null
+  emitWholeSelection(variants[next] || props.organizeCandidate?.ids || [])
+}
+
+/** 拖拉机的拆选单位：同花色同点数的对子组（王按同点王对） */
+function tractorUnitFor(candidate: OrganizeCandidate, id: string): string[] {
+  const unit = candidate.units?.find((group) => group.includes(id))
+  return unit ? [...unit] : [id]
+}
+
+/** 长度可变组合列：先整组选中最大组；之后逐张/逐对子组取消或补选 */
+function onVariableComboClick(column: HandColumn, id: string): void {
+  const candidate = props.organizeCandidate
+  if (!candidate) return
+  const candidateSet = new Set(candidate.ids)
+  const adjusting =
+    splitColumnKey.value === column.key &&
+    props.selected.length > 0 &&
+    props.selected.every((selectedId) => candidateSet.has(selectedId))
+  if (!adjusting) {
+    splitColumnKey.value = column.key
+    emitWholeSelection(candidate.ids)
     return
   }
-  toggleCard(id)
+  const targets = candidate.kind === 'tractor' ? tractorUnitFor(candidate, id) : [id]
+  if (!targets.length) return
+  const allSelected = targets.every((target) => props.selected.includes(target))
+  const next = props.selected.filter((selectedId) => !targets.includes(selectedId))
+  if (!allSelected) next.push(...targets)
+  emit('update:selected', next)
+  if (!next.length) splitColumnKey.value = null
+}
+
+/**
+ * 点牌：普通列逐张切换；整理态组合列按固定/长度可变两种语义处理。
+ * 整理牌候选只是展示分组，合法性仍只认服务端（未枚举的合规选择由 open 兜底提交）。
+ */
+function onCardClick(column: HandColumn, id: string): void {
+  if (!props.interactive) return
+  if (column.kind === 'normal') {
+    splitColumnKey.value = null
+    toggleCard(id)
+    return
+  }
+  const candidate = props.organizeCandidate
+  if (!candidate) {
+    toggleCard(id)
+    return
+  }
+  if (candidate.variable) {
+    onVariableComboClick(column, id)
+    return
+  }
+  onFixedComboClick()
 }
 
 function dealStyle(index: number): Record<string, string> | undefined {
@@ -492,18 +520,31 @@ watch(
   () => props.sortMode,
   () => {
     expanded.value = []
+    comboVariantIndex.value = -1
+    splitColumnKey.value = null
   }
 )
 
-/** 进入/退出整理态：收起展开列、重置顺子组合游标、丢弃已不在手牌的选中 ID */
+/** 切换整理候选：收起展开列、重置变体游标与拆选上下文、丢弃已不在手牌的选中 ID */
 watch(
-  () => props.organized,
+  () => props.organizeCandidate?.key ?? null,
   () => {
     expanded.value = []
-    straightVariantIndex.value = {}
+    comboVariantIndex.value = -1
+    splitColumnKey.value = null
     const hand = new Set(props.cards)
     const next = props.selected.filter((id) => hand.has(id))
     if (next.length !== props.selected.length) emit('update:selected', next)
+  }
+)
+
+/** 手牌变化：收起/重置列游标；当前候选由父组件保持或回退 */
+watch(
+  () => props.cards.join(','),
+  () => {
+    expanded.value = []
+    comboVariantIndex.value = -1
+    splitColumnKey.value = null
   }
 )
 </script>

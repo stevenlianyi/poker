@@ -353,9 +353,12 @@ body {
 }
 .m-table .m-organize-btn {
   min-height: 20px;
+  max-width: 112px;
+  overflow: hidden;
   padding: 0 8px;
   font-size: 10px;
   line-height: 18px;
+  text-overflow: ellipsis;
 }
 
 /* 对家横条：单行（头像/昵称/张数/分），不给摊牌区让出高度 */

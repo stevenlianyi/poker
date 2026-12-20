@@ -1,19 +1,46 @@
 // @vitest-environment jsdom
 /**
- * 整理牌交互（05 §4.5.4，改正 #16）：
- * 在 DOM 中点击整理按钮，校验顺子成交、拖拉机不竖排、展开列收起、选中保留、
- * 排序档/牌 ID/动作均不被改动。按钮接线与 RoomView 一致（父组件切换 organized）。
+ * 整理牌交互（05 v0.9 §4.5.4，改正 #21）：
+ * 在 DOM 中点击组合列，校验固定张数组合列整组选中/变体循环、长度可变组合列
+ * （炸弹/拖拉机）先整组再拆选、切换候选收起展开列/保留选中，且不发动作、
+ * 不改牌 ID/排序档；按钮接线与父组件一致（父组件循环候选并传入当前候选）。
  */
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { computed, defineComponent, h, nextTick, ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import type { TrumpView, WildView } from '../../../types'
+import { buildComboVariants, buildOrganizeCandidates } from '../../../utils/handCombos'
 import HandCards from '../HandCards.vue'
 
-function mountHarness(props: Record<string, unknown>) {
+const TRUMP: TrumpView = {
+  mode: 'suit',
+  no_trump: false,
+  level: 7,
+  level_label: '7',
+  suit: 'S',
+  suit_name: '黑桃',
+  suit_glyph: '♠',
+  level_as_trump: false,
+  trump_count: 18
+}
+
+function mountHarness(
+  props: Record<string, unknown>,
+  options: { family?: string; candidateIndex?: number } = {}
+) {
   const selected = ref<string[]>([])
-  const organized = ref(false)
   const cards = [...(props.cards as string[])]
+  const family = options.family || 'guandan'
+  const trump = (props.trump ?? null) as TrumpView | null
+  const wild = (props.wild ?? null) as WildView | null
+  const candidates = buildOrganizeCandidates(cards, family, trump, wild)
+  const initialKey =
+    options.candidateIndex !== undefined ? candidates[options.candidateIndex]?.key ?? null : null
+  const organizeKey = ref<string | null>(initialKey)
+  const candidate = computed(
+    () => candidates.find((item) => item.key === organizeKey.value) || null
+  )
   const Wrapper = defineComponent({
     setup() {
       return () =>
@@ -23,18 +50,23 @@ function mountHarness(props: Record<string, unknown>) {
             {
               type: 'button',
               class: 'organize-btn',
-              'aria-pressed': organized.value ? 'true' : 'false',
               onClick: () => {
-                organized.value = !organized.value
+                if (!candidates.length) return
+                if (organizeKey.value === null) {
+                  organizeKey.value = candidates[0].key
+                  return
+                }
+                const index = candidates.findIndex((item) => item.key === organizeKey.value)
+                organizeKey.value = candidates[(index + 1) % candidates.length]?.key ?? null
               }
             },
-            '整理牌'
+            candidate.value?.label || '整理牌'
           ),
           h(HandCards, {
             ...props,
             cards,
             selected: selected.value,
-            organized: organized.value,
+            organizeCandidate: candidate.value,
             'onUpdate:selected': (value: string[]) => {
               selected.value = value
             }
@@ -43,16 +75,16 @@ function mountHarness(props: Record<string, unknown>) {
     }
   })
   const wrapper = mount(Wrapper)
-  return { wrapper, cards, selected, organized }
+  return { wrapper, cards, selected, organizeKey, candidate, candidates }
 }
 
-function columnKinds(wrapper: VueWrapper): Array<string | undefined> {
+function columnKinds(wrapper: VueWrapper): string[] {
   return wrapper
     .findAll('[data-column-kind]')
-    .map((column) => column.attributes('data-column-kind'))
+    .map((column) => String(column.attributes('data-column-kind')))
 }
 
-function columnCardIds(wrapper: VueWrapper, kind: 'normal' | 'straight'): string[][] {
+function columnCardIds(wrapper: VueWrapper, kind: string): string[][] {
   return wrapper.findAll(`[data-column-kind="${kind}"]`).map((column) =>
     column
       .findAll('[data-card-id]')
@@ -60,268 +92,205 @@ function columnCardIds(wrapper: VueWrapper, kind: 'normal' | 'straight'): string
   )
 }
 
-const NINES = [
-  'S9#0',
-  'S9#1',
-  'H9#0',
-  'H9#1',
-  'C9#0',
-  'C9#1',
-  'D9#0',
-  'D9#1'
-]
-
-describe('HandCards 整理牌交互（改正 #16）', () => {
-  it('点击进入整理态：顺子成一列、展开列收起、选中保留、再点回普通竖列', async () => {
-    const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', ...NINES]
-    const { wrapper, selected, organized } = mountHarness({
-      cards,
-      straightOrganize: true,
-      sortMode: 'rank',
-      showHeader: false
-    })
-    const hand = wrapper.findComponent(HandCards)
-    const organizeButton = wrapper.find('button.organize-btn')
-    expect(organizeButton.element.tagName).toBe('BUTTON')
-    expect(organizeButton.attributes('aria-pressed')).toBe('false')
-
-    // 普通态：9 一列 ×8 + 3/4/5/6/7 各一列
-    expect(columnKinds(wrapper)).toEqual([
-      'normal',
-      'normal',
-      'normal',
-      'normal',
-      'normal',
-      'normal'
-    ])
-    expect(wrapper.find('.hand-count').text()).toBe('×8')
-
-    // v0.3.5 后试玩修订：点哪张选哪张（同 card_key 副本不再联动）
-    await wrapper.find('[data-card-id="S9#0"]').trigger('click')
-    const selectedBefore = [...selected.value]
-    expect(selectedBefore).toEqual(['S9#0'])
-    const selectionEmits = hand.emitted('update:selected')?.length || 0
-
-    // 展开 ×8 列，显示全部 13 张
-    await wrapper.find('.hand-count').trigger('click')
-    expect(wrapper.findAll('[data-card-id]')).toHaveLength(13)
-
-    // 点击整理牌：顺子（7..3）压成同一竖列，9 列在前
-    await organizeButton.trigger('click')
-    await nextTick()
-    expect(organized.value).toBe(true)
-    expect(organizeButton.attributes('aria-pressed')).toBe('true')
-    expect(columnKinds(wrapper)).toEqual(['normal', 'straight'])
-    expect(columnCardIds(wrapper, 'straight')).toEqual([
-      ['S7#0', 'D6#0', 'C5#0', 'H4#0', 'S3#0']
-    ])
-    // 展开列全部收起：9 列回到 5 张可见 + ×8，总牌面 5+5
-    expect(wrapper.findAll('[data-card-id]')).toHaveLength(10)
-    expect(wrapper.find('.hand-count').attributes('aria-expanded')).toBe('false')
-    // 选中保留、未发 submit/排序事件、牌 ID 未改
-    expect(selected.value).toEqual(selectedBefore)
-    expect(hand.emitted('update:selected')?.length || 0).toBe(selectionEmits)
-    expect(hand.emitted('submit')).toBeUndefined()
-    expect(hand.emitted('update:sortMode')).toBeUndefined()
-    expect(hand.props('cards')).toEqual(cards)
-
-    // 再点回到普通同点数竖列（展开状态保持已收起）
-    await organizeButton.trigger('click')
-    await nextTick()
-    expect(organized.value).toBe(false)
-    expect(organizeButton.attributes('aria-pressed')).toBe('false')
-    expect(columnKinds(wrapper)).toEqual([
-      'normal',
-      'normal',
-      'normal',
-      'normal',
-      'normal',
-      'normal'
-    ])
-    expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(0)
-    expect(wrapper.findAll('[data-card-id]')).toHaveLength(10)
-    expect(selected.value).toEqual(selectedBefore)
-    expect(hand.emitted('submit')).toBeUndefined()
-    wrapper.unmount()
-  })
-
-  it('拖拉机/连对不竖排：三对连续整理后仍是三列同点数竖列', async () => {
-    const cards = ['S8#0', 'H8#0', 'S9#0', 'H9#0', 'S10#0', 'H10#0']
-    const { wrapper, organized } = mountHarness({
-      cards,
-      straightOrganize: true,
-      sortMode: 'rank',
-      showHeader: false
-    })
-    await wrapper.find('button.organize-btn').trigger('click')
-    await nextTick()
-    expect(organized.value).toBe(true)
-    expect(columnKinds(wrapper)).toEqual(['normal', 'normal', 'normal'])
-    expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(0)
-    expect(columnCardIds(wrapper, 'normal').map((ids) => ids.length)).toEqual([2, 2, 2])
-    expect(wrapper.findAll('[data-card-id]')).toHaveLength(6)
-    wrapper.unmount()
-  })
-
-  it('没有顺子牌型的族：整理态只收起展开列与重排，不制造顺子列', async () => {
-    const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', ...NINES]
-    const { wrapper, organized } = mountHarness({
-      cards,
-      straightOrganize: false,
-      sortMode: 'rank',
-      showHeader: false
-    })
-    await wrapper.find('.hand-count').trigger('click')
-    expect(wrapper.findAll('[data-card-id]')).toHaveLength(13)
-    await wrapper.find('button.organize-btn').trigger('click')
-    await nextTick()
-    expect(organized.value).toBe(true)
-    expect(columnKinds(wrapper)).toEqual([
-      'normal',
-      'normal',
-      'normal',
-      'normal',
-      'normal',
-      'normal'
-    ])
-    expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(0)
-    expect(wrapper.findAll('[data-card-id]')).toHaveLength(10)
-    expect(wrapper.find('.hand-count').attributes('aria-expanded')).toBe('false')
-    wrapper.unmount()
-  })
-
-  it('连续 7 点只压出恰好 5 张顺子，余下点回普通列；退出整理态恢复', async () => {
+describe('HandCards 整理牌组合循环（05 v0.9 §4.5.4）', () => {
+  it('3-9 顺子窗口：按一次出一种并循环 3-7 → 4-8 → 5-9', async () => {
     const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', 'H8#0', 'C9#0']
-    const { wrapper, organized } = mountHarness({
+    const { wrapper, candidates } = mountHarness({
       cards,
-      straightOrganize: true,
       sortMode: 'rank',
       showHeader: false
     })
-    await wrapper.find('button.organize-btn').trigger('click')
+    expect(candidates.filter((item) => item.kind === 'straight').map((item) => item.label)).toEqual([
+      '顺子 3-7',
+      '顺子 4-8',
+      '顺子 5-9'
+    ])
+    const button = wrapper.find('button.organize-btn')
+    await button.trigger('click')
     await nextTick()
-    expect(organized.value).toBe(true)
+    expect(button.text()).toBe('顺子 3-7')
     expect(columnKinds(wrapper)).toEqual(['normal', 'normal', 'straight'])
     expect(columnCardIds(wrapper, 'straight')).toEqual([
       ['S7#0', 'D6#0', 'C5#0', 'H4#0', 'S3#0']
     ])
-    expect(wrapper.findAll('[data-card-id]')).toHaveLength(7)
-    expect(wrapper.find('.hand-count').exists()).toBe(false)
 
-    await wrapper.find('button.organize-btn').trigger('click')
+    await button.trigger('click')
     await nextTick()
-    expect(organized.value).toBe(false)
-    expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(0)
-    expect(wrapper.findAll('[data-card-id]')).toHaveLength(7)
-    wrapper.unmount()
-  })
-
-  it('整理态点顺子列整条选中，重复点同一列循环切换 legal 的不同组合', async () => {
-    // 3/4/7 各两张：共 2×2×1×1×2 = 8 条合法组合
-    const cards = [
-      'H3#0', 'D3#0', 'S4#0', 'H4#0', 'D5#0', 'H6#0', 'S7#0', 'D7#0'
-    ]
-    const legalCardSets = [
-      ['H3#0', 'S4#0', 'D5#0', 'H6#0', 'S7#0'],
-      ['D3#0', 'H4#0', 'D5#0', 'H6#0', 'D7#0'],
-      ['H3#0', 'H4#0', 'D5#0', 'H6#0', 'S7#0']
-    ]
-    const { wrapper, selected } = mountHarness({
-      cards,
-      legalCardSets,
-      straightOrganize: true,
-      sortMode: 'rank',
-      showHeader: false
-    })
-    await wrapper.find('button.organize-btn').trigger('click')
-    await nextTick()
-    const straight = wrapper.find('[data-column-kind="straight"]')
-    expect(straight.exists()).toBe(true)
-    expect(columnCardIds(wrapper, 'straight')[0]).toHaveLength(5)
-
-    // 第一次点：整条选中第一组，列内展示与选中保持同一组合
-    await straight.findAll('[data-card-id]')[0].trigger('click')
-    expect([...selected.value].sort()).toEqual([...legalCardSets[0]].sort())
-    expect([...columnCardIds(wrapper, 'straight')[0]].sort()).toEqual([...selected.value].sort())
-    // 重复点同一列：切到第二组，且不会变成同点数整组（不会选到两张 3/4/7）
-    await straight.findAll('[data-card-id]')[0].trigger('click')
-    expect([...selected.value].sort()).toEqual([...legalCardSets[1]].sort())
-    expect(selected.value).toHaveLength(5)
-    // 第三组
-    await straight.findAll('[data-card-id]')[0].trigger('click')
-    expect([...selected.value].sort()).toEqual([...legalCardSets[2]].sort())
-    // 循环回第一组
-    await straight.findAll('[data-card-id]')[0].trigger('click')
-    expect([...selected.value].sort()).toEqual([...legalCardSets[0]].sort())
-    wrapper.unmount()
-  })
-})
-
-describe('竖列按张选牌（同点数 1..N 张，v0.3.5 后试玩修订）', () => {
-  it('点哪张选哪张：同 card_key 的两张副本不再联动', async () => {
-    const { wrapper, selected } = mountHarness({
-      cards: ['H9#0', 'H9#1', 'S3#0'],
-      sortMode: 'suit'
-    })
-    await wrapper.find('[data-card-id="H9#0"]').trigger('click')
-    expect(selected.value).toEqual(['H9#0'])
-    await wrapper.find('[data-card-id="H9#1"]').trigger('click')
-    expect([...selected.value].sort()).toEqual(['H9#0', 'H9#1'])
-    await wrapper.find('[data-card-id="H9#0"]').trigger('click')
-    expect(selected.value).toEqual(['H9#1'])
-    wrapper.unmount()
-  })
-
-  it('三张 9 竖列可选 1 张、2 张、3 张（任意一对都能选中）', async () => {
-    const { wrapper, selected } = mountHarness({
-      cards: ['S9#0', 'S9#1', 'D9#0'],
-      sortMode: 'rank'
-    })
-    const ids = ['S9#0', 'S9#1', 'D9#0']
-    for (let index = 0; index < ids.length; index += 1) {
-      await wrapper.find(`[data-card-id="${ids[index]}"]`).trigger('click')
-      expect(selected.value).toHaveLength(index + 1)
-    }
-    // 取消其中一张，仍可留下任意一对
-    await wrapper.find('[data-card-id="S9#0"]').trigger('click')
-    expect([...selected.value].sort()).toEqual(['D9#0', 'S9#1'])
-    wrapper.unmount()
-  })
-
-  it('五张 9 竖列可从上面逐张选 1..5 张', async () => {
-    const cards = ['S9#0', 'S9#1', 'H9#0', 'H9#1', 'C9#0']
-    const { wrapper, selected } = mountHarness({ cards, sortMode: 'rank' })
-    for (let index = 0; index < cards.length; index += 1) {
-      await wrapper.find(`[data-card-id="${cards[index]}"]`).trigger('click')
-      expect(selected.value).toHaveLength(index + 1)
-    }
-    wrapper.unmount()
-  })
-
-  it('整理态：顺子列里的 9 不再与同点数竖列的 9 联动，竖列可单独选出一对', async () => {
-    const cards = ['S6#0', 'H7#0', 'C8#0', 'S9#0', 'D10#0', 'S9#1', 'D9#0']
-    const { wrapper, selected } = mountHarness({
-      cards,
-      sortMode: 'rank',
-      straightOrganize: true,
-      showHeader: false
-    })
-    await wrapper.find('button.organize-btn').trigger('click')
-    await nextTick()
-    const straight = wrapper.find('[data-column-kind="straight"]')
-    expect(straight.exists()).toBe(true)
-    expect(columnCardIds(wrapper, 'straight')[0]).toContain('S9#0')
-    const normalNineColumn = wrapper.find('[data-column-kind="normal"]')
-    expect(normalNineColumn.findAll('[data-card-id]').map((card) => card.attributes('data-card-id')).sort()).toEqual([
-      'D9#0',
-      'S9#1'
+    expect(button.text()).toBe('顺子 4-8')
+    expect(columnKinds(wrapper)).toEqual(['normal', 'straight', 'normal'])
+    expect(columnCardIds(wrapper, 'straight')).toEqual([
+      ['H8#0', 'S7#0', 'D6#0', 'C5#0', 'H4#0']
     ])
 
-    await wrapper.find('[data-card-id="S9#1"]').trigger('click')
-    expect(selected.value).toEqual(['S9#1'])
-    expect(selected.value).not.toContain('S9#0')
-    await wrapper.find('[data-card-id="D9#0"]').trigger('click')
-    expect([...selected.value].sort()).toEqual(['D9#0', 'S9#1'])
+    await button.trigger('click')
+    await nextTick()
+    expect(button.text()).toBe('顺子 5-9')
+    expect(columnCardIds(wrapper, 'straight')).toEqual([
+      ['C9#0', 'H8#0', 'S7#0', 'D6#0', 'C5#0']
+    ])
+
+    await button.trigger('click')
+    await nextTick()
+    expect(button.text()).toBe('顺子 3-7')
+    wrapper.unmount()
+  })
+
+  it('固定张数组合列：点列整组选中，重复点循环同构花色/副本', async () => {
+    const cards = ['H3#0', 'D3#0', 'S4#0', 'H4#0', 'D5#0', 'H6#0', 'S7#0', 'D7#0']
+    const { wrapper, selected, candidates } = mountHarness(
+      { cards, sortMode: 'rank', showHeader: false },
+      { candidateIndex: 0 }
+    )
+    const candidate = candidates[0]
+    expect(candidate.kind).toBe('straight')
+    const variants = buildComboVariants(candidate, cards, null)
+    expect(variants.length).toBeGreaterThan(1)
+    expect(wrapper.find('button.organize-btn').text()).toBe('顺子 3-7')
+
+    const clickCombo = async () => {
+      await wrapper.find('[data-column-kind="straight"] [data-card-id]').trigger('click')
+      await nextTick()
+    }
+
+    await clickCombo()
+    expect([...selected.value].sort()).toEqual([...variants[0]].sort())
+    expect([...columnCardIds(wrapper, 'straight')[0]].sort()).toEqual(
+      [...selected.value].sort()
+    )
+    await clickCombo()
+    expect([...selected.value].sort()).toEqual([...variants[1]].sort())
+    expect([...columnCardIds(wrapper, 'straight')[0]].sort()).toEqual(
+      [...selected.value].sort()
+    )
+    wrapper.unmount()
+  })
+
+  it('炸弹最大组：6 张先整组选中，再点牌拆成 5 张/加回', async () => {
+    const cards = ['S7#0', 'S7#1', 'H7#0', 'H7#1', 'C7#0', 'C7#1']
+    const { wrapper, selected, candidates } = mountHarness(
+      { cards, sortMode: 'rank', showHeader: false },
+      { candidateIndex: 0 }
+    )
+    expect(candidates[0].kind).toBe('bomb')
+    expect(candidates[0].label).toBe('炸弹 6×7')
+    expect(wrapper.find('[data-column-kind="bomb"]')).toBeTruthy()
+    expect(wrapper.findAll('[data-column-kind="bomb"] [data-card-id]')).toHaveLength(5)
+    expect(wrapper.find('.hand-count').text()).toBe('×6')
+
+    const firstId = String(
+      wrapper.find('[data-column-kind="bomb"] [data-card-id]').attributes('data-card-id')
+    )
+    await wrapper.find('[data-column-kind="bomb"] [data-card-id]').trigger('click')
+    await nextTick()
+    expect(selected.value).toHaveLength(6)
+
+    await wrapper.find(`[data-card-id="${firstId}"]`).trigger('click')
+    await nextTick()
+    expect(selected.value).toHaveLength(5)
+    expect(selected.value).not.toContain(firstId)
+
+    await wrapper.find(`[data-card-id="${firstId}"]`).trigger('click')
+    await nextTick()
+    expect(selected.value).toHaveLength(6)
+    expect(selected.value).toContain(firstId)
+    wrapper.unmount()
+  })
+
+  it('5 张炸弹也能在整理态内从 5 张拆到 4 张', async () => {
+    const cards = ['S7#0', 'S7#1', 'H7#0', 'H7#1', 'C7#0']
+    const { wrapper, selected, candidates } = mountHarness(
+      { cards, sortMode: 'rank', showHeader: false },
+      { candidateIndex: 0 }
+    )
+    expect(candidates[0].kind).toBe('bomb')
+    expect(candidates[0].label).toBe('炸弹 5×7')
+    await wrapper.find('[data-column-kind="bomb"] [data-card-id]').trigger('click')
+    await nextTick()
+    expect(selected.value).toHaveLength(5)
+    await wrapper.find('[data-card-id="C7#0"]').trigger('click')
+    await nextTick()
+    expect(selected.value).toHaveLength(4)
+    expect(selected.value).not.toContain('C7#0')
+    wrapper.unmount()
+  })
+
+  it('拖拉机最大组：先整组选中，再按对子组拆选', async () => {
+    const cards = ['H3#0', 'H3#1', 'H4#0', 'H4#1', 'H5#0', 'H5#1']
+    const { wrapper, selected, candidates } = mountHarness(
+      { cards, sortMode: 'rank', showHeader: false, trump: TRUMP },
+      { family: 'shuangkou', candidateIndex: 0 }
+    )
+    expect(candidates[0].kind).toBe('tractor')
+    expect(candidates[0].label).toBe('拖拉机 ♥3-5')
+    expect(candidates[0].units).toHaveLength(3)
+    await wrapper.find('[data-column-kind="tractor"] [data-card-id]').trigger('click')
+    await nextTick()
+    expect([...selected.value].sort()).toEqual([...cards].sort())
+
+    await wrapper.find('[data-card-id="H3#0"]').trigger('click')
+    await nextTick()
+    expect([...selected.value].sort()).toEqual(['H4#0', 'H4#1', 'H5#0', 'H5#1'])
+
+    await wrapper.find('[data-card-id="H3#0"]').trigger('click')
+    await nextTick()
+    expect([...selected.value].sort()).toEqual([...cards].sort())
+    wrapper.unmount()
+  })
+
+  it('固定张数组合列 >5 张时展开仍保持整组语义（连对 6 张）', async () => {
+    const cards = ['S3#0', 'S3#1', 'S4#0', 'S4#1', 'S5#0', 'S5#1']
+    const { wrapper, selected, candidates } = mountHarness(
+      { cards, sortMode: 'rank', showHeader: false },
+      { candidateIndex: 0 }
+    )
+    expect(candidates[0].kind).toBe('consecutive_pairs')
+    expect(candidates[0].label).toBe('连对 3-5')
+    await wrapper.find('.hand-count').trigger('click')
+    await nextTick()
+    expect(wrapper.findAll('[data-column-kind="consecutive_pairs"] [data-card-id]')).toHaveLength(6)
+    await wrapper.find('[data-column-kind="consecutive_pairs"] [data-card-id]').trigger('click')
+    await nextTick()
+    expect(selected.value).toHaveLength(6)
+    wrapper.unmount()
+  })
+
+  it('切换候选：收起展开列、保留已选牌，不发 submit/排序事件', async () => {
+    const nines = [
+      'S9#0',
+      'S9#1',
+      'H9#0',
+      'H9#1',
+      'C9#0',
+      'C9#1',
+      'D9#0',
+      'D9#1'
+    ]
+    const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', ...nines]
+    const { wrapper, selected, candidate } = mountHarness(
+      { cards, sortMode: 'rank', showHeader: false },
+      { candidateIndex: buildOrganizeCandidates(cards, 'guandan', null, null).findIndex((item) => item.kind === 'bomb') }
+    )
+    expect(candidate.value?.kind).toBe('bomb')
+    // 点击炸弹列整组选中，并展开 ×8
+    await wrapper.find('.hand-count').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.hand-count').attributes('aria-expanded')).toBe('true')
+    await wrapper.find('[data-column-kind="bomb"] [data-card-id]').trigger('click')
+    await nextTick()
+    expect(selected.value).toHaveLength(8)
+    const selectedBefore = [...selected.value]
+
+    const hand = wrapper.findComponent(HandCards)
+    const selectionEmits = hand.emitted('update:selected')?.length || 0
+    await wrapper.find('button.organize-btn').trigger('click')
+    await nextTick()
+    expect(wrapper.find('button.organize-btn').text()).toBe('顺子 3-7')
+    expect(wrapper.find('.hand-count').attributes('aria-expanded')).toBe('false')
+    expect(selected.value).toEqual(selectedBefore)
+    expect(hand.emitted('submit')).toBeUndefined()
+    expect(hand.emitted('update:sortMode')).toBeUndefined()
+    expect(hand.emitted('update:selected')?.length || 0).toBe(selectionEmits)
+    expect(hand.props('cards')).toEqual(cards)
     wrapper.unmount()
   })
 })

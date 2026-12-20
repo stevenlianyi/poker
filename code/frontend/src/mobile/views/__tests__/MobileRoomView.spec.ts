@@ -15,6 +15,7 @@ import ActionBar from '../../../components/table/ActionBar.vue'
 import HandCards from '../../../components/table/HandCards.vue'
 import { useGameStore } from '../../../stores/game'
 import type { TrumpView } from '../../../types'
+import { buildOrganizeCandidates } from '../../../utils/handCombos'
 import MobileRoomView from '../MobileRoomView.vue'
 
 const ws = vi.hoisted(() => ({
@@ -91,11 +92,15 @@ function makeRouter() {
   })
 }
 
-async function mountMobile(family: string, extra: Record<string, unknown> = {}) {
+async function mountMobile(
+  family: string,
+  extra: Record<string, unknown> = {},
+  handOverride: string[] = HAND
+) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const game = useGameStore()
-  const hand = [...HAND]
+  const hand = [...handOverride]
   const legal = { actions: [] }
   game.snapshot = {
     status: 'playing',
@@ -149,42 +154,53 @@ describe('MobileRoomView 整理牌与排序（U5）', () => {
   })
 
   it.each(['guandan', 'shuangkou', 'gongzhu'])(
-    '%s：整理牌按钮在自家小条可见，点击只切换展示、不改手牌/legal、不发 WS',
+    '%s：整理牌按钮在自家小条可见，点击循环组合候选、不改手牌/legal、不发 WS',
     async (family) => {
       const { wrapper, game, hand, legal } = await mountMobile(family)
       const organize = wrapper.find('.m-self-bar .organize-btn')
       expect(organize.exists()).toBe(true)
       expect(organize.text()).toBe('整理牌')
       expect(organize.attributes('aria-pressed')).toBe('false')
-      expect(organize.attributes('aria-label')).toBe('整理牌：顺子压成一列，拖拉机不竖排')
+      const expected = buildOrganizeCandidates(hand, family, game.trump, game.wild)
+      expect(expected.length).toBeGreaterThan(1)
+      const title = `整理牌：共 ${expected.length} 种组合，按一次开始整理`
+      expect(organize.attributes('aria-label')).toBe(title)
+      expect(organize.attributes('title')).toBe(title)
 
       ws.sendMessage.mockClear()
       ws.openSocket.mockClear()
       await organize.trigger('click')
       await nextTick()
       expect(organize.attributes('aria-pressed')).toBe('true')
-      expect(wrapper.findComponent(HandCards).props('organized')).toBe(true)
-      expect(wrapper.findComponent(HandCards).props('straightOrganize')).toBe(
-        family === 'guandan'
-      )
-      expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(
-        family === 'guandan' ? 1 : 0
-      )
+      expect(organize.text()).toBe(expected[0].label)
+      const handCards = wrapper.findComponent(HandCards)
+      expect(handCards.props('organizeCandidate')?.key).toBe(expected[0].key)
+      expect(
+        wrapper
+          .findAll('[data-column-kind]')
+          .some((column) => column.attributes('data-column-kind') !== 'normal')
+      ).toBe(true)
       expect(game.snapshot?.hand).toEqual(hand)
       expect(game.snapshot?.legal).toEqual(legal)
       expect(ws.sendMessage).not.toHaveBeenCalled()
       expect(ws.openSocket).not.toHaveBeenCalled()
 
+      // 再按一次切到下一条候选；手机端保持可见入口
       await organize.trigger('click')
       await nextTick()
-      expect(organize.attributes('aria-pressed')).toBe('false')
-      expect(wrapper.findAll('[data-column-kind="straight"]')).toHaveLength(0)
+      expect(organize.attributes('aria-pressed')).toBe('true')
+      expect(organize.text()).toBe(expected[1].label)
+      expect(handCards.props('organizeCandidate')?.key).toBe(expected[1].key)
       wrapper.unmount()
     }
   )
 
-  it('「更多」仍保留主牌/点数/花色排序档位，点击只改排序不改牌', async () => {
+  it('「更多」仍保留主牌/点数/花色排序档位，点排序会退出整理且只改排序不改牌', async () => {
     const { wrapper, game } = await mountMobile('shuangkou', { trump: TRUMP })
+    const organize = wrapper.find('.m-self-bar .organize-btn')
+    await organize.trigger('click')
+    await nextTick()
+    expect(wrapper.findComponent(HandCards).props('organizeCandidate')).not.toBeNull()
     await wrapper.find('button[aria-label="更多"]').trigger('click')
     await nextTick()
     const chips = wrapper.findAll('.sheet-stub .sort-chip')
@@ -192,7 +208,18 @@ describe('MobileRoomView 整理牌与排序（U5）', () => {
     await chips[2].trigger('click')
     await nextTick()
     expect(wrapper.findComponent(HandCards).props('sortMode')).toBe('suit')
+    expect(wrapper.findComponent(HandCards).props('organizeCandidate')).toBeNull()
+    expect(organize.attributes('aria-pressed')).toBe('false')
+    expect(organize.text()).toBe('整理牌')
     expect(game.snapshot?.hand).toEqual(HAND)
+    wrapper.unmount()
+  })
+
+  it('没有可整理组合时整理牌按钮禁用并提示', async () => {
+    const { wrapper } = await mountMobile('guandan', {}, ['S3#0', 'H5#0', 'C7#0', 'D9#0'])
+    const organize = wrapper.find('.m-self-bar .organize-btn')
+    expect(organize.attributes('disabled')).toBeDefined()
+    expect(organize.attributes('title')).toBe('整理牌：当前手牌没有可整理组合')
     wrapper.unmount()
   })
 })

@@ -1,8 +1,8 @@
 /**
- * 手牌竖列模型（05 §4.5.4，改正 #12、#13、#16）。
+ * 手牌竖列模型（05 §4.5.4，改正 #12、#13、#21）。
  *
  * 这里只做**展示分组**：先按当前排序档排序，再把排序后相邻且点数相同的牌
- * 收进同一竖列；整理态只额外把掼蛋的整条顺子压进同一竖列（拖拉机/连对不竖排）。
+ * 收进同一竖列；整理态额外把当前「整理牌」候选组合的牌收进一条组合列。
  * 不改牌实例 ID、不判断规则合法性。组件与测试共用。
  */
 import type { TrumpView } from '../types'
@@ -15,25 +15,21 @@ import {
   suitOrderOf,
   trumpTierOf
 } from './cards'
+import type { OrganizeComboKind } from './handCombos'
 
-export type HandColumnKind = 'normal' | 'straight'
+export type HandColumnKind = 'normal' | OrganizeComboKind
 
 export interface HandColumn {
-  /** 列的唯一键（含排序分段与首张牌，用于展开状态） */
+  /** 列的唯一键（含排序分段与首张牌，用于展开状态）；组合列为 `combo|候选键` */
   key: string
-  /** 列内全部牌实例 ID：普通列按花色 → 副号，顺子列按当前排序档 */
+  /** 列内全部牌实例 ID：普通列按花色 → 副号，组合列按当前排序档 */
   ids: string[]
-  /** `straight` 仅用于整理态的整条顺子列；普通同点数竖列为 `normal` */
+  /** `normal` 同点数竖列；其余为当前整理牌候选的组合列 */
   kind: HandColumnKind
 }
 
 /** 同一竖列最多渲染的牌面数（05 §4.5.4） */
 export const HAND_COLUMN_VISIBLE_LIMIT = 5
-
-/** 顺子恰好 5 张（竞技掼蛋规则：五个牌点相邻的单张，不多不少） */
-export const HAND_STRAIGHT_LENGTH = 5
-/** 兼容旧引用 */
-export const HAND_STRAIGHT_MIN_LENGTH = HAND_STRAIGHT_LENGTH
 
 /**
  * 排序分段的列键：
@@ -107,132 +103,48 @@ export function buildHandColumns(
   })
 }
 
-/** 牌实例 ID → 顺子序列取值：2..10、J11、Q12、K13、A14；王/牌背不参与 */
-function straightSequenceValue(cardId: string): number | null {
-  const info = cardInfo(splitCardKey(cardId).key)
-  if (info.isJoker || info.isBack) return null
-  if (info.face === 'A') return 14
-  if (info.face === '2') return 2
-  return info.rank > 0 ? info.rank : null
+export interface ComboColumnSpec {
+  /** 候选的结构键（HandCards 传入 OrganizeCandidate.key） */
+  key: string
+  kind: OrganizeComboKind
+  /** 当前展示的牌实例（固定张数类型为当前变体；长度可变类型为最大组） */
+  ids: string[]
 }
 
 /**
- * 整理态列模型（改正 #16，05 v0.5 §4.5.4）：
- *
- * - 只把**顺子**（掼蛋：≥5 个相邻点数各取一张）压进同一竖列，列内按当前排序档排列；
- * - **拖拉机/连对不竖排**：同点数仍按普通竖列分组（例如 88 99 1010 仍是三列）；
- * - 同一段顺子只取一条（每个点数一张），剩余副本仍留在同点数竖列；
- * - A 优先作最大（10JQKA…），剩余 A 且 2–5 仍在时才补 A 作最小的顺子；
- * - 不做任何出牌/合法性判断；`allowStraights=false`（非掼蛋族）时等同普通竖列；
- * - 列顺序仍按当前排序档：以每列在完整排序结果中最靠前的牌定位。
- * - 未来扩展其他整理方式时，在此追加分组策略即可（目前只有顺子一种）。
+ * 把当前整理牌候选收进一条组合列，其余牌仍按当前排序档分普通竖列。
+ * 列顺序按每列在完整排序结果中最靠前的牌定位；组合列本身固定为第一条候选列。
  */
-export function buildOrganizedHandColumns(
+export function buildComboColumns(
   cards: string[],
   mode: HandSortMode,
-  view?: TrumpView | null,
-  allowStraights = true
+  view: TrumpView | null | undefined,
+  combo: ComboColumnSpec
 ): HandColumn[] {
-  if (!allowStraights) return buildHandColumns(cards, mode, view)
+  const hand = new Set(cards)
+  const comboIds = combo.ids.filter((id) => hand.has(id))
+  if (!comboIds.length) return buildHandColumns(cards, mode, view)
   const sorted = sortHandCards(cards, mode, view)
   const order = new Map(sorted.map((id, index) => [id, index] as const))
-  const byValue = new Map<number, string[]>()
-  for (const id of sorted) {
-    const value = straightSequenceValue(id)
-    if (value === null) continue
-    const bucket = byValue.get(value)
-    if (bucket) bucket.push(id)
-    else byValue.set(value, [id])
-  }
-
-  const straightGroups: Array<{ values: number[]; ids: string[] }> = []
-  const take = (values: number[]): string[] => {
-    const ids: string[] = []
-    for (const value of values) {
-      // 序列取值 1 与 14 都是 A，共用同一组（2..14 的 A 已使用时不重复取）
-      const bucket = byValue.get(value === 1 ? 14 : value)
-      const id = bucket?.shift()
-      if (id) ids.push(id)
-    }
-    return ids
-  }
-
-  // 普通点数段 2..14（A 作最大）：每个点数取一张，恰好 5 张成一条竖列；
-  // 连续段超过 5 张时取最低的 5 张，余下点回普通列（竞技规则顺子固定 5 张）。
-  let value = 2
-  while (value <= 14) {
-    if (!byValue.get(value)?.length) {
-      value += 1
-      continue
-    }
-    let end = value
-    while (end + 1 <= 14 && byValue.get(end + 1)?.length) end += 1
-    if (end - value + 1 >= HAND_STRAIGHT_LENGTH) {
-      const values = Array.from({ length: HAND_STRAIGHT_LENGTH }, (_, index) => value + index)
-      straightGroups.push({ values, ids: take(values) })
-      value += HAND_STRAIGHT_LENGTH
-    } else {
-      value = end + 1
-    }
-  }
-
-  // A 作最小（A2345）：只用剩余牌，避免同一张 A 同时当 1 和 14
-  if (byValue.get(14)?.length && [2, 3, 4, 5].every((item) => byValue.get(item)?.length)) {
-    straightGroups.push({ values: [1, 2, 3, 4, 5], ids: take([1, 2, 3, 4, 5]) })
-  }
-
-  if (!straightGroups.length) return buildHandColumns(cards, mode, view)
-
-  const straightIds = new Set<string>()
-  const straightColumns: HandColumn[] = straightGroups.map((group) => {
-    const ids = [...group.ids].sort(
-      (left, right) => (order.get(left) ?? 0) - (order.get(right) ?? 0)
-    )
-    ids.forEach((id) => straightIds.add(id))
-    const first = group.values[0]
-    const last = group.values[group.values.length - 1]
-    return {
-      key: `O|${first}-${last}|${ids[0]}`,
-      ids,
-      kind: 'straight'
-    }
-  })
-
+  const comboSet = new Set(comboIds)
   const normalColumns = buildHandColumns(
-    cards.filter((id) => !straightIds.has(id)),
+    cards.filter((id) => !comboSet.has(id)),
     mode,
     view
   )
-  const anchored = [...straightColumns, ...normalColumns].map((column) => ({
+  const comboColumn: HandColumn = {
+    key: `combo|${combo.key}`,
+    ids: [...comboIds].sort(
+      (left, right) => (order.get(left) ?? 0) - (order.get(right) ?? 0)
+    ),
+    kind: combo.kind
+  }
+  const anchored = [comboColumn, ...normalColumns].map((column) => ({
     column,
     anchor: Math.min(...column.ids.map((id) => order.get(id) ?? 0))
   }))
   anchored.sort((left, right) => left.anchor - right.anchor)
   return anchored.map((item) => item.column)
-}
-
-/**
- * 整理态顺子列的可切换组合：从服务端 `legal` 里挑出与列同点数构成、且恰好
- * 5 张的组合。只按点数签名匹配（前端不推断牌型合法性），每个组合都是可直接
- * 提交的具体牌实例；同点数不同花色的重复牌因此各成一条可切换组合。
- */
-export function straightVariantsFor(ids: string[], legalCardSets: string[][]): string[][] {
-  const signature = (list: string[]): string =>
-    list
-      .map((id) => cardInfo(splitCardKey(id).key).rank)
-      .sort((left, right) => left - right)
-      .join(',')
-  const want = signature(ids)
-  const seen = new Set<string>()
-  const result: string[][] = []
-  for (const set of legalCardSets) {
-    if (set.length !== ids.length || signature(set) !== want) continue
-    const key = [...set].sort().join(',')
-    if (seen.has(key)) continue
-    seen.add(key)
-    result.push([...set])
-  }
-  return result
 }
 
 /**

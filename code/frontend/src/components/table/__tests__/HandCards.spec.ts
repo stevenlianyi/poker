@@ -10,10 +10,11 @@ import { describe, expect, it } from 'vitest'
 
 import type { TrumpView } from '../../../types'
 import {
+  buildComboColumns,
   buildHandColumns,
-  buildOrganizedHandColumns,
   pickVisibleColumnIds
 } from '../../../utils/handColumns'
+import { buildOrganizeCandidates } from '../../../utils/handCombos'
 import HandCards from '../HandCards.vue'
 
 const TRUMP: TrumpView = {
@@ -253,104 +254,78 @@ describe('HandCards 排序档位（改正 #8）', () => {
   })
 })
 
-describe('整理牌列模型（改正 #16，05 v0.5 §4.5.4）', () => {
-  it('整理态把整条顺子压进同一竖列，列顺序仍按当前排序', () => {
+describe('整理牌组合列模型（05 v0.9 §4.5.4，改正 #21）', () => {
+  it('把当前候选收成组合列，其余牌仍按当前排序分普通列', () => {
     const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', 'H9#0', 'C9#0']
-    const columns = buildOrganizedHandColumns(cards, 'rank', null, true)
+    const candidate = buildOrganizeCandidates(cards, 'guandan', null, null).find(
+      (item) => item.kind === 'straight'
+    )
+    expect(candidate).toBeTruthy()
+    const columns = buildComboColumns(cards, 'rank', null, {
+      key: candidate!.key,
+      kind: candidate!.kind,
+      ids: candidate!.ids
+    })
     expect(columns.map((column) => column.kind)).toEqual(['normal', 'straight'])
     expect(columns[0].ids).toEqual(['H9#0', 'C9#0'])
     expect(columns[1].ids).toEqual(['S7#0', 'D6#0', 'C5#0', 'H4#0', 'S3#0'])
   })
 
-  it('拖拉机/连对不竖排：三对连续仍按同点数三列显示（掼蛋）', () => {
-    const cards = ['S8#0', 'H8#0', 'S9#0', 'H9#0', 'S10#0', 'H10#0']
-    const columns = buildOrganizedHandColumns(cards, 'rank', null, true)
-    expect(columns).toHaveLength(3)
-    expect(columns.every((column) => column.kind === 'normal')).toBe(true)
-    expect(columns.map((column) => column.ids.length)).toEqual([2, 2, 2])
-    expect(columns.map((column) => column.ids)).toEqual(
-      buildHandColumns(cards, 'rank', null).map((column) => column.ids)
-    )
-  })
-
-  it('没有顺子牌型的族（升级/拱猪）整理态不制造顺子竖列', () => {
-    const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0']
-    const columns = buildOrganizedHandColumns(cards, 'rank', null, false)
-    expect(columns).toHaveLength(5)
-    expect(columns.every((column) => column.kind === 'normal')).toBe(true)
-    expect(columns.map((column) => column.ids)).toEqual(
-      buildHandColumns(cards, 'rank', null).map((column) => column.ids)
-    )
-  })
-
-  it('没有顺子时整理态等同普通同点数竖列', () => {
-    const cards = ['S9#0', 'H5#0', 'C3#0']
-    expect(buildOrganizedHandColumns(cards, 'rank', null, true)).toEqual(
-      buildHandColumns(cards, 'rank', null)
-    )
-  })
-
-  it('花色档下顺子竖列的位置与列内顺序仍服从当前排序', () => {
+  it('花色档下组合列位置与列内顺序仍服从当前排序', () => {
     const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', 'H9#0']
-    const columns = buildOrganizedHandColumns(cards, 'suit', null, true)
+    const candidate = buildOrganizeCandidates(cards, 'guandan', null, null).find(
+      (item) => item.kind === 'straight'
+    )!
+    const columns = buildComboColumns(cards, 'suit', null, {
+      key: candidate.key,
+      kind: candidate.kind,
+      ids: candidate.ids
+    })
     expect(columns.map((column) => column.kind)).toEqual(['straight', 'normal'])
     expect(columns[0].ids).toEqual(['S7#0', 'S3#0', 'H4#0', 'C5#0', 'D6#0'])
     expect(columns[1].ids).toEqual(['H9#0'])
   })
 
-  it('顺子每个点数只取一张，余下同点数副本仍留普通竖列', () => {
-    const cards = ['S5#0', 'S5#1', 'H5#0', 'S6#0', 'S7#0', 'S8#0', 'S9#0']
-    const columns = buildOrganizedHandColumns(cards, 'rank', null, true)
-    expect(columns.map((column) => column.kind)).toEqual(['straight', 'normal'])
-    expect(columns[0].ids).toEqual(['S9#0', 'S8#0', 'S7#0', 'S6#0', 'S5#0'])
-    expect(columns[1].ids).toEqual(['S5#1', 'H5#0'])
-  })
-
-  it('A 可作最小（A2345）成一条顺子', () => {
-    const cards = ['SA#0', 'S2#0', 'S3#0', 'S4#0', 'S5#0']
-    const columns = buildOrganizedHandColumns(cards, 'rank', null, true)
-    expect(columns).toHaveLength(1)
-    expect(columns[0].kind).toBe('straight')
-    expect(columns[0].ids).toHaveLength(5)
+  it('组合列之外的牌不重复出现在普通列', () => {
+    const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', 'S3#1']
+    const candidate = buildOrganizeCandidates(cards, 'guandan', null, null).find(
+      (item) => item.kind === 'straight'
+    )!
+    const columns = buildComboColumns(cards, 'rank', null, {
+      key: candidate.key,
+      kind: candidate.kind,
+      ids: candidate.ids
+    })
+    expect(columns.find((column) => column.kind === 'straight')?.ids).toHaveLength(5)
+    const normalIds = columns
+      .filter((column) => column.kind === 'normal')
+      .flatMap((column) => column.ids)
+    expect(normalIds).toEqual(['S3#1'])
   })
 })
 
-describe('HandCards 整理态渲染（改正 #16）', () => {
-  it('掼蛋整理态出现顺子列，非整理态仍按同点数分列', async () => {
+describe('HandCards 整理态渲染（05 v0.9 §4.5.4）', () => {
+  it('给定组合候选时渲染组合列，未给定时按普通竖列', async () => {
     const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0']
-    const organized = await render({
-      cards,
-      straightOrganize: true,
-      organized: true
-    })
-    expect((organized.match(/data-column-kind="straight"/g) || []).length).toBe(1)
-    expect((organized.match(/data-column-kind="normal"/g) || []).length).toBe(0)
-    const normal = await render({ cards, straightOrganize: true, organized: false })
+    const candidate = buildOrganizeCandidates(cards, 'guandan', null, null).find(
+      (item) => item.kind === 'straight'
+    )!
+    const html = await render({ cards, organizeCandidate: candidate })
+    expect((html.match(/data-column-kind="straight"/g) || []).length).toBe(1)
+    expect((html.match(/data-column-kind="normal"/g) || []).length).toBe(0)
+    const normal = await render({ cards })
     expect(normal).not.toContain('data-column-kind="straight"')
     expect((normal.match(/data-column-kind="normal"/g) || []).length).toBe(5)
   })
 
-  it('升级/拱猪整理态不制造顺子列（只收起/重排）', async () => {
-    const cards = ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0']
-    const html = await render({
-      cards,
-      straightOrganize: false,
-      organized: true
-    })
-    expect(html).not.toContain('data-column-kind="straight"')
-    expect((html.match(/data-column-kind="normal"/g) || []).length).toBe(5)
-  })
-
-  it('连续 7 点只压出恰好 5 张顺子，余下点回普通列', async () => {
-    const html = await render({
-      cards: ['S3#0', 'H4#0', 'C5#0', 'D6#0', 'S7#0', 'H8#0', 'C9#0'],
-      straightOrganize: true,
-      organized: true
-    })
-    expect((html.match(/data-column-kind="straight"/g) || []).length).toBe(1)
-    expect((html.match(/data-column-kind="normal"/g) || []).length).toBe(2)
-    // 顺子列 5 张 + 8、9 各 1 张
-    expect((html.match(/data-hand-card/g) || []).length).toBe(7)
-    expect(html).not.toContain('×7')
+  it('炸弹最大组渲染为炸弹列（6 张显示 5 张 + ×6）', async () => {
+    const cards = ['S7#0', 'S7#1', 'H7#0', 'H7#1', 'C7#0', 'C7#1']
+    const candidate = buildOrganizeCandidates(cards, 'guandan', null, null).find(
+      (item) => item.kind === 'bomb'
+    )!
+    const html = await render({ cards, organizeCandidate: candidate })
+    expect(html).toContain('data-column-kind="bomb"')
+    expect((html.match(/data-hand-card/g) || []).length).toBe(5)
+    expect(html).toContain('×6')
   })
 })
