@@ -198,6 +198,7 @@ describe('U3 ExposedZone：只显示最后一轮', () => {
       pairs: [{ from_seat: 1, to_seat: 0 }],
       resisted: false,
       first_lead: 0,
+      open: true,
       tributed: [{ from_seat: 1, to_seat: 0, card: 'S5#0' }],
       returned: [{ from_seat: 0, to_seat: 1, card: 'C6#0' }]
     }
@@ -215,6 +216,29 @@ describe('U3 ExposedZone：只显示最后一轮', () => {
     expect(html).toContain('底牌（结算公开）')
     expect(html).toContain('exposed-extras')
     expect(html).toContain('方片4')
+  })
+
+  it('贡牌阶段结束后贡牌/还贡不再常驻牌桌（专属行与角标都收起）', async () => {
+    const tribute: TributeView = {
+      mode: 'single',
+      pairs: [{ from_seat: 1, to_seat: 0 }],
+      resisted: false,
+      first_lead: 0,
+      open: false,
+      tributed: [{ from_seat: 1, to_seat: 0, card: 'S5#0' }],
+      returned: [{ from_seat: 0, to_seat: 1, card: 'C6#0' }]
+    }
+    const html = await render({
+      tribute,
+      trick: trick({
+        trick_no: 2,
+        plays: [{ seat: 0, cards: ['S5#0'] }]
+      })
+    })
+    expect(html).toContain('黑桃5') // 贡牌本身仍可作为普通出牌显示
+    expect(html).not.toContain('进贡到手')
+    expect(html).not.toContain('还贡到手')
+    expect(html).not.toContain('梅花6')
   })
 })
 
@@ -397,6 +421,7 @@ describe('U5 ExposedZone：手机 compact 单行 + 专属行', () => {
       pairs: [{ from_seat: 1, to_seat: 0 }],
       resisted: false,
       first_lead: 0,
+      open: true,
       tributed: [{ from_seat: 1, to_seat: 0, card: 'S5#0' }],
       returned: [{ from_seat: 0, to_seat: 1, card: 'C6#0' }]
     }

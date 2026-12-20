@@ -29,7 +29,6 @@ from game.families.guandan.patterns import (
     KIND_STRAIGHT,
     KIND_STRAIGHT_FLUSH,
     KIND_TRIPLE,
-    KIND_TRIPLE_ONE,
     KIND_TRIPLE_PAIR,
     MAX_BOMB,
     MIN_STRAIGHT,
@@ -105,31 +104,6 @@ def solve(cards, level: int) -> GuandanPattern | None:
                 wildCount,
             )
         )
-
-    # ---- 三带一（4 张，只比三张点数）
-    if count == 4:
-        for groupRank, group in groups.items():
-            have = len(group)
-            if have > 3:
-                continue
-            need = 3 - have
-            if need < 0 or need > wildCount:
-                continue
-            rest = [card for card in plain if int(card.rank) != int(groupRank)]
-            if len(rest) + (wildCount - need) != 1:
-                continue
-            found.append(
-                _build(
-                    KIND_TRIPLE_ONE,
-                    4,
-                    powerRank(groupRank, level),
-                    groupRank,
-                    level,
-                    cards,
-                    wildCount,
-                    extraRank=int(rest[0].rank) if rest else 0,
-                )
-            )
 
     # ---- 三带二（5 张，只比三张点数；配牌补对子按更大者，07 §3.5）
     if count == 5:
@@ -387,8 +361,6 @@ def _requirements(pattern: GuandanPattern) -> list[tuple[int | None, str | None]
     natural = int(pattern.natural_rank)
     if kind in (KIND_PAIR, KIND_TRIPLE, KIND_BOMB):
         return [(natural, None)] * int(pattern.count)
-    if kind == KIND_TRIPLE_ONE:
-        return [(natural, None)] * 3 + [(int(pattern.extra_rank) or None, None)]
     if kind == KIND_TRIPLE_PAIR:
         return [(natural, None)] * 3 + [(int(pattern.extra_rank) or None, None)] * 2
     if kind == KIND_FOUR_TWO:

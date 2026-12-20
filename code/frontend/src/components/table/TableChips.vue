@@ -28,6 +28,9 @@ interface Chip {
   label: string
   value: string
   tone?: 'gold' | 'jade' | 'vermilion' | 'plain'
+  /** 本局打几：整行里唯一的大号金色主提示（比其它胶囊更大更醒目） */
+  level?: boolean
+  title?: string
 }
 
 function levelText(value: number | null | undefined): string {
@@ -49,6 +52,9 @@ const guandanLevel = computed(() => {
   const value = props.score?.level_no ?? props.match?.level_no
   return value ? levelText(Number(value)) : '—'
 })
+
+/** 贡牌/还贡只在贡牌阶段（服务端 `tribute.open`）展示，阶段结束后收起 */
+const tributeActive = computed(() => Boolean(props.tribute?.open))
 
 const tributeText = computed(() => {
   const view = props.tribute
@@ -76,7 +82,15 @@ const chips = computed<Chip[]>(() => {
   const list: Chip[] = []
   // 升级(双扣)：打 / 主 / 闲家分 / 抠底（未亮主时「主」显示未定，不掉成拱猪口径）
   if (familyKey.value === 'shuangkou') {
-    list.push({ key: 'level', label: '打', value: levelText(props.score?.level_no ?? props.match?.level_no), tone: 'gold' })
+    const level = levelText(props.score?.level_no ?? props.match?.level_no)
+    list.push({
+      key: 'level',
+      label: '本局打',
+      value: level,
+      tone: 'gold',
+      level: true,
+      title: `本局打 ${level}（级牌大于 A、小于大小王）`
+    })
     list.push({
       key: 'trump',
       label: '主',
@@ -97,18 +111,28 @@ const chips = computed<Chip[]>(() => {
     })
     return list
   }
-  // 掼蛋：打 / 逢人配 / 上下游 / 贡牌
+  // 掼蛋：本局打（大号主提示）/ 逢人配 / 上下游 / 贡牌（仅贡牌阶段）
   if (familyKey.value === 'guandan') {
-    list.push({ key: 'level', label: '打', value: guandanLevel.value, tone: 'gold' })
+    const level = guandanLevel.value
+    list.push({
+      key: 'level',
+      label: '本局打',
+      value: level,
+      tone: 'gold',
+      level: true,
+      title: `本局打 ${level}（级牌大于 A、小于大小王）`
+    })
     list.push({ key: 'wild', label: '逢人配', value: props.wild?.label || (props.wild ? `♥${props.wild.rank}` : '—'), tone: 'gold' })
     list.push({ key: 'up', label: '上游', value: rankName(1) })
     list.push({ key: 'down', label: '下游', value: rankName(4) })
-    list.push({
-      key: 'tribute',
-      label: '贡牌',
-      value: tributeText.value,
-      tone: props.tribute?.resisted ? 'vermilion' : 'plain'
-    })
+    if (tributeActive.value) {
+      list.push({
+        key: 'tribute',
+        label: '贡牌',
+        value: tributeText.value,
+        tone: props.tribute?.resisted ? 'vermilion' : 'plain'
+      })
+    }
     return list
   }
   // 拱猪：累计分（逐席）+ 已亮
@@ -129,7 +153,13 @@ const chips = computed<Chip[]>(() => {
 
 <template>
   <div class="table-chips" role="group" aria-label="本局信息">
-    <span v-for="chip in chips" :key="chip.key" class="table-chip">
+    <span
+      v-for="chip in chips"
+      :key="chip.key"
+      class="table-chip"
+      :class="chip.level ? 'table-chip-level' : ''"
+      :title="chip.title"
+    >
       <span class="table-chip-label">{{ chip.label }}</span>
       <span
         class="table-chip-value"

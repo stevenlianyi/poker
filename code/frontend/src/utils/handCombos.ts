@@ -2,7 +2,7 @@
  * 整理牌组合候选（05 v0.9 §4.5.4，改正 #21）。
  *
  * 这里只按手牌结构生成「可整理的组合候选」，不改牌 ID、不判断合法性、不发 WS：
- * - 掼蛋：顺子/同花顺/连对/钢板/三带一/三带二/四带二/炸弹/天王炸；
+ * - 掼蛋：顺子/同花顺/连对/钢板/三带二/四带二/炸弹/天王炸（三带一已取消）；
  * - 升级(双扣)：拖拉机/对子；
  * - 拱猪：对子。
  *
@@ -17,7 +17,6 @@ export type OrganizeComboKind =
   | 'straight_flush'
   | 'consecutive_pairs'
   | 'steel_plate'
-  | 'triple_with_one'
   | 'triple_with_pair'
   | 'four_with_two'
   | 'bomb'
@@ -293,15 +292,6 @@ function guandanEntriesExcluding(
   return entries
 }
 
-function guandanKicker(
-  groups: RankKeyGroups,
-  coreRank: number,
-  levelCardRank: number | null
-): CardEntry | null {
-  const first = guandanEntriesExcluding(groups, coreRank, levelCardRank)[0]
-  return first ? { id: first.id, rank: first.rank } : null
-}
-
 function guandanKickerPair(
   groups: RankKeyGroups,
   coreRank: number,
@@ -399,22 +389,6 @@ function buildGuandanCandidates(hand: string[], wild?: WildView | null): Organiz
       ids,
       variable: false,
       pattern
-    })
-  }
-
-  // 三带一：每种三张核心只给一个代表配牌（取当前牌力下最低的单张）。
-  for (const core of GUANDAN_CORE_RANKS) {
-    if (cardsForRank(groups, core).length < 3) continue
-    const kicker = guandanKicker(groups, core, levelCardRank)
-    const coreIds = takeFirstFromRank(groups, core, 3)
-    if (!kicker || !coreIds) continue
-    result.push({
-      key: `triple_with_one|${core}|${kicker.rank}`,
-      kind: 'triple_with_one',
-      label: `三带一 ${rankFace(core)}带${rankFace(kicker.rank)}`,
-      ids: [...coreIds, kicker.id],
-      variable: false,
-      pattern: [core, core, core, kicker.rank]
     })
   }
 

@@ -91,12 +91,11 @@ describe('buildOrganizeCandidates · 掼蛋（05 v0.9 §4.5.4）', () => {
     ).toEqual(['钢板 3-4', '钢板 4-5'])
   })
 
-  it('三带一/三带二/四带二每个核心只给一个代表配牌', () => {
+  it('三带二/四带二每个核心只给一个代表配牌；三带一已取消', () => {
     const cards = ['S7#0', 'H7#0', 'C7#0', 'S5#0', 'H5#0', 'S3#0']
     const candidates = buildOrganizeCandidates(cards, 'guandan', null, null)
-    expect(candidates.find((item) => item.kind === 'triple_with_one')?.label).toBe(
-      '三带一 7带3'
-    )
+    expect(candidates.map((item) => String(item.kind))).not.toContain('triple_with_one')
+    expect(candidates.some((item) => item.label.startsWith('三带一'))).toBe(false)
     expect(candidates.find((item) => item.kind === 'triple_with_pair')?.label).toBe(
       '三带二 7带5'
     )

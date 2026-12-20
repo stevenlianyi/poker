@@ -1,4 +1,4 @@
-"""掼蛋 12 种牌型识别（07 §3.3；金用例 11、36、37、38）。
+"""掼蛋 11 种牌型识别（07 §3.3；金用例 11、36、37、38；三带一已取消）。
 
 `solve()` 取「能成立且最大」的解，因此同一组牌可能同时符合多种牌型时一律取最强的一档
 （全同花的顺子必然是同花顺），断言时按「至少是某个牌型 + 关键点数」校验。
@@ -19,7 +19,6 @@ from game.families.guandan.patterns import (
     KIND_STRAIGHT,
     KIND_STRAIGHT_FLUSH,
     KIND_TRIPLE,
-    KIND_TRIPLE_ONE,
     KIND_TRIPLE_PAIR,
     LEVEL_POWER,
     isWildCard,
@@ -69,9 +68,12 @@ def test_level_two_maps_to_rank_15_and_heart_two_is_wild() -> None:
     )
 
 
-def test_triple_with_one_and_pair_only_compare_triple() -> None:
-    one = solve(cards("S7#0", "H7#0", "C7#0", "D3#0"), LEVEL)
-    assert one.kind == KIND_TRIPLE_ONE and one.natural_rank == 7 and one.extra_rank == 3
+def test_triple_with_one_is_not_a_valid_pattern() -> None:
+    # 2026-12-20：掼蛋取消三带一；三带二仍只比三张点数
+    assert solve(cards("S7#0", "H7#0", "C7#0", "D3#0"), LEVEL) is None
+    # 候选枚举也不再把「三张 + 任意一张」当领出牌型
+    leads = enumerateLeads(cards("S7#0", "H7#0", "C7#0", "D3#0"), LEVEL)
+    assert all(len(option["cards"]) != 4 for option in leads)
     two = solve(cards("S7#0", "H7#0", "C7#0", "S3#0", "H3#0"), LEVEL)
     assert two.kind == KIND_TRIPLE_PAIR and two.natural_rank == 7 and two.extra_rank == 3
 

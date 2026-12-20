@@ -22,12 +22,11 @@ ENGINE_IMPLEMENTED = True  # S11 接入引擎（game/families/guandan/engine.py�
 DECKS = {"allowed": [2], "default": 2, "jokers": "2N"}
 PLAYERS = {"allowed": [4], "default": 4}
 
-# 12 种牌型（07 §3.3）
+# 11 种牌型（07 §3.3；三带一已取消）
 PATTERNS = [
     {"id": "single", "name": "单张"},
     {"id": "pair", "name": "对子"},
     {"id": "triple", "name": "三同张"},
-    {"id": "triple_with_one", "name": "三带一"},
     {"id": "triple_with_pair", "name": "三带二"},
     {"id": "four_with_two", "name": "四带二"},
     {"id": "straight", "name": "顺子"},

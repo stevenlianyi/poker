@@ -117,6 +117,15 @@ const dimEnabled = computed(() => props.interactive && playableSet.value.size > 
 /** 只有拿到服务端 `trump` 段（升级/双扣）才有「主牌」档与主牌金框 */
 const canSortByTrump = computed(() => Boolean(props.trump))
 
+/**
+ * 掼蛋级牌的牌堆 rank（打 2 为 15）：只用于手牌按牌点大小排序；
+ * 升级(双扣)的级牌在主牌视图里，由 `compareHandKeys` 的 `trump` 段处理。
+ */
+const sortLevelRank = computed(() => {
+  const rank = Number(props.wild?.rank || 0)
+  return rank > 0 ? rank : null
+})
+
 /** 主牌 / 级牌金框（05 §4.5.2）：有主局看主花色与级牌，无主局看王与级牌 */
 const goldKeys = computed(() => {
   const result = new Set<string>()
@@ -246,12 +255,20 @@ const currentComboIds = computed<string[]>(() => {
 /** 当前排序档下的竖列（05 v0.9 §4.5.4）：未整理走普通分列，整理态把当前候选收成组合列 */
 const columns = computed<HandColumn[]>(() => {
   const candidate = props.organizeCandidate
-  if (!candidate) return buildHandColumns(props.cards, props.sortMode, props.trump)
-  return buildComboColumns(props.cards, props.sortMode, props.trump, {
-    key: candidate.key,
-    kind: candidate.kind,
-    ids: currentComboIds.value
-  })
+  if (!candidate) {
+    return buildHandColumns(props.cards, props.sortMode, props.trump, sortLevelRank.value)
+  }
+  return buildComboColumns(
+    props.cards,
+    props.sortMode,
+    props.trump,
+    {
+      key: candidate.key,
+      kind: candidate.kind,
+      ids: currentComboIds.value
+    },
+    sortLevelRank.value
+  )
 })
 
 const columnOrder = computed(() => {

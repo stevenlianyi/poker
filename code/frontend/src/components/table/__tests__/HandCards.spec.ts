@@ -66,6 +66,37 @@ describe('手牌竖列列模型（改正 #12）', () => {
     expect(columns[1].ids).toEqual(['S5#0'])
   })
 
+  it('点数档：掼蛋级牌 4 合列排在 A 前，2 排在最右（wild.rank=4）', () => {
+    const columns = buildHandColumns(
+      ['S2#0', 'H2#0', 'C4#0', 'D4#0', 'SA#0', 'S3#0'],
+      'rank',
+      null,
+      4
+    )
+    expect(columns.map((column) => column.ids)).toEqual([
+      ['C4#0', 'D4#0'],
+      ['SA#0'],
+      ['S3#0'],
+      ['S2#0', 'H2#0']
+    ])
+  })
+
+  it('点数档：升级(双扣)按主牌序分列（打 7 主 ♠：主花色级牌 > 副级牌 > 主花色 A..2 > 副牌）', () => {
+    const columns = buildHandColumns(
+      ['S7#0', 'H7#0', 'SA#0', 'HA#0', 'S2#0', 'H2#0', 'H3#0'],
+      'rank',
+      TRUMP
+    )
+    expect(columns.map((column) => column.ids)).toEqual([
+      ['S7#0', 'H7#0'],
+      ['SA#0'],
+      ['S2#0'],
+      ['HA#0'],
+      ['H3#0'],
+      ['H2#0']
+    ])
+  })
+
   it('花色档：同点数不同花色不相邻，不成一列', () => {
     const columns = buildHandColumns(['H9#0', 'S9#0', 'D9#0', 'C9#0'], 'suit', null)
     expect(columns).toHaveLength(4)
@@ -223,6 +254,40 @@ describe('HandCards 排序档位（改正 #8）', () => {
   it('点数档按点数降序', async () => {
     const html = await render({ cards: ['S5#0', 'S9#0', 'S3#0'], sortMode: 'rank' })
     expect(cardLabels(html)).toEqual(['黑桃9', '黑桃5', '黑桃3'])
+  })
+
+  it('点数档：掼蛋打 4 时级牌 4 在 A 前、2 在最后（wild 传入排序口径）', async () => {
+    const html = await render({
+      cards: ['S2#0', 'H2#0', 'C4#0', 'D4#0', 'SA#0', 'S3#0', 'JOKER_SMALL#0'],
+      wild: { suit: 'H', rank: 4, label: '♥4', desc: '逢人配（红桃级牌）' },
+      sortMode: 'rank'
+    })
+    expect(cardLabels(html)).toEqual([
+      '小王',
+      '梅花4，共 2 张',
+      '方片4，共 2 张',
+      '黑桃A',
+      '黑桃3',
+      '黑桃2，共 2 张',
+      '红桃2，共 2 张'
+    ])
+  })
+
+  it('点数档：升级(双扣)按主牌序展示（主花色级牌 > A..2 > 副牌）', async () => {
+    const html = await render({
+      cards: ['S7#0', 'H7#0', 'SA#0', 'HA#0', 'S2#0', 'H2#0', 'H3#0'],
+      trump: TRUMP,
+      sortMode: 'rank'
+    })
+    expect(cardLabels(html)).toEqual([
+      '黑桃7，共 2 张',
+      '红桃7，共 2 张',
+      '黑桃A',
+      '黑桃2',
+      '红桃A',
+      '红桃3',
+      '红桃2'
+    ])
   })
 
   it('花色档按 ♠♥♣♦ 升序，同花色点数降序', async () => {

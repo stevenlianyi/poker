@@ -17,7 +17,8 @@ import type { ExposedScoreCard, ExposedView, RevealView, SeatView, TributeView, 
  * `event.played` 到达即整轮替换。
  *
  * 专属行不混入最后一轮：拱猪明亮牌（`seats[].bright_cards`）、分牌归属（以收到者为准）、
- * 掼蛋贡牌/还贡（`tribute`）、双扣底牌（`bottomCards` + 庄家）各自按归属显示。
+ * 掼蛋贡牌/还贡（`tribute`，仅贡牌阶段 `open` 时显示）、双扣底牌（`bottomCards` + 庄家）
+ * 各自按归属显示。
  * 整局累计 `exposed.played_by_seat` / `captured_by_seat` 不再铺在牌桌（仍供结算/回放）。
  *
  * 红线：只消费服务端字段，他人手牌永不出现；暗亮只给「暗 ×n」计数（07 §2.5.1）。
@@ -117,6 +118,12 @@ const view = computed<ExposedView>(() => props.exposed || emptyExposed)
 /** 分牌行只属于拱猪；升级(双扣)/掼蛋不渲染（05 §4.5.5，U4） */
 const isGongzhu = computed(() => props.family === 'gongzhu')
 
+/**
+ * 贡牌/还贡只在贡牌阶段（服务端 `tribute.open`）显示；阶段结束后不再常驻牌桌，
+ * 也不再给此后打出的牌挂「贡」「还」角标（仍由系统播报告知谁贡/还了什么）。
+ */
+const tributeActive = computed(() => Boolean(props.tribute?.open))
+
 /** 分牌归属：只读 `exposed.score_cards`（按收到者），不再铺累计出/收牌面 */
 const scoreBySeat = computed(() => {
   const map = new Map<number, ExposedScoreCard[]>()
@@ -137,9 +144,13 @@ const scoreByCard = computed(() => {
   return map
 })
 
-/** 贡牌 / 还贡按「收到者」归位（掼蛋：换手不是打出）；角标按来源清单取「贡」「还」 */
+/**
+ * 贡牌 / 还贡按「收到者」归位（掼蛋：换手不是打出）；角标按来源清单取「贡」「还」。
+ * 只在贡牌阶段非空，阶段结束后专属行与角标一起消失。
+ */
 const tributeBySeat = computed(() => {
   const map = new Map<number, Map<string, string>>()
+  if (!tributeActive.value) return map
   const put = (rows: Array<{ to_seat: number; card: string | null }>, text: string) => {
     for (const row of rows) {
       if (!row.card) continue

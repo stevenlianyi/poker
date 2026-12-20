@@ -47,7 +47,6 @@ __all__ = [
     "KIND_STRAIGHT",
     "KIND_STRAIGHT_FLUSH",
     "KIND_TRIPLE",
-    "KIND_TRIPLE_ONE",
     "KIND_TRIPLE_PAIR",
     "LABELS",
     "LEVEL_POWER",
@@ -65,11 +64,10 @@ __all__ = [
     "seqWindows",
 ]
 
-# 12 种牌型（07 §3.3；id 与 capability.patterns 冻结值一致）
+# 11 种牌型（07 §3.3；id 与 capability.patterns 冻结值一致；三带一已取消）
 KIND_SINGLE = "single"
 KIND_PAIR = "pair"
 KIND_TRIPLE = "triple"
-KIND_TRIPLE_ONE = "triple_with_one"
 KIND_TRIPLE_PAIR = "triple_with_pair"
 KIND_FOUR_TWO = "four_with_two"
 KIND_STRAIGHT = "straight"
@@ -83,7 +81,6 @@ LABELS = {
     KIND_SINGLE: "单张",
     KIND_PAIR: "对子",
     KIND_TRIPLE: "三同张",
-    KIND_TRIPLE_ONE: "三带一",
     KIND_TRIPLE_PAIR: "三带二",
     KIND_FOUR_TWO: "四带二",
     KIND_STRAIGHT: "顺子",
@@ -195,7 +192,7 @@ class GuandanPattern:
     - `key_rank`：比较用的关键点数（对子/三张/炸弹比点数，顺子比最大牌）**已是档位**
       （`powerRank` 之后的整数），可直接比大小；
     - `natural_rank`：这组牌「是什么点数」（补牌声明与日志用）；
-    - `extra_rank`：三带一/三带二/四带二的配牌点数（0 表示任意配牌）；
+    - `extra_rank`：三带二/四带二的配牌点数（0 表示任意配牌）；
     - `sequence`：顺子/同花顺/连对/钢板的点数序列（按点数，不是档位）；
     - `flush_suit`：同花顺的花色；
     - `wild_count` / `declared`：用了几张逢人配、每张代了什么（07 §3.5）。

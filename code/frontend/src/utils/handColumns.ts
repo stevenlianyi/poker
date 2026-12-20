@@ -64,12 +64,13 @@ export function handColumnGroupKey(
 function sortHandCards(
   cards: string[],
   mode: HandSortMode,
-  view?: TrumpView | null
+  view?: TrumpView | null,
+  levelRank?: number | null
 ): string[] {
   return [...cards].sort((left, right) => {
     const leftKey = splitCardKey(left).key
     const rightKey = splitCardKey(right).key
-    const diff = compareHandKeys(leftKey, rightKey, mode, view)
+    const diff = compareHandKeys(leftKey, rightKey, mode, view, levelRank)
     if (diff !== 0) return diff
     return splitCardKey(left).deckIndex - splitCardKey(right).deckIndex
   })
@@ -78,9 +79,10 @@ function sortHandCards(
 export function buildHandColumns(
   cards: string[],
   mode: HandSortMode,
-  view?: TrumpView | null
+  view?: TrumpView | null,
+  levelRank?: number | null
 ): HandColumn[] {
-  const sorted = sortHandCards(cards, mode, view)
+  const sorted = sortHandCards(cards, mode, view, levelRank)
   const buckets: Array<{ groupKey: string; ids: string[] }> = []
   for (const id of sorted) {
     const groupKey = handColumnGroupKey(splitCardKey(id).key, mode, view)
@@ -119,18 +121,20 @@ export function buildComboColumns(
   cards: string[],
   mode: HandSortMode,
   view: TrumpView | null | undefined,
-  combo: ComboColumnSpec
+  combo: ComboColumnSpec,
+  levelRank?: number | null
 ): HandColumn[] {
   const hand = new Set(cards)
   const comboIds = combo.ids.filter((id) => hand.has(id))
-  if (!comboIds.length) return buildHandColumns(cards, mode, view)
-  const sorted = sortHandCards(cards, mode, view)
+  if (!comboIds.length) return buildHandColumns(cards, mode, view, levelRank)
+  const sorted = sortHandCards(cards, mode, view, levelRank)
   const order = new Map(sorted.map((id, index) => [id, index] as const))
   const comboSet = new Set(comboIds)
   const normalColumns = buildHandColumns(
     cards.filter((id) => !comboSet.has(id)),
     mode,
-    view
+    view,
+    levelRank
   )
   const comboColumn: HandColumn = {
     key: `combo|${combo.key}`,

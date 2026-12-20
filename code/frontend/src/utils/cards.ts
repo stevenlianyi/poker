@@ -143,6 +143,61 @@ export function rankOf(cardKey: string): number {
   return cardInfo(cardKey).rank
 }
 
+/** 级别号（2..14）→ 牌堆 rank（2 用 15 表示）；与后端 `levelRank()` 同口径 */
+export function levelRankOf(level: number | null | undefined): number {
+  const value = Number(level || 0)
+  if (!Number.isFinite(value) || value <= 0) return 0
+  return value === 2 ? 15 : value
+}
+
+/** 自然点数：A14…3，2（牌堆 rank 15）按小牌 2 处理；王保留 16/17 */
+function naturalPowerOf(info: CardFaceInfo): number {
+  if (info.isJoker) return info.rank
+  return info.rank === 15 ? 2 : info.rank
+}
+
+/** 掼蛋牌点序（07 §3.2）：大王 > 小王 > 级牌 > A > K > … > 3 > 2 */
+export function guandanPowerOf(cardKey: string, levelRank: number): number {
+  const info = cardInfo(cardKey)
+  if (info.isJoker) return info.rank
+  if (levelRank > 0 && info.rank === levelRank) return 15
+  return naturalPowerOf(info)
+}
+
+/**
+ * 升级(双扣)牌点序（07 §1.2）：大王 > 小王 > 主级牌 > 副级牌 > 主花色 A..2 > 副牌 A..2；
+ * 无主局：大王 > 小王 > 四色级牌同档 > A..2（2 最小）。
+ */
+export function shuangkouPowerOf(cardKey: string, view: TrumpView): number {
+  const info = cardInfo(cardKey)
+  if (info.isJoker) return info.rank === 17 ? 5000 : 4000
+  const levelRank = levelRankOf(view.level)
+  if (levelRank > 0 && info.rank === levelRank) {
+    const mainLevel = !view.no_trump && info.suit === String(view.suit || '')
+    return mainLevel ? 3200 : 3100
+  }
+  const natural = naturalPowerOf(info)
+  if (view.no_trump) return 1000 + natural
+  return (info.suit === String(view.suit || '') ? 2000 : 1000) + natural
+}
+
+/**
+ * 手牌排序用的牌力（只改展示、不用于判规则）：
+ * - 升级(双扣)传 `trump`：按主牌/副牌与级牌序；
+ * - 掼蛋传级牌牌堆 rank（`wild.rank`，打 2 为 15）：级牌 > A > … > 2；
+ * - 拱猪/无上下文：A > K > … > 3 > 2（牌堆 rank 15 的 2 在显示排序里仍是小牌）。
+ */
+export function handPowerOf(
+  cardKey: string,
+  view?: TrumpView | null,
+  levelRank?: number | null
+): number {
+  if (view) return shuangkouPowerOf(cardKey, view)
+  const level = Number(levelRank || 0)
+  if (level > 0) return guandanPowerOf(cardKey, level)
+  return naturalPowerOf(cardInfo(cardKey))
+}
+
 /** 掼蛋本局已出完名次（1..4）→ 徽标文案；0 / 无效返回空串 */
 export function finishedRankLabel(rank: number | null | undefined): string {
   switch (Number(rank || 0)) {
@@ -207,12 +262,16 @@ export type HandSortMode = 'rank' | 'suit' | 'trump'
  * - `trump`：主牌整体在前，组内主花色 → 级牌 → 王，各自点数降序，
  *   同档同点数再按 ♠♥♣♦（副花色级牌因此按花色分列）；
  *   非主牌沿用「花色 → 点数降序」。无 `trump` 段时等价于 `rank`。
+ *
+ * 「点数降序」一律按本族牌点大小（`handPowerOf`），不是牌堆 rank：
+ * 升级(双扣)看主/副与级牌，掼蛋看级牌（级牌 > A > … > 2，2 最小），拱猪 A..2。
  */
 export function compareHandKeys(
   left: string,
   right: string,
   mode: HandSortMode,
-  view?: TrumpView | null
+  view?: TrumpView | null,
+  levelRank?: number | null
 ): number {
   if (mode === 'trump' && view) {
     const leftTrump = isTrumpKey(left, view)
@@ -221,24 +280,24 @@ export function compareHandKeys(
     if (leftTrump) {
       const tierDiff = trumpTierOf(left, view) - trumpTierOf(right, view)
       if (tierDiff !== 0) return tierDiff
-      const rankDiff = rankOf(right) - rankOf(left)
-      if (rankDiff !== 0) return rankDiff
+      const powerDiff = handPowerOf(right, view) - handPowerOf(left, view)
+      if (powerDiff !== 0) return powerDiff
       const suitDiff = suitOrderOf(left) - suitOrderOf(right)
       return suitDiff !== 0 ? suitDiff : left.localeCompare(right)
     }
     const suitDiff = suitOrderOf(left) - suitOrderOf(right)
     if (suitDiff !== 0) return suitDiff
-    const rankDiff = rankOf(right) - rankOf(left)
-    return rankDiff !== 0 ? rankDiff : left.localeCompare(right)
+    const powerDiff = handPowerOf(right, view) - handPowerOf(left, view)
+    return powerDiff !== 0 ? powerDiff : left.localeCompare(right)
   }
   if (mode === 'suit') {
     const suitDiff = suitOrderOf(left) - suitOrderOf(right)
     if (suitDiff !== 0) return suitDiff
-    const rankDiff = rankOf(right) - rankOf(left)
-    return rankDiff !== 0 ? rankDiff : left.localeCompare(right)
+    const powerDiff = handPowerOf(right, view, levelRank) - handPowerOf(left, view, levelRank)
+    return powerDiff !== 0 ? powerDiff : left.localeCompare(right)
   }
-  const rankDiff = rankOf(right) - rankOf(left)
-  if (rankDiff !== 0) return rankDiff
+  const powerDiff = handPowerOf(right, view, levelRank) - handPowerOf(left, view, levelRank)
+  if (powerDiff !== 0) return powerDiff
   const suitDiff = suitOrderOf(left) - suitOrderOf(right)
   return suitDiff !== 0 ? suitDiff : left.localeCompare(right)
 }

@@ -311,4 +311,31 @@ describe('MobileRoomView 轮次等待提示', () => {
     expect(wrapper.findComponent(HandCards).props('interactive')).toBe(false)
     wrapper.unmount()
   })
+
+  it('牌桌抬头显示醒目的「本局打几」徽标（掼蛋/升级(双扣)），拱猪不显示', async () => {
+    const guandan = await mountMobile('guandan', {
+      wild: { suit: 'H', rank: 4, label: '♥4', desc: '逢人配（红桃级牌）' },
+      score: { level_no: 4 },
+      tribute: {
+        mode: 'single',
+        pairs: [],
+        resisted: false,
+        first_lead: 0,
+        open: false
+      }
+    })
+    const badge = guandan.wrapper.find('.m-level-badge')
+    expect(badge.exists()).toBe(true)
+    expect(badge.text().replace(/\s+/g, '')).toBe('打4')
+    expect(badge.attributes('title')).toContain('本局打 4')
+    guandan.wrapper.unmount()
+
+    const shuangkou = await mountMobile('shuangkou', { score: { level_no: 7 } })
+    expect(shuangkou.wrapper.find('.m-level-badge').text().replace(/\s+/g, '')).toBe('打7')
+    shuangkou.wrapper.unmount()
+
+    const gongzhu = await mountMobile('gongzhu')
+    expect(gongzhu.wrapper.find('.m-level-badge').exists()).toBe(false)
+    gongzhu.wrapper.unmount()
+  })
 })

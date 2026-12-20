@@ -571,7 +571,7 @@ class GuandanEngine(RuleEngine):
         options = enumerateLeads(hand, rnd.level)
         actions = [self._playAction(option) for option in options]
         if actions:
-            # 领出同理：三带一/三带二/四带二的配牌、同点数多副本炸弹等组合不可穷举，
+            # 领出同理：三带二/四带二的配牌、同点数多副本炸弹等组合不可穷举，
             # 具体候选仍用于亮暗提示，提交后由 validateLead 判定。
             actions.append(self._openPlayAction())
         return {"actions": actions}

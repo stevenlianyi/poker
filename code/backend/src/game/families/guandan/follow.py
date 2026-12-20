@@ -41,7 +41,7 @@ _PAIR_SIZES = (2, 3)
 
 
 def validateLead(hand, cards, level: int):
-    """领出校验：必须构成 12 种牌型之一。"""
+    """领出校验：必须构成 11 种牌型之一（三带一已取消）。"""
     del hand  # 归属校验由引擎做（`NOT_IN_HAND`）
     pattern = solve(cards, level)
     if pattern is None:
@@ -62,7 +62,7 @@ def validateFollow(hand, cards, lead: dict, level: int):
 
 
 def enumerateLeads(hand, level: int, limit: int = LEGAL_LIMIT) -> list[dict]:
-    """领出候选（单/对/三/三带一/三带二/四带二/顺子/同花顺/连对/钢板/炸弹/天王炸）。"""
+    """领出候选（单/对/三/三带二/四带二/顺子/同花顺/连对/钢板/炸弹/天王炸）。"""
     cards = list(hand or ())
     if not cards:
         return []
@@ -108,8 +108,6 @@ def enumerateLeads(hand, level: int, limit: int = LEGAL_LIMIT) -> list[dict]:
         if core3:
             used = {card.id for card in core3}
             rest = [card for card in cards if card.id not in used]
-            if rest:
-                push(core3 + [rest[0]])
             pair = _lowestPair(rest, level)
             if pair:
                 push(core3 + pair)

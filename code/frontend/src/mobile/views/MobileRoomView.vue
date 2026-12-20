@@ -149,6 +149,24 @@ const roundText = computed(() => {
   return limit > 0 ? `${current}/${limit}` : String(current || '—')
 })
 
+function levelText(value: number | null | undefined): string {
+  if (!value) return '—'
+  const table: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }
+  return table[value] || String(value)
+}
+
+/** 本局打几（掼蛋口径取逢人配/级牌；升级(双扣)取级牌）；拱猪不显示 */
+const levelDisplay = computed(() => {
+  if (isGuandan.value) {
+    const label = game.wild?.label || ''
+    if (label) return label.replace(/^[♥♠♣♦]\s*/u, '')
+  }
+  if (!isLevelFamily.value) return ''
+  const value = game.scoreView?.level_no ?? game.match?.level_no
+  return value ? levelText(Number(value)) : '—'
+})
+const levelTitle = computed(() => `本局打 ${levelDisplay.value}（级牌大于 A、小于大小王）`)
+
 const selfName = computed(() => selfSeatView.value?.display_name || (isSpectator.value ? '观战中' : '我'))
 const selfInitial = computed(() => (selfName.value || '?').slice(0, 1))
 const selfTotal = computed(() => selfSeatView.value?.total_score || 0)
@@ -397,6 +415,17 @@ onBeforeUnmount(() => {
 
       <span class="shrink-0 text-[10px] text-ink-300/55">
         第 <span class="font-num text-cream-100">{{ roundText }}</span> 局
+      </span>
+
+      <!-- 本局打几：牌桌抬头最醒目的大号金色徽标（掼蛋/升级(双扣)） -->
+      <span
+        v-if="isLevelFamily && levelDisplay !== '—'"
+        class="m-level-badge inline-flex shrink-0 items-baseline gap-0.5 rounded-full border border-gold-400/70 bg-gold-400/15 px-1.5 py-0.5 leading-none shadow-[0_0_10px_rgba(214,170,90,0.2)]"
+        :title="levelTitle"
+        :aria-label="levelTitle"
+      >
+        <span class="text-[9px] tracking-[0.06em] text-cream-100/75">打</span>
+        <span class="font-num text-[14px] font-bold text-gold-200">{{ levelDisplay }}</span>
       </span>
 
       <span
